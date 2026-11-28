@@ -332,6 +332,28 @@
   .dr-cand input{ width:auto; flex:none; }
   .dr-cand small{ display:block; color:var(--ink-soft); font-size:12px; }
   .bz-banner{ background:#EEE9FF; color:#3A2399; border:1px solid #D5CBFF; border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:13.5px; line-height:1.55; }
+  /* ★ ป้าย BLITZ RANGER แบบกระจกแผ่นแก้วมีมิติ (เจ้าของระบบสั่ง 28 พ.ย. 2026): พื้นฟ้า-ม่วง-ชมพูโปร่งแสง + ขอบขาวสะท้อนแสง + เงาด้านในให้ดูนูน
+     + แถบสะท้อนแสงครึ่งบน + ประกายพาดผ่านทุก 5 วินาที (ปิดเองเมื่อเครื่องตั้ง "ลดการเคลื่อนไหว") — ใช้กับการ์ดผู้อำนวยการและป้ายทีม */
+  .bz-glass,.bz-banner{ position:relative; overflow:hidden; border:1px solid rgba(255,255,255,.9); border-radius:18px; color:#1B2A5C;
+    background:
+      radial-gradient(130px 80px at 8% -5%, rgba(255,255,255,.95), transparent 70%),
+      radial-gradient(170px 110px at 100% 115%, rgba(245,150,212,.6), transparent 70%),
+      radial-gradient(160px 100px at 72% -25%, rgba(110,165,255,.65), transparent 70%),
+      linear-gradient(135deg, rgba(190,214,255,.8), rgba(222,204,255,.68) 55%, rgba(255,208,234,.68));
+    box-shadow: 0 16px 28px -14px rgba(60,80,200,.55), 0 2px 0 rgba(255,255,255,.95) inset, 0 -12px 18px -8px rgba(110,120,235,.3) inset, 0 0 0 1px rgba(150,170,240,.4);
+    -webkit-backdrop-filter:blur(10px) saturate(1.4); backdrop-filter:blur(10px) saturate(1.4); }
+  .bz-glass{ padding:14px; margin-bottom:12px; }
+  .bz-glass::before,.bz-banner::before{ content:''; position:absolute; left:0; right:0; top:0; height:46%; pointer-events:none;
+    background:linear-gradient(180deg, rgba(255,255,255,.7), rgba(255,255,255,.08)); border-radius:18px 18px 55% 55% / 18px 18px 12px 12px; }
+  .bz-glass::after,.bz-banner::after{ content:''; position:absolute; top:-30%; bottom:-30%; left:-60%; width:38%; pointer-events:none; z-index:2;
+    background:linear-gradient(100deg, transparent, rgba(255,255,255,.8), transparent); transform:skewX(-18deg); animation:bzShine 5.5s ease-in-out infinite; }
+  @keyframes bzShine{ 0%,62%{ left:-60%; } 100%{ left:130%; } }
+  @media (prefers-reduced-motion:reduce){ .bz-glass::after,.bz-banner::after{ animation:none; display:none; } }
+  .bz-glass > *,.bz-banner > *{ position:relative; z-index:1; }
+  .bz-glass b{ color:#1B2A5C; text-shadow:0 1px 0 rgba(255,255,255,.85); }
+  .bz-glass .muted{ color:#4A5A8C; }
+  .bz-glass .btn-primary{ background:linear-gradient(180deg,#6B97FF,#2B63D9 70%); border:1px solid rgba(255,255,255,.6); color:#fff; text-shadow:0 1px 1px rgba(20,40,120,.4);
+    box-shadow:0 1px 0 rgba(255,255,255,.65) inset, 0 8px 14px -6px rgba(43,99,217,.7); }
   .sheet-bg{ position:fixed; inset:0; background:rgba(15,27,45,.45); z-index:80; display:flex; align-items:flex-end; justify-content:center; }
   .sheet{ background:var(--surface); width:100%; max-width:560px; border-radius:18px 18px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); max-height:92vh; overflow:auto; box-shadow:0 -10px 30px -12px rgba(15,27,45,.4); }
   .sheet h3{ font-size:16px; margin:0 0 4px; }
@@ -465,7 +487,7 @@
     <!-- ผู้อนุมัติเท่านั้น (getApproverContext) — ซ่อนเป็นค่าเริ่มต้น แล้วโชว์เมื่อ backend ยืนยันสิทธิ์แล้ว -->
     <!-- BLITZ RANGER: ป้ายทีมของผู้ป้อนบิล + ทางเข้าแดชบอร์ดของผู้อำนวยการ (ซ่อนเป็นค่าเริ่มต้น — bootstrap บอกว่าใคร) -->
     <div class="bz-banner hidden" id="home-blitz-team"></div>
-    <div class="card hidden" id="home-blitz" style="margin-bottom:12px">
+    <div class="bz-glass hidden" id="home-blitz">
       <div class="row" style="border-top:none;padding:0"><span><b>BLITZ RANGER — ผู้อำนวยการ</b><br><span class="muted">แดชบอร์ด · จัดทีม · อนุมัติผู้สมัคร · ลิงก์สมัคร</span></span>
         <button class="btn btn-primary btn-sm" onclick="openDirector({ from: 'app' })">เปิด</button></div>
     </div>
