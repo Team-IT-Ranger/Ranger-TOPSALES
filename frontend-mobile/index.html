@@ -593,7 +593,11 @@
   <!-- เยี่ยมร้าน -->
   <section class="screen" id="tab-visit">
     <div class="card stack" style="margin-bottom:12px">
-      <div class="field"><label>ร้านค้า</label><select class="inp" id="v-cust"></select></div>
+      <div class="field">
+        <!-- ★ เปิดร้านใหม่จากหน้าเยี่ยมร้านได้เลย (28 พ.ย. 2026) — ใช้ฟอร์มตัวเดียวกับหน้าขาย (openNewShopFromSell) ไม่ได้ทำฟอร์มชุดที่สอง -->
+        <div class="field-row"><label for="v-cust">ร้านค้า</label><span style="flex:1"></span>
+          <button type="button" class="btn btn-sm btn-primary btn-newshop" onclick="openNewShopFromSell('visit')">+ เปิดร้านใหม่</button></div>
+        <select class="inp" id="v-cust"></select></div>
       <button class="btn btn-primary btn-block" id="v-checkin" onclick="doCheckIn()"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s4.4-4 4.4-7a4.4 4.4 0 0 0-8.8 0c0 3 4.4 7 4.4 7z"/><circle cx="8" cy="6.9" r="1.5"/></svg>เช็คอิน</button>
       <div id="v-active" class="hidden"><span class="pill good">เช็คอินแล้ว</span> <span id="v-active-name"></span></div>
     </div>
@@ -2547,18 +2551,20 @@ function toggleAddCust(on){
 }
 /* ★ ฟอร์มเปิดร้านมีชุดเดียว (#c-add อยู่ในแท็บลูกค้า) — เปิดจากหน้าขายด้วยการ "ย้าย" ฟอร์มเดิมมาแสดงในหน้าต่างล่าง
    แล้วย้ายกลับตอนปิด ไม่ได้คัดลอก: id ซ้ำสองชุดจะทำให้ $('c-name') ชี้ผิดชุด และต้องแก้ฟอร์มสองที่ทุกครั้ง */
-let CUST_FORM_HOME = null;
-function openNewShopFromSell(){
+let CUST_FORM_HOME = null, NEWSHOP_FROM = null;   // NEWSHOP_FROM: 'sell' | 'visit' | null (แท็บลูกค้า) — บอกว่าส่งคำขอสำเร็จแล้วต้องกลับไปที่ไหน
+function openNewShopFromSell(from){
+  NEWSHOP_FROM = from === 'visit' ? 'visit' : 'sell';
   const f = $('c-add');
   if (!CUST_FORM_HOME) CUST_FORM_HOME = { parent: f.parentNode, next: f.nextSibling };
   $('cust-sheet').appendChild(f);
   $('cust-sheet-bg').classList.remove('hidden');
   toggleAddCust(true);
   /* คำที่พิมพ์ค้นหาไว้แล้วหาไม่เจอ มักเป็นชื่อร้านที่กำลังจะเปิด — ใส่ให้เลย ไม่ต้องพิมพ์ซ้ำ (ไม่ทับที่กรอกค้างไว้) */
-  const q = $('s-cust-q').value.trim();
+  const q = NEWSHOP_FROM === 'sell' ? $('s-cust-q').value.trim() : '';
   if (q && !$('c-name').value.trim()) $('c-name').value = q;
 }
 function custFormHome(){
+  NEWSHOP_FROM = null;
   $('cust-sheet-bg').classList.add('hidden');
   if (!CUST_FORM_HOME) return;
   const f = $('c-add');
@@ -2639,6 +2645,7 @@ async function submitCust(){
   if (taxId && taxId.length !== 13) return toast('เลขผู้เสียภาษี/บัตรประชาชน ต้องมี 13 หลัก', 'err');
 
   const btn = $('c-save'); btn.disabled = true;
+  const from = NEWSHOP_FROM;   // จำไว้ก่อน — toggleAddCust(false) ด้านล่างล้างค่านี้
   /* ยังจับพิกัดไม่เสร็จ → รอให้ก่อน (สูงสุด 6 วิ) ไม่งั้นส่งคำขอไปโดยไม่มีพิกัดทั้งที่อีกอึดใจก็ได้ */
   if (CUST_GPS_PENDING) { toast('รอพิกัดสักครู่...', 'ok'); await Promise.race([CUST_GPS_PENDING, new Promise(r => setTimeout(r, 6000))]); }
   // requestId สร้างตอน "ประกอบข้อมูล" ครั้งเดียวตามกติกา — เน็ตกระตุกแล้วกดซ้ำจะไม่ได้คำขอสองใบ
@@ -2665,7 +2672,12 @@ async function submitCust(){
     $('c-pay').value = 'cash'; syncCustPay(); $('c-shoptype').value = '';
     CUST_GPS = { lat: '', lng: '' }; $('c-gps').textContent = 'จับพิกัดอัตโนมัติตอนเปิดฟอร์ม';
     toggleAddCust(false); renderCustRequests(); renderCustomers();
-    if (r.quickOpened && r.customer) {
+    if (from === 'visit') {
+      /* เปิดจากหน้าเยี่ยมร้าน → อยู่หน้าเดิม เลือกร้านใหม่ให้ในช่องร้านค้า พร้อมกดเช็คอินได้ต่อ (ไม่ดีดไปหน้าขาย)
+         ถ้าเช็คอินร้านอื่นค้างอยู่ renderVisit จะคงร้านที่เช็คอินไว้ ไม่ทับ */
+      renderVisit();
+      if (r.quickOpened && r.customer && !VISIT) $('v-cust').value = String(r.customer.id);
+    } else if (r.quickOpened && r.customer) {
       $('s-cust-q').value = '';
       renderCustSelect(); $('s-cust').value = String(r.customer.id); if (PAY !== 'cash') setPay('cash'); else cartChanged();
       gotoTab('sell');
