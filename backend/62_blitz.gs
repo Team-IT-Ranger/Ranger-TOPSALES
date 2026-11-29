@@ -438,6 +438,14 @@ function returnBlitzTeamStock(session, payload) {
 }
 
 // ───────────────────────── แดชบอร์ด ─────────────────────────
+/** อ่านท้ายตารางของไฟล์ตัวแทนเฉพาะส่วนที่ต้องใช้ (29 พ.ย. 2026 — แดชบอร์ดช้ามาก)
+ *  เดิมแดชบอร์ดลากทะเบียนบิล + รายการสินค้า + เช็คอินทั้งเล่มทุกครั้งที่แคชหมด (ต้นทุนโตตามจำนวนบิลทั้งหมดของตัวแทน ไม่ใช่ของแคมเปญ)
+ *  แถวต่อท้ายตามเวลาและไม่ย้ายที่ จึงอ่านจากท้ายขึ้นมาจนพ้นวันเริ่มแคมเปญแล้วหยุดได้ (ดู _tailUntil ใน 02_helpers.gs)
+ *  ไม่มีแท็บ/อ่านท้ายไม่ได้ = ตกกลับไปอ่านทั้งแท็บเหมือนเดิม ดีกว่าตอบว่างเปล่า */
+function _bzTail(tenantId, tab, startN, enough) {
+  try { return _tailUntil(tenantId, tab, startN, enough); }
+  catch (e) { return tenantObjectsIfExists(tenantId, tab); }
+}
 function _bzDashDrop(campId) { try { CacheService.getScriptCache().remove('bzdash_' + campId); } catch (e) {} }
 
 function _bzBuildDashboard(camp, fresh) {
@@ -461,7 +469,10 @@ function _bzBuildDashboard(camp, fresh) {
       targetSales: Number(t.target_sales) || 0, targetShops: Number(t.target_shops) || 0 };
   });
 
-  var orders = tenantObjectsIfExists(tenantId, 'sales_orders').filter(function(o) { return String(o.campaign_id || '') === cid; });
+  // เก่าสุดของท่อนที่อ่านมาต้องเก่ากว่าวันเริ่มแคมเปญ ถึงจะแน่ใจว่าไม่ตกหล่น · ไม่มีวันเริ่ม = อ่านทั้งหมด
+  var olderThanStart = function(rows, key) { return !s || (rows.length > 0 && _bzD(rows[0][key]) < s); };
+  var orders = _bzTail(tenantId, 'sales_orders', 300, function(rows) { return olderThanStart(rows, 'created_at'); })
+    .filter(function(o) { return String(o.campaign_id || '') === cid; });
   var okIds = {};
   var hourly = {}, allShops = {};
   orders.forEach(function(o) {
@@ -484,7 +495,9 @@ function _bzBuildDashboard(camp, fresh) {
   if (Object.keys(okIds).length) {
     var ct = {};
     centralObjects('product_units').forEach(function(u) { if (isCaseUnit(u.unit_code)) ct[String(u.product_id)] = parseFloat(u.unit_factor) || 0; });
-    tenantObjectsIfExists(tenantId, 'order_items').forEach(function(it) {
+    var minOrderId = Math.min.apply(null, Object.keys(okIds).map(function(k) { return parseInt(k) || 0; }));
+    // รายการสินค้าก็ต่อท้ายตามบิล — อ่านจากท้ายจนพ้นเลขบิลที่เก่าที่สุดของแคมเปญ
+    _bzTail(tenantId, 'order_items', 600, function(rows) { return rows.length > 0 && (parseInt(rows[0].order_id) || 0) < minOrderId; }).forEach(function(it) {
       var t = okIds[String(it.order_id)];
       if (!t || isFlagOn(it.is_free) || Number(it.is_free) === 1) return;
       var f = ct[String(it.product_id)];
@@ -508,7 +521,7 @@ function _bzBuildDashboard(camp, fresh) {
   });
   // ★ ร้านเยี่ยม (29 พ.ย. 2026 เจ้าของระบบสั่ง) = ร้านที่ทีมเปิดใหม่ + ร้านที่เช็คอินเยี่ยมแต่ "ยังไม่ซื้อ"
   //   ร้านที่เยี่ยมแล้วซื้อไปแล้วอยู่ในช่อง "ร้านที่ซื้อ" อยู่แล้ว จึงไม่นับซ้ำเป็นร้านเยี่ยม · ร้านเดียวกันนับครั้งเดียวต่อทีม (คีย์ร้าน)
-  tenantObjectsIfExists(tenantId, 'visits').forEach(function(v) {
+  _bzTail(tenantId, 'visits', 300, function(rows) { return olderThanStart(rows, 'check_in_at'); }).forEach(function(v) {
     var t = lineToTeam[String(v.line_user_id || '')];
     var cu = String(v.customer_id || '');
     var d = _bzD(v.check_in_at);

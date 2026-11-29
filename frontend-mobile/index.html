@@ -1153,12 +1153,13 @@ async function openBlitz(opts){
   if (opts.campaignId) { if (BZ.campaignId !== opts.campaignId) BZ.r = null; BZ.campaignId = opts.campaignId; }   // เปิดจากเมนูผู้อำนวยการ → ดูแคมเปญที่เลือกไว้ ไม่ใช่ของครั้งก่อน
   BZ.fromSnap = !!opts.snap; BZ.live = !opts.snap;
   if (opts.snap) { BZ.snapOwner = opts.snap.owner || ''; BZ.r = opts.snap.r; }
-  else if (!opts.prefetched) BZ.r = null;
+  else if (!opts.prefetched && !(opts.from === 'director' && BZ.r && BZ.r.campaign && String(BZ.r.campaign.id) === String(BZ.campaignId))) BZ.r = null;   // จากเมนูผู้อำนวยการ: มีข้อมูลที่โหลดไว้แล้วของแคมเปญเดียวกัน → วาดทันที
   show('scr-blitz');
   $('bz-back').textContent = BZ.from === 'boot' ? 'ไปหน้าแอป ›' : '‹ กลับ';
   $('bz-stale').classList.toggle('hidden', !opts.snap);
   if (opts.snap) { bzRender(); bzAutoRefresh(); return; }
   if (opts.prefetched) { bzApply(opts.prefetched); bzAutoRefresh(); return; }
+  if (BZ.r) { bzRender(); await bzLoad(false, true); bzAutoRefresh(); return; }   // วาดของที่มีอยู่ก่อน แล้วอัปเดตทับเงียบๆ
   $('bz-body').innerHTML = tnkWait(160, 'กำลังโหลดแดชบอร์ด…', 56);
   await bzLoad(false);
   bzAutoRefresh();
@@ -1356,7 +1357,12 @@ async function drLoadChart(force){
   DR_CHART_BUSY = true;
   try {
     const r = await api('getBlitzDashboard', { campaignId: c.id, refresh: !!force }, 30000);
-    if (r && r.success && Array.isArray(r.teams)) { DR.chart = { campaignId: (r.campaign && r.campaign.id) || c.id, teams: r.teams }; drPaintChart(); }
+    if (r && r.success && Array.isArray(r.teams)) {
+      DR.chart = { campaignId: (r.campaign && r.campaign.id) || c.id, teams: r.teams }; drPaintChart();
+      /* ผลก้อนเดียวกันคือข้อมูลแดชบอร์ดทั้งหน้า — เก็บไว้ให้ตอนกดเข้าแดชบอร์ดวาดได้ทันที ไม่ต้องรอโหลดอีกรอบ (เจ้าของระบบแจ้งว่าแดชบอร์ดช้า) */
+      BZ.r = r; BZ.campaignId = (r.campaign && r.campaign.id) || BZ.campaignId;
+      lsSet('bzsnap', { owner: ME.lineUserId, ts: Date.now(), r: r });
+    }
     else if (!DR.chart) { const el = $('dr-chart-slot'); if (el) el.innerHTML = ''; }
   } catch (e) { if (!DR.chart) { const el = $('dr-chart-slot'); if (el) el.innerHTML = ''; } }
   finally { DR_CHART_BUSY = false; }

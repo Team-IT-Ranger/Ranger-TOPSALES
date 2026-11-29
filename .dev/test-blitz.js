@@ -57,7 +57,7 @@ const ctx = {
   centralSheet: n => ({ __name: n }),
   deleteRowsWhere: (sh, col, val) => { C[sh.__name] = C[sh.__name].filter(r => String(r[col]) !== String(val)); },
   tenantObjectsIfExists: (tid, n) => (T[n] || []).map(r => Object.assign({}, r)),
-  _tailUntil: (tid, tab, n, enough) => { const rows = (T[tab] || []).map(r => Object.assign({}, r)); ctx.__tailEnough = enough(rows); return rows; },
+  _tailUntil: (tid, tab, n, enough) => { const rows = (T[tab] || []).map(r => Object.assign({}, r)); ctx.__tailEnough = enough(rows); (ctx.__tails = ctx.__tails || {})[tab] = enough; return rows; },
   cacheClear: (k, id) => calls.cleared.push(id), cacheClearUser: () => {},
   // ค่าที่ 62_blitz.gs อ่านจากบิล: ยอดก่อนภาษีใช้ตัวจริงของระบบไม่ได้ (ต้องโหลด 18/่หลายไฟล์) — เก็บไว้ใน subtotal_ex_vat ตรงๆ
   orderExVat: o => Number(o.subtotal_ex_vat) || 0,
@@ -260,6 +260,10 @@ eq('★ บิลร่างแยกต่างหาก (ไว้ตาม�
 eq('★ ร้านเปิดใหม่ = คำขอของคนในทีมในช่วงแคมเปญ นับตั้งแต่วันยื่น (รออนุมัติก็นับ · ตีกลับ/นอกช่วง/นอกทีมไม่นับ)', dA.newShops, 2);
 eq('★ ร้านเยี่ยม = ร้านเปิดใหม่ 2 + เยี่ยมแต่ยังไม่ซื้อ 1 (เยี่ยมแล้วซื้อ/ซ้ำ/นอกช่วง/นอกทีม/ไม่ระบุร้านไม่นับ)', dA.visitShops, 3);
 eq('  ทีมที่ไม่มีใครเยี่ยมหรือเปิดร้าน = 0 · ยอดรวมทีมบวกตามทีม', [dB.visitShops, d.totals.visitShops], [0, 3]);
+eq('★ แดชบอร์ดอ่านท้ายตารางแทนทั้งเล่ม: บิล/เช็คอินหยุดเมื่อท่อนที่อ่านพ้นวันเริ่มแคมเปญ (29 พ.ย. ช้ามาก)',
+  [ctx.__tails.sales_orders([{ created_at: '2026-11-20 09:00:00' }]), ctx.__tails.sales_orders([{ created_at: '2026-11-29 09:00:00' }]), ctx.__tails.sales_orders([]),
+   ctx.__tails.visits([{ check_in_at: '2026-11-20 09:00:00' }]), ctx.__tails.visits([{ check_in_at: '2026-11-28 09:00:00' }])], [true, false, false, true, false]);
+eq('  รายการสินค้าหยุดเมื่อพ้นเลขบิลที่เก่าที่สุดของแคมเปญ', typeof ctx.__tails.order_items, 'function');
 eq('ยอดเฉลี่ยต่อบิล', dA.avgBill, Math.round(3500 / 3 * 100) / 100);
 eq('ยอดรายวันของทีม A', dA.byDay, { '2026-11-28': 1500, '2026-11-29': 2000 });
 eq('ทีม B: ยอด/ร้าน/ลัง', [dB.sales, dB.shops, dB.cases], [4000, 2, 2]);
