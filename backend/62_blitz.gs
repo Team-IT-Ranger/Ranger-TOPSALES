@@ -121,9 +121,12 @@ function _bzPeople() {
   });
   centralObjects('liff_users').forEach(function(u) {
     var lid = String(u.line_user_id || '').trim();
-    if (!lid || seenStaff[lid] || _saNorm(u.status) !== SA_ST_YES || _saExpired(u.expires_at)) return;
+    var st = _saNorm(u.status);
+    if (!lid || seenStaff[lid] || (st !== SA_ST_YES && st !== SA_ST_PENDING) || (st === SA_ST_YES && _saExpired(u.expires_at))) return;
     seenStaff[lid] = 1;
-    out.push({ lineUserId: lid, name: String(u.display_name || lid), sub: 'พนักงานขาย', tenantId: String(u.tenant_id || '') });
+    /* ★ ผู้สมัครที่ยังรออนุมัติ (pending:true) ถูกส่งมาให้หน้าแอดมินเลือกด้วย (เจ้าของระบบสั่ง 29 พ.ย. 2026 — เดิมรายชื่อมีแต่คนที่อนุมัติแล้ว
+       Ultra Admin จึงไม่เห็นชื่อคนที่เพิ่งสมัครเลย) · ผู้ที่เรียกใช้ต่อ (มือถือ/ผู้อำนวยการ) ต้องกรอง pending ออกเอง */
+    out.push({ lineUserId: lid, name: String(u.display_name || lid), sub: 'พนักงานขาย', tenantId: String(u.tenant_id || ''), pending: st === SA_ST_PENDING });
   });
   return out.sort(function(a, b) { return String(a.name).localeCompare(String(b.name), 'th'); });
 }
@@ -254,6 +257,21 @@ function saveBlitzMember(session, payload) {
   var err = _requirePermission(session, 'staff', 'edit'); if (err) return err;
   payload = payload || {};
   var G = _bzCampaignForSession(session, payload.campaignId); if (G.err) return G.err;
+  /* ★ ผู้สมัครที่ยังรออนุมัติ: Ultra Admin อนุมัติ + จัดเข้าทีมในขั้นเดียวได้ (payload.approvePending) — เจ้าของระบบสั่ง 29 พ.ย. 2026
+     ใช้ decideStaffApproval ตัวเดียวกับหน้าอนุมัติ (ลงประวัติ + แจ้งผู้สมัครผ่าน LINE ให้เหมือนกัน) ไม่เขียนกติกาอนุมัติชุดที่สอง
+     จำกัดเฉพาะ super_admin และตัวแทนของผู้สมัครต้องตรงกับแคมเปญ (กันอนุมัติคนของตัวแทนอื่นผ่านเมนูนี้) */
+  var lid0 = String(payload.lineUserId || '').trim();
+  if (payload.approvePending && lid0 && String(payload.role || '') !== 'director') {
+    var pend = null;
+    centralObjects('liff_users').forEach(function(u) { if (String(u.line_user_id) === lid0) pend = u; });
+    if (pend && _saNorm(pend.status) === SA_ST_PENDING) {
+      if (String(session.role_code) !== 'super_admin') return { success: false, message: 'คนนี้ยังรออนุมัติ — เฉพาะ Ultra Admin อนุมัติพร้อมจัดเข้าทีมได้ (หรือให้ผู้อนุมัติกดอนุมัติก่อน)' };
+      if (String(pend.tenant_id) !== String(G.camp.tenant_id)) return { success: false, message: 'คนนี้สังกัดตัวแทนอื่น — ผู้ป้อนบิลต้องอยู่ตัวแทนเดียวกับแคมเปญ' };
+      var ctxA = { lineUserId: '', name: String(session.displayName || session.username || ''), all: true, tenants: {}, adminUserId: String(session.adminUserId || ''), viaRole: true, viaList: false };
+      var ap = decideStaffApproval(ctxA, { lineUserId: lid0, decision: 'approve', role: SA_DEFAULT_ROLE, expiresAt: '', note: 'อนุมัติพร้อมจัดเข้าทีม BLITZ (เมนู 1.9.1)', expectStatus: SA_ST_PENDING });
+      if (!ap || !ap.success) return ap || { success: false, message: 'อนุมัติไม่สำเร็จ' };
+    }
+  }
   return _bzSaveMemberCore(G.camp, payload);
 }
 /** แกนเดียวของการตั้งสมาชิกทีม — หน้าแอดมิน (saveBlitzMember) และมือถือผู้อำนวยการ (saveBlitzMemberMobile) เรียกตัวเดียวกัน
@@ -609,7 +627,7 @@ function getBlitzTeamsMobile(lineUserId, payload) {
     });
   var assigned = {};
   members.forEach(function(m) { if (m.line_user_id && String(m.role) !== 'director') assigned[String(m.line_user_id)] = { teamId: String(m.team_id || ''), role: String(m.role) }; });
-  var candidates = _bzPeople().filter(function(p) { return p.sub === 'พนักงานขาย' && String(p.tenantId) === String(camp.tenant_id); })
+  var candidates = _bzPeople().filter(function(p) { return p.sub === 'พนักงานขาย' && !p.pending && String(p.tenantId) === String(camp.tenant_id); })
     .map(function(p) { return { lineUserId: p.lineUserId, name: p.name, assigned: assigned[p.lineUserId] || null }; });
   var link = ''; try { link = _saRegisterLink('BLITZ', String(camp.tenant_id)) || ''; } catch (e) {}
   return { success: true, campaign: _bzCampOut(camp, today), campaigns: G.camps.map(function(c) { return { id: String(c.record_id), name: String(c.name || '') }; }),
@@ -696,7 +714,7 @@ function _handleBlitzViewerCore(lineUserId, action, payload) {
     if (action === 'getBlitzDirectorHome') return getBlitzDirectorHome(lineUserId, payload || {});
     if (action === 'getBlitzTeamsMobile') return getBlitzTeamsMobile(lineUserId, payload || {});
     if (action === 'saveBlitzMemberMobile') return saveBlitzMemberMobile(lineUserId, payload || {});
-    if (action === 'removeBlitzMemberMobile') return removeBlitzMemberMobile(lineUserId, payload || {});
+    if (action === 'removeBlitzMemberMobile') return removeBlitzMemberMobile(lineUserId, payload || {});
     if (action === 'getBlitzTeamLocations') return getBlitzTeamLocations(lineUserId, payload || {});
     return { success: false, message: 'ไม่พบ action: ' + action };
   } catch (e) {

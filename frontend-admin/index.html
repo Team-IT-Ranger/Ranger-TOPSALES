@@ -9056,18 +9056,20 @@ function bzaPeopleOptions(role){
      ผู้อำนวยการ = ใครก็ได้ที่ผูก LINE · คนเดียวมีสองแถว (แอดมิน + พนักงาน) → ตัดซ้ำตาม LINE id ไม่ให้ชื่อซ้ำในรายการ */
   const seenDir = {};
   const list = BZA.data.people.filter(p => {
-    if (role !== 'director') return p.tenantId === tid && p.sub === 'พนักงานขาย';
-    if (seenDir[p.lineUserId]) return false;
+    /* ผู้สมัครที่ยังรออนุมัติ (p.pending) โผล่ในรายชื่อผู้ป้อนบิล/สมาชิกด้วย — เฉพาะ Ultra Admin ซึ่งอนุมัติพร้อมจัดเข้าทีมได้ในขั้นเดียว (29 พ.ย. 2026)
+       ผู้อำนวยการไม่ต้องใช้ (ขอแค่ LINE id) จึงไม่เอาคนรออนุมัติมาปนในรายชื่อนั้น */
+    if (role !== 'director') return p.tenantId === tid && p.sub === 'พนักงานขาย' && (!p.pending || MY_PERMS.isSuper);
+    if (p.pending || seenDir[p.lineUserId]) return false;
     return (seenDir[p.lineUserId] = true);
   });
-  return '<option value="">— เลือกรายชื่อ —</option>' + list.map(p => '<option value="'+esc(p.lineUserId)+'" data-name="'+esc(p.name)+'">'+esc(p.name)+' · '+esc(p.sub)+'</option>').join('');
+  return '<option value="">— เลือกรายชื่อ —</option>' + list.map(p => '<option value="'+esc(p.lineUserId)+'" data-name="'+esc(p.name)+'"'+(p.pending ? ' data-pending="1"' : '')+'>'+esc(p.name)+' · '+(p.pending ? '⏳ รออนุมัติ' : esc(p.sub))+'</option>').join('');
 }
 function bzaMemberModal(teamId, role){
   const t = BZA.data.teams.filter(x => Number(x.id) === Number(teamId))[0];
   const seller = role === 'seller';
   plModal('<h3>'+(seller ? 'ตั้งผู้ป้อนบิล' : 'เพิ่มสมาชิก')+' — '+esc(t.name)+'</h3>' +
-    plField('เลือกจากรายชื่อพนักงานที่อนุมัติแล้ว', '<select id="bzm-pick" onchange="bzaPickPerson()">'+bzaPeopleOptions(role)+'</select>') +
-    (seller ? '<p class="form-hint">ผู้ป้อนบิลต้องเป็นพนักงานที่ได้รับอนุมัติใช้แอปแล้วเท่านั้น (เมนู 9.4.1) — เขาคือคนเดียวที่เปิดบิลของทีมนี้ในแอป</p>'
+    plField('เลือกจากรายชื่อพนักงาน' + (MY_PERMS.isSuper ? ' (รวมคนที่สมัครแล้วรออนุมัติ)' : 'ที่อนุมัติแล้ว'), '<select id="bzm-pick" onchange="bzaPickPerson()">'+bzaPeopleOptions(role)+'</select>') +
+    (seller ? '<p class="form-hint">ผู้ป้อนบิลต้องเป็นพนักงานที่ได้รับอนุมัติใช้แอปแล้ว (เมนู 9.4.1)'+(MY_PERMS.isSuper ? ' — ถ้าเลือกคนที่ ⏳ รออนุมัติ ระบบจะอนุมัติให้พร้อมจัดเข้าทีม' : '')+' · เขาคือคนเดียวที่เปิดบิลของทีมนี้ในแอป</p>'
             : plField('หรือพิมพ์ชื่อเอง (สมาชิกที่ไม่มีบัญชีแอป)', '<input id="bzm-name" placeholder="ชื่อ-นามสกุล">')) +
     '<input type="hidden" id="bzm-role" value="'+role+'"><input type="hidden" id="bzm-team" value="'+teamId+'">' +
     plModalActions('plBusy(() => bzaSaveMember(false))', '✓ บันทึก'));
@@ -9078,7 +9080,10 @@ async function bzaSaveMember(replace){
   const role = document.getElementById('bzm-role').value, teamId = document.getElementById('bzm-team').value;
   const lid = pick.value, name = nm ? nm.value.trim() : '';
   if (!lid && !name) { plModalErr(role === 'seller' ? 'เลือกพนักงานก่อน' : 'เลือกรายชื่อหรือพิมพ์ชื่อ'); return; }
-  const r = await callApi('saveBlitzMember', { campaignId: BZA.campaignId, teamId: teamId, role: role, lineUserId: lid, name: name, replace: !!replace });
+  /* เลือกคนที่ยังรออนุมัติ = อนุมัติ + จัดเข้าทีมพร้อมกัน (ถามยืนยันครั้งเดียว — ครั้งที่สอง (replace) ไม่ถามซ้ำ) */
+  const opt = pick.options[pick.selectedIndex], pending = !!(lid && opt && opt.dataset.pending);
+  if (pending && !replace && !confirm('"' + (opt.dataset.name || '') + '" ยังรออนุมัติ\nกดตกลง = อนุมัติให้ใช้แอปมือถือ (บทบาทพนักงานขายรถ ไม่กำหนดวันหมดอายุ) และจัดเข้าทีมเลย')) return;
+  const r = await callApi('saveBlitzMember', { campaignId: BZA.campaignId, teamId: teamId, role: role, lineUserId: lid, name: name, replace: !!replace, approvePending: pending });
   if (r.needReplace) {
     if (!confirm(r.message)) return;
     return bzaSaveMember(true);

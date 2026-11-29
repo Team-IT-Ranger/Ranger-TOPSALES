@@ -35,8 +35,9 @@ const ctx = {
   PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'uat' }) },
   CacheService: { getScriptCache: () => ({ get: () => null, put: () => {}, remove: () => {} }) },
   getConfig: () => ({ LIFF_ID: '2010417493-TEST' }),
-  ADMIN_STATUS_ACTIVE: 'active', OWNER_TENANT_ID: 'TNKI', SA_ST_YES: 'yes', CR_APPROVED: 'approved', CR_REJECTED: 'rejected',
+  ADMIN_STATUS_ACTIVE: 'active', OWNER_TENANT_ID: 'TNKI', SA_ST_YES: 'yes', SA_ST_PENDING: 'no', SA_DEFAULT_ROLE: 'van_sales', CR_APPROVED: 'approved', CR_REJECTED: 'rejected',
   _saNorm: s => String(s || '').trim().toLowerCase(),
+  decideStaffApproval: (c, p) => { const u = C.liff_users.find(x => x.line_user_id === p.lineUserId); if (!u) return { success: false, message: 'ไม่พบ' }; u.status = 'yes'; (ctx.__approved = ctx.__approved || []).push([p.lineUserId, c.name, c.all]); return { success: true }; },
   _saExpired: d => !!d && String(d) < '2026-10-02',
   _todayStr: () => '2026-10-02', nowStr: () => '2026-10-02 10:00:00',
   safeDateStr: v => String(v || ''),
@@ -288,6 +289,24 @@ eq('★ LINE เดียวกัน (แอดมิน + พนักงา�
 eq('  แถวพนักงานของเขายังสังกัดตัวแทน T1 (ฟอร์มเลือกผู้ป้อนบิลกรองจากแถวนี้)', adBoth.people.find(p => p.lineUserId === 'U7' && p.sub === 'พนักงานขาย').tenantId, 'T1');
 eq('  ตัดซ้ำเฉพาะภายในชนิดเดียวกัน — LINE ซ้ำในตารางพนักงานสองแถวยังได้แถวเดียว',
   (C.liff_users.push(Object.assign({}, C.liff_users.find(u => u.line_user_id === 'U7'))), ctx.getBlitzAdmin(session, { tenantId: 'T1' }).people.filter(p => p.lineUserId === 'U7' && p.sub === 'พนักงานขาย').length), 1);
+
+// ── ผู้สมัครที่ยังรออนุมัติ: โผล่ในรายชื่อหน้าแอดมิน + Ultra Admin อนุมัติพร้อมจัดเข้าทีมได้ (29 พ.ย. 2026) ──
+C.liff_users.push({ line_user_id: 'UPEND', display_name: 'น้องสมัครใหม่', role: 'van_sales', tenant_id: 'T1', status: 'No' });
+C.liff_users.push({ line_user_id: 'UPENDX', display_name: 'คนสมัครตัวแทนอื่น', role: 'van_sales', tenant_id: 'T2', status: 'No' });
+const adPend = ctx.getBlitzAdmin(session, { tenantId: 'T1' });
+eq('★ ผู้สมัครรออนุมัติโผล่ในรายชื่อหน้าแอดมิน พร้อมธง pending', adPend.people.filter(p => p.lineUserId === 'UPEND').map(p => [p.sub, p.pending]), [['พนักงานขาย', true]]);
+eq('  คนที่อนุมัติแล้วไม่ติดธง pending', !!adPend.people.find(p => p.lineUserId === 'U7' && p.sub === 'พนักงานขาย').pending, false);
+r = ctx.saveBlitzMember(session, { campaignId: 1, teamId: teamB.record_id, lineUserId: 'UPEND', role: 'seller' });
+eq('ไม่ส่ง approvePending = ยังปฏิเสธเหมือนเดิม (ไม่อนุมัติเงียบๆ)', r.success, false);
+r = ctx.saveBlitzMember(Object.assign({}, session, { role_code: 'owner_admin' }), { campaignId: 1, teamId: teamB.record_id, lineUserId: 'UPEND', role: 'seller', approvePending: true });
+eq('★ ไม่ใช่ super_admin = อนุมัติพร้อมจัดทีมไม่ได้', [r.success, C.liff_users.find(u => u.line_user_id === 'UPEND').status], [false, 'No']);
+r = ctx.saveBlitzMember(session, { campaignId: 1, teamId: teamB.record_id, lineUserId: 'UPENDX', role: 'seller', approvePending: true });
+eq('★ ผู้สมัครของตัวแทนอื่น = ปฏิเสธ ไม่อนุมัติ', [r.success, C.liff_users.find(u => u.line_user_id === 'UPENDX').status], [false, 'No']);
+r = ctx.saveBlitzMember(session, { campaignId: 1, teamId: teamB.record_id, lineUserId: 'UPEND', role: 'seller', approvePending: true });
+eq('★ Ultra Admin: อนุมัติ + ตั้งเป็นผู้ป้อนบิลในขั้นเดียว', [r.success, C.liff_users.find(u => u.line_user_id === 'UPEND').status, C.blitz_members.some(m => m.line_user_id === 'UPEND' && m.role === 'seller')], [true, 'yes', true]);
+eq('  การอนุมัติผ่านตัวเดียวกับหน้าอนุมัติ (ctx ทุกตัวแทน ชื่อผู้กด)', ctx.__approved[0], ['UPEND', 'แอดมิน', true]);
+C.liff_users.push({ line_user_id: 'UPEND2', display_name: 'อีกคน', role: 'van_sales', tenant_id: 'T1', status: 'No' });
+eq('  มือถือผู้อำนวยการไม่เห็นผู้สมัครรออนุมัติในรายชื่อที่เลือกได้', (() => { const x = ctx.getBlitzTeamsMobile(DIR, { campaignId: '1' }); return x.candidates ? x.candidates.some(c => c.lineUserId === 'UPEND2') : 'noCand'; })(), false);
 r = ctx.saveBlitzMember(session, { campaignId: 1, teamId: teamA.record_id, lineUserId: 'U7', role: 'seller', replace: true });
 eq('★ ตั้งเป็นผู้ป้อนบิลได้ แม้ LINE นี้มีบัญชีแอดมินด้วย (backend ตรวจจากตารางพนักงาน)', r.success, true);
 eq('★ สต็อกทีมส่งตัวคูณลัง/แพ็คไปด้วย (ไว้แตกยอดเป็น ลัง แพ็ค ชิ้น ที่หน้ารับคืนของ) · สินค้าที่ไม่มีแพ็ค = 0',
