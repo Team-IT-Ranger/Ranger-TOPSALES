@@ -516,18 +516,20 @@ function _bzBuildDashboard(camp, fresh) {
     if (t && (!s || d >= s) && (!e || d <= e)) {
       t.newShops++;
       var rc = String(r.customer_id || '');
-      t.visitSet[rc && rc !== '0' ? 'c' + rc : 'r' + String(r.record_id || t.newShops)] = 1;   // ร้านที่เปิดใหม่นับเป็นร้านเยี่ยมเสมอ (ไม่ว่าซื้อหรือยัง)
+      t.visitSet[rc && rc !== '0' ? 'c' + rc : 'r' + String(r.record_id || t.newShops)] = 1;   // ร้านที่เปิดใหม่ = ไปถึงร้านแล้ว (ถ้ายังไม่ซื้อก็เป็นร้านเยี่ยม — ตัดร้านที่ซื้อออกด้านล่าง)
     }
   });
-  // ★ ร้านเยี่ยม (29 พ.ย. 2026 เจ้าของระบบสั่ง) = ร้านที่ทีมเปิดใหม่ + ร้านที่เช็คอินเยี่ยมแต่ "ยังไม่ซื้อ"
-  //   ร้านที่เยี่ยมแล้วซื้อไปแล้วอยู่ในช่อง "ร้านที่ซื้อ" อยู่แล้ว จึงไม่นับซ้ำเป็นร้านเยี่ยม · ร้านเดียวกันนับครั้งเดียวต่อทีม (คีย์ร้าน)
+  // ★ ร้านเยี่ยม = ร้านที่ไปถึงแล้วแต่ "ยังไม่ซื้อ" ไม่ว่าร้านเก่าหรือร้านใหม่ (เจ้าของระบบสั่ง 29 พ.ย. 2026 — ครั้งแรกเขียนเป็น "เปิดใหม่ทุกร้าน + เยี่ยมไม่ซื้อ" ซึ่งผิด)
+  //   = (ร้านที่เปิดใหม่ ∪ ร้านที่เช็คอิน) − ร้านที่ซื้อแล้ว · ร้านที่ซื้อแล้วอยู่ในช่อง "ร้านที่ซื้อ" ไม่นับซ้ำ · ร้านเดียวกันนับครั้งเดียวต่อทีม (คีย์ร้าน)
   _bzTail(tenantId, 'visits', 300, function(rows) { return olderThanStart(rows, 'check_in_at'); }).forEach(function(v) {
     var t = lineToTeam[String(v.line_user_id || '')];
     var cu = String(v.customer_id || '');
     var d = _bzD(v.check_in_at);
     if (!t || !cu || cu === '0' || (s && d < s) || (e && d > e)) return;
-    if (t.shopSet[cu]) return;
     t.visitSet['c' + cu] = 1;
+  });
+  Object.keys(T).forEach(function(k) {   // ตัดร้านที่ซื้อแล้วออก (ทั้งร้านเปิดใหม่และร้านเช็คอิน)
+    Object.keys(T[k].visitSet).forEach(function(key) { if (key.charAt(0) === 'c' && T[k].shopSet[key.substring(1)]) delete T[k].visitSet[key]; });
   });
 
   var list = Object.keys(T).map(function(k) {

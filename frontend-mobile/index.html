@@ -1218,7 +1218,7 @@ function bzRender(){
       '<div class="bz-kpi"><div class="v">' + bzN(t.bills) + '</div><div class="l">บิล</div></div>' +
       '<div class="bz-kpi"><div class="v">' + bzN(t.cases) + '</div><div class="l">ลังที่ขาย</div></div>' +
       '<div class="bz-kpi"><div class="v">' + bzN(t.newShops) + '</div><div class="l">ร้านเปิดใหม่</div></div>' +
-      '<div class="bz-kpi"><div class="v">' + bzN(t.visitShops != null ? t.visitShops : t.newShops) + '</div><div class="l">ร้านเยี่ยม (เปิดใหม่ + ยังไม่ซื้อ)</div></div>' +
+      '<div class="bz-kpi"><div class="v">' + bzN(t.visitShops != null ? t.visitShops : t.newShops) + '</div><div class="l">ร้านเยี่ยม (ยังไม่ซื้อ)</div></div>' +
       (t.drafts ? '<div class="bz-kpi" style="grid-column:1/-1;background:var(--orange-soft);border-color:#F0D9B0"><div class="v" style="font-size:18px">' + bzN(t.drafts) + ' ใบ</div><div class="l">บิลร่างที่ทีมยังไม่ยืนยัน (ยังไม่นับในยอด)</div></div>' : '') +
     '</div>' +
     '<div class="segrow"><div class="segtog"><button class="' + (byShops ? '' : 'on') + '" onclick="bzPickRank(\'sales\')">จัดอันดับตามยอดขาย</button><button class="' + (byShops ? 'on' : '') + '" onclick="bzPickRank(\'shops\')">ตามจำนวนร้าน</button></div></div>' +
