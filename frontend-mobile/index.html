@@ -303,6 +303,11 @@
   .bz-hours div{ flex:1; background:linear-gradient(180deg,#6D4AFF,#2B63D9); border-radius:3px 3px 0 0; min-height:2px; }
   .bz-hl{ display:flex; gap:3px; font-size:10px; color:var(--ink-faint); } .bz-hl span{ flex:1; text-align:center; overflow:hidden; }
   /* เมนูผู้อำนวยการ (scr-director) — การ์ดเมนูใหญ่ๆ กดง่ายด้วยนิ้วโป้ง · ผู้อำนวยการใช้แอปมือถืออย่างเดียว */
+  .dr-chart{ background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 12px 10px; margin-bottom:10px; box-shadow:var(--shadow-sm); }
+  .dr-chart .ttl{ display:flex; flex-direction:column; gap:2px; margin-bottom:6px; } .dr-chart .ttl b{ font-size:15px; } .dr-chart .ttl .muted{ font-size:11.5px; }
+  .dr-chart svg{ display:block; width:100%; height:auto; } .dr-chart svg text{ font-family:inherit; }
+  .dr-chart .lg{ display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:6px; font-size:12px; color:var(--ink-soft); }
+  .dr-chart .lg i{ display:inline-block; vertical-align:middle; margin-right:5px; } .dr-chart .lg .sq{ width:10px; height:10px; border-radius:3px; } .dr-chart .lg .ln{ width:16px; height:0; border-top:3px solid; border-radius:2px; }
   .dr-menu{ display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:10px; box-shadow:var(--shadow-sm); font:inherit; color:var(--ink); cursor:pointer; }
   .dr-menu .ic{ width:44px; height:44px; border-radius:12px; background:#EEE9FF; display:flex; align-items:center; justify-content:center; font-size:22px; flex:none; }
   .dr-menu .tx{ flex:1; min-width:0; } .dr-menu .tx b{ display:block; font-size:15px; } .dr-menu .tx span{ font-size:12.5px; color:var(--ink-soft); }
@@ -1293,6 +1298,68 @@ function drApplyHome(r){
   if (!drCamp() || (DR.campaignId && !r.campaigns.some(c => c.id === DR.campaignId))) DR.campaignId = '';
   lsSet('drsnap', { owner: ME.lineUserId, ts: Date.now(), home: r });
   drRender();
+  if (DR.view === 'menu') drLoadChart();
+}
+/* ── กราฟหลักหน้าเมนูผู้อำนวยการ (29 พ.ย. 2026) ──
+   แท่งคู่ต่อทีม = จำนวนร้านที่ซื้อ (ม่วง) + ร้านเปิดใหม่ (เขียว) · เส้น = ยอดขายก่อนภาษีของทีม (ส้ม · แกนขวา)
+   ข้อมูลมาจาก getBlitzDashboard ตัวเดียวกับหน้าแดชบอร์ด (แคช 45 วิฝั่งเซิร์ฟเวอร์) จึงตรงกับตัวเลขในแดชบอร์ดเสมอ
+   วาดจาก snapshot ของแดชบอร์ดที่เคยเปิดก่อน (bzsnap) แล้วอัปเดตทับเมื่อข้อมูลสดมา · เขียนเฉพาะช่อง #dr-chart-slot ไม่วาดเมนูใหม่ทั้งหน้า */
+let DR_CHART_BUSY = false;
+function drChartK(v){ v = Number(v) || 0; return v >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : v >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(Math.round(v)); }
+function drChartHtml(){
+  const c = drCamp(), d = DR.chart;
+  const head = '<div class="dr-chart"><div class="ttl"><b>ภาพรวมรายทีม</b><span class="muted">ร้านที่ซื้อ · ร้านเปิดใหม่ (แท่ง) และยอดขายก่อนภาษี (เส้น)</span></div>';
+  if (!c || !d || String(d.campaignId) !== String(c.id) || !(d.teams || []).length) return head + tnkWait(150, 'กำลังโหลดกราฟ…', 44) + '</div>';
+  const teams = d.teams, n = teams.length, W = 340, H = 212, L = 28, R = 40, T = 24, B = 42, pw = W - L - R, ph = H - T - B;
+  const mx = Math.max(1, ...teams.map(x => Math.max(Number(x.shops) || 0, Number(x.newShops) || 0)));
+  const ms = Math.max(1, ...teams.map(x => Number(x.sales) || 0));
+  const gw = pw / n, bw = Math.min(22, gw * 0.3), cx = i => L + gw * i + gw / 2;
+  const yB = v => T + ph * (1 - v / mx), yS = v => T + ph * (1 - v / ms);
+  let g = '';
+  for (let k = 0; k <= 2; k++) {   // เส้นกริด 3 เส้น + ตัวเลขแกนซ้าย (ร้าน) แกนขวา (บาท)
+    const yy = T + ph * k / 2;
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + yy + '" y2="' + yy + '" stroke="#E4E9F1" stroke-width="1"/>' +
+      '<text x="' + (L - 4) + '" y="' + (yy + 3.5) + '" text-anchor="end" font-size="9.5" fill="#7A8699">' + Math.round(mx * (1 - k / 2)) + '</text>' +
+      '<text x="' + (W - R + 4) + '" y="' + (yy + 3.5) + '" font-size="9.5" fill="#C96A1E">' + drChartK(ms * (1 - k / 2)) + '</text>';
+  }
+  let bars = '', pts = [], dots = '', xl = '';
+  teams.forEach((x, i) => {
+    const a = Number(x.shops) || 0, b = Number(x.newShops) || 0, s = Number(x.sales) || 0, c0 = cx(i);
+    bars += '<rect x="' + (c0 - bw - 1) + '" y="' + yB(a) + '" width="' + bw + '" height="' + Math.max(0, T + ph - yB(a)) + '" rx="3" fill="#6A4CFF"/>' +
+      '<rect x="' + (c0 + 1) + '" y="' + yB(b) + '" width="' + bw + '" height="' + Math.max(0, T + ph - yB(b)) + '" rx="3" fill="#1F8A5F"/>' +
+      (a ? '<text x="' + (c0 - bw / 2 - 1) + '" y="' + (yB(a) - 3) + '" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4B33C9">' + a + '</text>' : '') +
+      (b ? '<text x="' + (c0 + bw / 2 + 1) + '" y="' + (yB(b) - 3) + '" text-anchor="middle" font-size="9.5" font-weight="700" fill="#17704C">' + b + '</text>' : '');
+    pts.push(c0 + ',' + yS(s));
+    dots += '<circle cx="' + c0 + '" cy="' + yS(s) + '" r="3.6" fill="#fff" stroke="#E8833A" stroke-width="2"/>' +
+      '';
+    /* ยอดขายเขียนไว้ใต้ชื่อทีม ไม่เขียนทับจุดบนเส้น — ตัวเลขบนเส้นชนกับตัวเลขบนแท่งเมื่อสองค่าสูงใกล้กัน */
+    xl += '<text x="' + c0 + '" y="' + (H - 22) + '" text-anchor="middle" font-size="12" font-weight="800" fill="#1B2433">' + esc(x.code || '') + '</text>' +
+      '<text x="' + c0 + '" y="' + (H - 8) + '" text-anchor="middle" font-size="10" font-weight="700" fill="#C96A1E">฿' + drChartK(s) + '</text>';
+  });
+  const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="กราฟเปรียบเทียบรายทีม">' + g + bars +
+    '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#E8833A" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>' + dots + xl + '</svg>';
+  const none = !teams.some(x => (Number(x.sales) || 0) || (Number(x.shops) || 0) || (Number(x.newShops) || 0));
+  return head + svg + '<div class="lg"><span><i class="sq" style="background:#6A4CFF"></i>ร้านที่ซื้อ</span><span><i class="sq" style="background:#1F8A5F"></i>ร้านเปิดใหม่</span>' +
+    '<span><i class="ln" style="border-color:#E8833A"></i>ยอดขาย (฿ ก่อนภาษี)</span></div>' +
+    (none ? '<div class="muted" style="font-size:12px;margin-top:6px">ยังไม่มียอดขายในแคมเปญนี้ — กราฟจะขึ้นเมื่อทีมเริ่มบันทึกบิล</div>' : '') + '</div>';
+}
+function drPaintChart(){ const el = $('dr-chart-slot'); if (el) el.innerHTML = drChartHtml(); }
+async function drLoadChart(force){
+  const c = drCamp(); if (!c || !(DR.home && DR.home.isViewer)) return;
+  if (!DR.chart || String(DR.chart.campaignId) !== String(c.id)) {   // ยังไม่มีของแคมเปญนี้ → ลองกู้จาก snapshot ของแดชบอร์ดก่อน (วาดได้ทันที)
+    const sn = lsGet('bzsnap', null);
+    if (sn && sn.owner === ME.lineUserId && sn.r && sn.r.campaign && String(sn.r.campaign.id) === String(c.id) && Array.isArray(sn.r.teams)) DR.chart = { campaignId: c.id, teams: sn.r.teams };
+    else DR.chart = null;
+  }
+  drPaintChart();
+  if (DR_CHART_BUSY || !navigator.onLine) return;
+  DR_CHART_BUSY = true;
+  try {
+    const r = await api('getBlitzDashboard', { campaignId: c.id, refresh: !!force }, 30000);
+    if (r && r.success && Array.isArray(r.teams)) { DR.chart = { campaignId: (r.campaign && r.campaign.id) || c.id, teams: r.teams }; drPaintChart(); }
+    else if (!DR.chart) { const el = $('dr-chart-slot'); if (el) el.innerHTML = ''; }
+  } catch (e) { if (!DR.chart) { const el = $('dr-chart-slot'); if (el) el.innerHTML = ''; } }
+  finally { DR_CHART_BUSY = false; }
 }
 function drRender(){ if (DR.view === 'teams') drRenderTeams(); else if (DR.view === 'track') drRenderTrack(); else drRenderMenu(); }
 function drBack(){
@@ -1300,7 +1367,7 @@ function drBack(){
   if (DR.view === 'teams' || DR.view === 'track') { DR.view = 'menu'; drTrackStop(); drRender(); return; }
   show('scr-app'); gotoTab('home');
 }
-function drRefresh(){ if (DR.view === 'teams') drLoadTeams(false); else if (DR.view === 'track') drLoadTrack(false); else drLoadHome(false); }
+function drRefresh(){ if (DR.view === 'teams') drLoadTeams(false); else if (DR.view === 'track') drLoadTrack(false); else { drLoadHome(false); drLoadChart(true); } }
 function drMenuBtn(ic, title, sub, onclick, badge, off){
   return '<button type="button" class="dr-menu' + (off ? ' off' : '') + '"' + (off ? '' : ' onclick="' + onclick + '"') + '><span class="ic">' + ic + '</span>' +
     '<span class="tx"><b>' + title + '</b><span>' + sub + '</span></span>' + (badge ? '<span class="dr-badge">' + badge + '</span>' : '') + (off ? '' : '<span class="go">›</span>') + '</button>';
@@ -1312,11 +1379,12 @@ function drRenderMenu(){
   $('dr-sub').textContent = c ? c.name : 'ผู้อนุมัติ';
   let html = '';
   if (h.isViewer && c) {
-    if (h.campaigns.length > 1) html += '<select class="inp" style="margin-bottom:10px" onchange="DR.campaignId=this.value;DR.teams=null;drRender()">' +
+    if (h.campaigns.length > 1) html += '<select class="inp" style="margin-bottom:10px" onchange="DR.campaignId=this.value;DR.teams=null;drRender();drLoadChart(true)">' +
       h.campaigns.map(x => '<option value="' + esc(x.id) + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>';
     html += '<div class="bz-head"><b>' + esc(c.name) + '</b><br><span class="muted">' + esc(c.tenantName) + ' · ' + esc(c.startDate) + ' → ' + esc(c.endDate) + ' · ' +
       (c.running ? '🟢 กำลังแข่งขัน' : c.status === 'closed' ? 'ปิดแล้ว' : 'อยู่นอกช่วงวันที่') + '</span></div>';
     html += drMenuBtn('📊', 'แดชบอร์ด', 'ยอดขาย · จำนวนร้าน · อันดับทีม', "openBlitz({ from: 'director', campaignId: '" + esc(c.id) + "' })");
+    html += '<div id="dr-chart-slot">' + drChartHtml() + '</div>';   // กราฟหลักรายทีม — แท่ง ร้านที่ซื้อ/ร้านเปิดใหม่ + เส้นยอดขาย
     html += drMenuBtn('📍', 'ติดตามทีม (แผนที่)', 'ตำแหน่งล่าสุดของแต่ละทีม · กดนำทางต่อใน Google Maps', 'drOpenTrack()');
     html += drMenuBtn('👥', 'จัดทีม', 'ตั้งผู้ป้อนบิล · สมาชิกของแต่ละทีม A–E', 'drOpenTeams()');
   }
