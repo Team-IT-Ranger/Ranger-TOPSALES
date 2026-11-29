@@ -457,7 +457,7 @@ function _bzBuildDashboard(camp, fresh) {
     T[String(t.record_id)] = { id: String(t.record_id), code: String(t.code || ''), name: String(t.name || ''),
       seller: sellerNames.join(', '), sellers: sellerNames, members: mem.filter(function(m) { return String(m.role) !== 'seller'; }).map(function(m) { return String(m.name || ''); }),
       lineIds: mem.map(function(m) { return String(m.line_user_id || ''); }).filter(Boolean),
-      sales: 0, bills: 0, cases: 0, drafts: 0, draftSales: 0, newShops: 0, shopSet: {}, byDay: {},
+      sales: 0, bills: 0, cases: 0, drafts: 0, draftSales: 0, newShops: 0, shopSet: {}, visitSet: {}, byDay: {},
       targetSales: Number(t.target_sales) || 0, targetShops: Number(t.target_shops) || 0 };
   });
 
@@ -500,14 +500,28 @@ function _bzBuildDashboard(camp, fresh) {
     if (String(r.status) === CR_REJECTED || String(r.tenant_id) !== tenantId) return;
     var t = lineToTeam[String(r.requested_by || '')];
     var d = _bzD(r.requested_at);
-    if (t && (!s || d >= s) && (!e || d <= e)) t.newShops++;
+    if (t && (!s || d >= s) && (!e || d <= e)) {
+      t.newShops++;
+      var rc = String(r.customer_id || '');
+      t.visitSet[rc && rc !== '0' ? 'c' + rc : 'r' + String(r.record_id || t.newShops)] = 1;   // ร้านที่เปิดใหม่นับเป็นร้านเยี่ยมเสมอ (ไม่ว่าซื้อหรือยัง)
+    }
+  });
+  // ★ ร้านเยี่ยม (29 พ.ย. 2026 เจ้าของระบบสั่ง) = ร้านที่ทีมเปิดใหม่ + ร้านที่เช็คอินเยี่ยมแต่ "ยังไม่ซื้อ"
+  //   ร้านที่เยี่ยมแล้วซื้อไปแล้วอยู่ในช่อง "ร้านที่ซื้อ" อยู่แล้ว จึงไม่นับซ้ำเป็นร้านเยี่ยม · ร้านเดียวกันนับครั้งเดียวต่อทีม (คีย์ร้าน)
+  tenantObjectsIfExists(tenantId, 'visits').forEach(function(v) {
+    var t = lineToTeam[String(v.line_user_id || '')];
+    var cu = String(v.customer_id || '');
+    var d = _bzD(v.check_in_at);
+    if (!t || !cu || cu === '0' || (s && d < s) || (e && d > e)) return;
+    if (t.shopSet[cu]) return;
+    t.visitSet['c' + cu] = 1;
   });
 
   var list = Object.keys(T).map(function(k) {
     var t = T[k];
     var shops = Object.keys(t.shopSet).length;
     return { id: t.id, code: t.code, name: t.name, seller: t.seller, sellers: t.sellers, members: t.members, sales: Math.round(t.sales * 100) / 100,
-      bills: t.bills, shops: shops, newShops: t.newShops, cases: Math.round(t.cases * 10) / 10, drafts: t.drafts,
+      bills: t.bills, shops: shops, newShops: t.newShops, visitShops: Object.keys(t.visitSet).length, cases: Math.round(t.cases * 10) / 10, drafts: t.drafts,
       draftSales: Math.round(t.draftSales * 100) / 100, avgBill: t.bills ? Math.round(t.sales / t.bills * 100) / 100 : 0,
       targetSales: t.targetSales, targetShops: t.targetShops, byDay: t.byDay };
   });
@@ -518,8 +532,8 @@ function _bzBuildDashboard(camp, fresh) {
   };
   rank('sales', 'rankSales'); rank('shops', 'rankShops');
 
-  var tot = { sales: 0, bills: 0, cases: 0, newShops: 0, drafts: 0, shops: Object.keys(allShops).length };
-  list.forEach(function(t) { tot.sales += t.sales; tot.bills += t.bills; tot.cases += t.cases; tot.newShops += t.newShops; tot.drafts += t.drafts; });
+  var tot = { sales: 0, bills: 0, cases: 0, newShops: 0, visitShops: 0, drafts: 0, shops: Object.keys(allShops).length };
+  list.forEach(function(t) { tot.sales += t.sales; tot.bills += t.bills; tot.cases += t.cases; tot.newShops += t.newShops; tot.visitShops += t.visitShops; tot.drafts += t.drafts; });
   tot.sales = Math.round(tot.sales * 100) / 100; tot.cases = Math.round(tot.cases * 10) / 10;
   tot.avgBill = tot.bills ? Math.round(tot.sales / tot.bills * 100) / 100 : 0;
   tot.targetSales = list.reduce(function(a, t) { return a + t.targetSales; }, 0);

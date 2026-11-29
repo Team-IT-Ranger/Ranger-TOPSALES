@@ -240,6 +240,14 @@ C.customer_requests = [
   { tenant_id: 'T1', status: 'approved', requested_by: 'U7', requested_at: '2026-11-27 12:00:00' },   // ก่อนแคมเปญ → ไม่นับ
   { tenant_id: 'T1', status: 'approved', requested_by: 'Ucc', requested_at: '2026-11-28 12:00:00' }   // คนนอกทีม → ไม่นับ
 ];
+T.visits = [
+  { line_user_id: 'U7', customer_id: 10, check_in_at: '2026-11-28 10:00:00' },   // เยี่ยมแล้วซื้อ (ร้าน 10) → อยู่ช่อง "ร้านที่ซื้อ" ไม่นับร้านเยี่ยม
+  { line_user_id: 'U7', customer_id: 50, check_in_at: '2026-11-28 10:30:00' },   // ★ เยี่ยมแต่ยังไม่ซื้อ → นับ
+  { line_user_id: 'U7', customer_id: 50, check_in_at: '2026-11-29 09:00:00' },   // ร้านเดียวกันเยี่ยมซ้ำ → นับครั้งเดียว
+  { line_user_id: 'U7', customer_id: 51, check_in_at: '2026-11-27 09:00:00' },   // ก่อนแคมเปญ → ไม่นับ
+  { line_user_id: 'Ucc', customer_id: 52, check_in_at: '2026-11-28 09:00:00' },  // คนนอกทีม → ไม่นับ
+  { line_user_id: 'U7', customer_id: 0, check_in_at: '2026-11-28 09:00:00' }     // ไม่ระบุร้าน → ไม่นับ
+];
 C.blitz_teams.find(t => t.code === 'A').target_sales = 5000;
 C.blitz_teams.find(t => t.code === 'A').target_shops = 4;
 const d = ctx.getBlitzDashboardAdmin(session, { campaignId: 1, refresh: true });
@@ -250,6 +258,8 @@ eq('★ จำนวนร้านทีม A นับร้านไม่ซ
 eq('  ลังทีม A = 2 + 0.5 (ของแถมไม่นับ · บิลยกเลิกไม่นับ)', dA.cases, 2.5);
 eq('★ บิลร่างแยกต่างหาก (ไว้ตามให้ยืนยัน) ไม่ปนในยอด', [dA.drafts, dA.draftSales], [1, 700]);
 eq('★ ร้านเปิดใหม่ = คำขอของคนในทีมในช่วงแคมเปญ นับตั้งแต่วันยื่น (รออนุมัติก็นับ · ตีกลับ/นอกช่วง/นอกทีมไม่นับ)', dA.newShops, 2);
+eq('★ ร้านเยี่ยม = ร้านเปิดใหม่ 2 + เยี่ยมแต่ยังไม่ซื้อ 1 (เยี่ยมแล้วซื้อ/ซ้ำ/นอกช่วง/นอกทีม/ไม่ระบุร้านไม่นับ)', dA.visitShops, 3);
+eq('  ทีมที่ไม่มีใครเยี่ยมหรือเปิดร้าน = 0 · ยอดรวมทีมบวกตามทีม', [dB.visitShops, d.totals.visitShops], [0, 3]);
 eq('ยอดเฉลี่ยต่อบิล', dA.avgBill, Math.round(3500 / 3 * 100) / 100);
 eq('ยอดรายวันของทีม A', dA.byDay, { '2026-11-28': 1500, '2026-11-29': 2000 });
 eq('ทีม B: ยอด/ร้าน/ลัง', [dB.sales, dB.shops, dB.cases], [4000, 2, 2]);
