@@ -1463,15 +1463,16 @@ function drRenderTeams(){
   $('dr-title').textContent = 'จัดทีม';
   $('dr-sub').textContent = t.campaign.name;
   let html = closed ? '<div class="ap-banner">แคมเปญนี้ปิดแล้ว — แก้ทีมไม่ได้</div>' : '';
-  html += '<div class="note" style="margin-bottom:10px">แต่ละทีมมี<b>ผู้ป้อนบิลได้คนเดียว</b> (คนที่ขายในแอป) · สมาชิกคนอื่นไม่ต้องมีบัญชี ใส่เป็นชื่อได้ · ' +
+  html += '<div class="note" style="margin-bottom:10px">แต่ละทีมมี<b>ผู้ป้อนบิลได้หลายคน</b> (คนที่ขายในแอป) · สมาชิกคนอื่นไม่ต้องมีบัญชี ใส่เป็นชื่อได้ · ' +
     'ผู้ป้อนบิลต้องเป็นพนักงานที่ได้รับอนุมัติแล้ว (ถ้ายังไม่มีชื่อในรายการ ส่งลิงก์ให้ลงทะเบียนก่อน)</div>';
   html += t.teams.map(x => {
+    const sellers = x.sellers || (x.seller ? [x.seller] : []);   // backend เก่ายังส่งแค่ seller คนเดียว
     const person = (p, role) => '<div class="dr-person"><span class="nm">' + esc(p.name || p.lineUserId) + '</span><span class="rl">' + role + '</span>' +
       (closed ? '' : '<button class="x" aria-label="ถอดออก" onclick="drRemove(\'' + esc(p.id) + '\')">✕</button>') + '</div>';
     return '<div class="dr-team"><h3>ทีม ' + esc(x.code) + (x.name && x.name !== 'ทีม ' + x.code ? ' · ' + esc(x.name) : '') + '</h3>' +
-      (x.seller ? person(x.seller, 'ผู้ป้อนบิล') : '<div class="muted" style="padding:6px 0">ยังไม่มีผู้ป้อนบิล</div>') +
+      (sellers.length ? sellers.map(p => person(p, 'ผู้ป้อนบิล')).join('') : '<div class="muted" style="padding:6px 0">ยังไม่มีผู้ป้อนบิล</div>') +
       x.members.map(m => person(m, 'สมาชิก')).join('') +
-      (closed ? '' : '<div class="ap-actions" style="margin-top:8px"><button class="btn btn-primary btn-sm" onclick="drOpenPick(\'' + esc(x.id) + '\',\'seller\')">' + (x.seller ? 'เปลี่ยนผู้ป้อนบิล' : 'ตั้งผู้ป้อนบิล') + '</button>' +
+      (closed ? '' : '<div class="ap-actions" style="margin-top:8px"><button class="btn btn-primary btn-sm" onclick="drOpenPick(\'' + esc(x.id) + '\',\'seller\')">' + (sellers.length ? '+ เพิ่มผู้ป้อนบิล' : 'ตั้งผู้ป้อนบิล') + '</button>' +
         '<button class="btn btn-sm" onclick="drOpenPick(\'' + esc(x.id) + '\',\'member\')">+ สมาชิก</button></div>') + '</div>';
   }).join('');
   $('dr-body').innerHTML = html;
@@ -1512,7 +1513,7 @@ async function drSavePick(replace){
 }
 async function drRemove(id){
   const t = DR.teams; if (!t) return;
-  let who = ''; t.teams.forEach(x => { [x.seller].concat(x.members).forEach(m => { if (m && m.id === id) who = m.name || m.lineUserId; }); });
+  let who = ''; t.teams.forEach(x => { (x.sellers || [x.seller]).concat(x.members).forEach(m => { if (m && m.id === id) who = m.name || m.lineUserId; }); });
   if (!confirm('ถอด ' + (who || 'รายการนี้') + ' ออกจากทีม?')) return;
   try {
     const r = await api('removeBlitzMemberMobile', { id: id }, 30000);

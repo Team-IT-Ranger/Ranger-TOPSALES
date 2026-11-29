@@ -123,11 +123,9 @@ r = ctx.saveBlitzMember(session, { campaignId: 1, teamId: teamA.record_id, lineU
 eq('ตั้งผู้ป้อนบิลทีม A สำเร็จ (ดึงชื่อจากรายชื่ออัตโนมัติ)', [r.success, C.blitz_members[0].name], [true, 'ผู้ป้อนบิล A']);
 eq('  ล้างแคชแอปมือถือของคนนั้นเพื่อให้เห็นป้ายทีมทันที', calls.cleared.indexOf('U2') >= 0, true);
 r = ctx.saveBlitzMember(session, { campaignId: 1, teamId: teamA.record_id, lineUserId: 'U7', role: 'seller' });
-eq('★ ทีมมีผู้ป้อนบิลแล้ว → ต้องยืนยันการเปลี่ยน (needReplace) ไม่ทับเงียบๆ', [r.success, r.needReplace], [false, true]);
+eq('★ ทีมมีผู้ป้อนบิลได้หลายคน (29 พ.ย. 2026) — คนที่สองไม่ถามยืนยัน ไม่ปลดคนแรก', [r.success, r.needReplace, C.blitz_members.find(m => m.line_user_id === 'U2').role, C.blitz_members.find(m => m.line_user_id === 'U7').role], [true, undefined, 'seller', 'seller']);
 r = ctx.saveBlitzMember(session, { campaignId: 1, teamId: teamA.record_id, lineUserId: 'U7', role: 'seller', replace: true });
-eq('ยืนยันแล้วเปลี่ยนได้ · คนเดิมลงเป็นสมาชิก (ไม่หายจากทีม)',
-  [r.success, C.blitz_members.find(m => m.line_user_id === 'U2').role, C.blitz_members.find(m => m.line_user_id === 'U7').role], [true, 'member', 'seller']);
-eq('  ผู้ป้อนบิลทีมหนึ่งมีได้คนเดียวเท่านั้น', C.blitz_members.filter(m => m.team_id == teamA.record_id && m.role === 'seller').length, 1);
+eq('  แอปรุ่นเก่าส่ง replace:true มาก็ไม่ปลดใคร', C.blitz_members.filter(m => m.team_id == teamA.record_id && m.role === 'seller').length, 2);
 r = ctx.saveBlitzMember(session, { campaignId: 1, teamId: teamB.record_id, lineUserId: 'U2', role: 'member' });
 eq('★ คนหนึ่งอยู่ได้ทีมเดียวต่อแคมเปญ — ย้ายทีมโดยบันทึกใหม่ ไม่เกิดแถวซ้ำ',
   [r.success, C.blitz_members.filter(m => m.line_user_id === 'U2').length, C.blitz_members.find(m => m.line_user_id === 'U2').team_id], [true, 1, String(teamB.record_id)]);
@@ -345,9 +343,9 @@ eq('ตั้งผู้ป้อนบิลจากมือถือ สำ
 tm = ctx.getBlitzTeamsMobile(DIRM, { campaignId: mc });
 eq('  ทีม A มีผู้ป้อนบิล · รายชื่อบอกว่า U2 ถูกจัดแล้ว', [tm.teams[0].seller && tm.teams[0].seller.name, tm.candidates.find(c => c.lineUserId === 'U2').assigned.role], ['ผู้ป้อนบิล A', 'seller']);
 r = ctx.saveBlitzMemberMobile(DIRM, { campaignId: mc, teamId: mA.record_id, role: 'seller', lineUserId: 'U7' });
-eq('★ ทีมมีผู้ป้อนบิลแล้ว → ต้องยืนยันการเปลี่ยน (กติกาเดียวกับหน้าแอดมิน)', [r.success, r.needReplace], [false, true]);
-r = ctx.saveBlitzMemberMobile(DIRM, { campaignId: mc, teamId: mA.record_id, role: 'seller', lineUserId: 'U7', replace: true });
-eq('  ยืนยันแล้วเปลี่ยนได้ · คนเดิมลงเป็นสมาชิก', [r.success, C.blitz_members.find(m => m.line_user_id === 'U2').role], [true, 'member']);
+eq('★ มือถือ: เพิ่มผู้ป้อนบิลคนที่สองในทีมเดียวกันได้ (กติกาเดียวกับหน้าแอดมิน) · คนเดิมยังเป็นผู้ป้อนบิล', [r.success, r.needReplace, C.blitz_members.find(m => m.line_user_id === 'U2').role], [true, undefined, 'seller']);
+tm = ctx.getBlitzTeamsMobile(DIRM, { campaignId: mc });
+eq('  รายชื่อทีมส่ง sellers ครบทุกคน (และ seller คนแรกไว้ให้แอปรุ่นเก่า)', [tm.teams[0].sellers.map(x => x.lineUserId).sort(), !!tm.teams[0].seller], [['U2', 'U7'], true]);
 r = ctx.saveBlitzMemberMobile(DIRM, { campaignId: mc, teamId: mB.record_id, role: 'seller', lineUserId: 'U2' });
 eq('ย้ายคนไปเป็นผู้ป้อนบิลทีม B ได้โดยไม่ต้องถอดก่อน · ไม่เกิดแถวซ้ำ', [r.success, C.blitz_members.filter(m => m.line_user_id === 'U2').length, C.blitz_members.find(m => m.line_user_id === 'U2').team_id], [true, 1, String(mB.record_id)]);
 r = ctx.saveBlitzMemberMobile(DIRM, { campaignId: mc, teamId: mA.record_id, role: 'member', name: 'น้องไม่มีบัญชี' });

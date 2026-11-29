@@ -9002,19 +9002,19 @@ function bzaTeamsHtml(){
   const d = BZA.data;
   return '<div class="kpi-row" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">' + d.teams.map(t => {
     const mem = d.members.filter(m => m.teamId === t.id);
-    const seller = mem.filter(m => m.role === 'seller')[0];
+    const sellers = mem.filter(m => m.role === 'seller');
     const others = mem.filter(m => m.role !== 'seller');
     return '<div class="form-card" style="margin:0">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">'+esc(t.name)+'</h3>' +
         '<button class="btn btn-sm" onclick="bzaTeamModal('+t.id+')">เป้า/ชื่อทีม</button></div>' +
       '<div class="form-hint" style="margin:4px 0 10px">เป้ายอดขาย '+(t.targetSales ? baht(t.targetSales) : '—')+' · เป้าจำนวนร้าน '+(t.targetShops || '—')+'</div>' +
-      '<div style="margin-bottom:8px"><b>ผู้ป้อนบิล:</b> '+(seller ? esc(seller.name)+' <button class="btn btn-sm" onclick="bzaRemoveMember('+seller.id+')">ถอด</button>'
+      '<div style="margin-bottom:8px"><b>ผู้ป้อนบิล ('+sellers.length+'):</b> '+(sellers.length ? sellers.map(m => '<span class="tag" style="margin:2px">'+esc(m.name)+' <a href="#" onclick="bzaRemoveMember('+m.id+');return false" title="ถอด">✕</a></span>').join('')
         : '<span style="color:var(--bad,#B3261E)">ยังไม่มี — ทีมนี้ยังเปิดบิลไม่ได้</span>')+'</div>' +
       '<div style="margin-bottom:10px"><b>สมาชิก:</b> '+(others.length ? others.map(m => '<span class="tag" style="margin:2px">'+esc(m.name)+' <a href="#" onclick="bzaRemoveMember('+m.id+');return false" title="ถอด">✕</a></span>').join('') : '<span class="form-hint" style="display:inline">—</span>')+'</div>' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-sm btn-primary" onclick="bzaMemberModal('+t.id+',\'seller\')">'+(seller ? 'เปลี่ยนผู้ป้อนบิล' : '+ ตั้งผู้ป้อนบิล')+'</button>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-sm btn-primary" onclick="bzaMemberModal('+t.id+',\'seller\')">'+(sellers.length ? '+ เพิ่มผู้ป้อนบิล' : '+ ตั้งผู้ป้อนบิล')+'</button>' +
       '<button class="btn btn-sm" onclick="bzaMemberModal('+t.id+',\'member\')">+ สมาชิก</button></div></div>';
   }).join('') + '</div>' +
-  '<p class="form-hint">★ ทีมละ <b>1 คน</b> ที่ป้อนบิลในแอป (ต้องเป็นพนักงานที่อนุมัติแล้วที่เมนู 9.4.1) — สมาชิกที่เหลือไม่ต้องมีบัญชีแอป ใส่เป็นชื่อไว้ดูรายชื่อทีมเฉยๆ · พนักงานประจำที่ถูกมอบหมายมาทำแคมเปญก็ตั้งเป็นผู้ป้อนบิลได้เหมือนกัน</p>';
+  '<p class="form-hint">★ ทีมมีผู้ป้อนบิลในแอปได้ <b>หลายคน</b> (ต้องเป็นพนักงานที่อนุมัติแล้วที่เมนู 9.4.1) — สมาชิกที่เหลือไม่ต้องมีบัญชีแอป ใส่เป็นชื่อไว้ดูรายชื่อทีมเฉยๆ · พนักงานประจำที่ถูกมอบหมายมาทำแคมเปญก็ตั้งเป็นผู้ป้อนบิลได้เหมือนกัน</p>';
 }
 function bzaCampaignModal(edit){
   const c = edit && BZA.data.campaign ? BZA.data.campaign : {};
@@ -9069,7 +9069,7 @@ function bzaMemberModal(teamId, role){
   const seller = role === 'seller';
   plModal('<h3>'+(seller ? 'ตั้งผู้ป้อนบิล' : 'เพิ่มสมาชิก')+' — '+esc(t.name)+'</h3>' +
     plField('เลือกจากรายชื่อพนักงาน' + (MY_PERMS.isSuper ? ' (รวมคนที่สมัครแล้วรออนุมัติ)' : 'ที่อนุมัติแล้ว'), '<select id="bzm-pick" onchange="bzaPickPerson()">'+bzaPeopleOptions(role)+'</select>') +
-    (seller ? '<p class="form-hint">ผู้ป้อนบิลต้องเป็นพนักงานที่ได้รับอนุมัติใช้แอปแล้ว (เมนู 9.4.1)'+(MY_PERMS.isSuper ? ' — ถ้าเลือกคนที่ ⏳ รออนุมัติ ระบบจะอนุมัติให้พร้อมจัดเข้าทีม' : '')+' · เขาคือคนเดียวที่เปิดบิลของทีมนี้ในแอป</p>'
+    (seller ? '<p class="form-hint">ผู้ป้อนบิลต้องเป็นพนักงานที่ได้รับอนุมัติใช้แอปแล้ว (เมนู 9.4.1)'+(MY_PERMS.isSuper ? ' — ถ้าเลือกคนที่ ⏳ รออนุมัติ ระบบจะอนุมัติให้พร้อมจัดเข้าทีม' : '')+' · แต่ละทีมมีผู้ป้อนบิลได้หลายคน</p>'
             : plField('หรือพิมพ์ชื่อเอง (สมาชิกที่ไม่มีบัญชีแอป)', '<input id="bzm-name" placeholder="ชื่อ-นามสกุล">')) +
     '<input type="hidden" id="bzm-role" value="'+role+'"><input type="hidden" id="bzm-team" value="'+teamId+'">' +
     plModalActions('plBusy(() => bzaSaveMember(false))', '✓ บันทึก'));

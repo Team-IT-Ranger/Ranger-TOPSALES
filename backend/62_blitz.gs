@@ -3,7 +3,7 @@
  *
  * เกิดจากงานจริง: ออกขายแข่งกันเป็นทีม (Team A–E) ในเขตของตัวแทนหนึ่งราย ช่วงวันที่ตั้งไว้ (ครั้งแรก 28–29 พ.ย. 2026)
  *   · ทุกบิลของทีมคิดราคา "เงินสด" เสมอ ไม่ว่าจะเลือกชำระเงินสดหรือเครดิต
- *   · ทีมละ 1 คนเท่านั้นที่ป้อนบิล (บทบาท seller) · คนอื่นในทีมเป็น member (ไม่ต้องมีบัญชีแอป)
+ *   · ทีมมีผู้ป้อนบิล (บทบาท seller) ได้หลายคน (29 พ.ย. 2026 เจ้าของระบบสั่ง — เดิมจำกัดทีมละ 1 คน) · คนอื่นในทีมเป็น member (ไม่ต้องมีบัญชีแอป)
  *   · สต็อก "ผูกกับทีม" ไม่ผูกกับตัวคน — เบิกจากคลังกลางให้ทีม ขายจากสต็อกทีม คืนของที่เหลือตอนปิดวัน
  *   · ผู้อำนวยการโครงการ (director) ดูแดชบอร์ดเทียบทีมบนมือถือได้ทันที — ไม่ต้องเป็นพนักงานขายที่อนุมัติแล้ว
  *
@@ -249,7 +249,7 @@ function saveBlitzTeam(session, payload) {
 
 /**
  * payload: { campaignId, teamId?, lineUserId?, name?, role: seller|member|director, replace? }
- * · seller = 1 คนต่อทีม (replace:true = ปลดคนเดิมลงเป็นสมาชิก) และต้องเป็นพนักงานที่อนุมัติแล้วของตัวแทนนี้ — เขาต้องเปิดบิลในแอปได้จริง
+ * · seller = หลายคนต่อทีมได้ (ไม่มีการปลดคนเดิมแล้ว · payload.replace ถูกเมินเพื่อให้แอปรุ่นเก่ายังเรียกได้) และต้องเป็นพนักงานที่อนุมัติแล้วของตัวแทนนี้ — เขาต้องเปิดบิลในแอปได้จริง
  * · member = ไม่ต้องมีบัญชี ใส่แค่ชื่อได้ · director = ต้องมี LINE id (กรอกเองได้ เพราะบางคนยังไม่เคยเข้าระบบ) ไม่ผูกทีม
  * · คนหนึ่งอยู่ได้ทีมเดียวต่อแคมเปญ (ที่มี LINE id) — ย้ายทีมโดยบันทึกใหม่ ไม่ต้องลบก่อน
  */
@@ -275,7 +275,7 @@ function saveBlitzMember(session, payload) {
   return _bzSaveMemberCore(G.camp, payload);
 }
 /** แกนเดียวของการตั้งสมาชิกทีม — หน้าแอดมิน (saveBlitzMember) และมือถือผู้อำนวยการ (saveBlitzMemberMobile) เรียกตัวเดียวกัน
- *  กติกาทั้งหมด (ผู้ป้อนบิลต้องอนุมัติแล้ว/ไม่หมดอายุ/ตัวแทนเดียวกับแคมเปญ · 1 คน 1 ทีมต่อแคมเปญ · ทีมละผู้ป้อนบิลคนเดียว) จึงเป็นชุดเดียว
+ *  กติกาทั้งหมด (ผู้ป้อนบิลต้องอนุมัติแล้ว/ไม่หมดอายุ/ตัวแทนเดียวกับแคมเปญ · 1 คน 1 ทีมต่อแคมเปญ · ทีมมีผู้ป้อนบิลได้หลายคน) จึงเป็นชุดเดียว
  *  ★ ฟังก์ชันนี้ไม่ตรวจ "ใครมีสิทธิ์เรียก" — ผู้เรียกต้องตรวจสิทธิ์และหาแคมเปญให้เรียบร้อยก่อนเสมอ */
 function _bzSaveMemberCore(camp, payload) {
   var role = String(payload.role || 'member');
@@ -303,12 +303,6 @@ function _bzSaveMemberCore(camp, payload) {
   return _withDocLock(function() {
     _bzEnsureCols();
     var mine = centralObjects(BZ_MEMBERS).filter(function(m) { return String(m.campaign_id) === String(camp.record_id); });
-    if (role === 'seller') {
-      var old = null;
-      mine.forEach(function(m) { if (String(m.team_id) === String(team.record_id) && String(m.role) === 'seller' && String(m.line_user_id) !== lid) old = m; });
-      if (old && !payload.replace) return { success: false, needReplace: true, message: 'ทีม ' + team.code + ' มีผู้ป้อนบิลอยู่แล้ว (' + (old.name || old.line_user_id) + ') — ยืนยันเพื่อเปลี่ยนเป็นคนนี้ (คนเดิมจะเป็นสมาชิก · สต็อกทีมไม่ย้ายตามคน)' };
-      if (old) { centralUpdate(BZ_MEMBERS, old.record_id, { role: 'member' }); _bzClearMember(String(old.line_user_id || '')); }
-    }
     var row = { campaign_id: String(camp.record_id), team_id: team ? String(team.record_id) : '', line_user_id: lid, name: name, role: role };
     var existing = null;
     if (lid) mine.forEach(function(m) { if (String(m.line_user_id) === lid && String(m.role) !== 'director') existing = m; });
@@ -459,9 +453,9 @@ function _bzBuildDashboard(camp, fresh) {
   var T = {};
   teams.forEach(function(t) {
     var mem = members.filter(function(m) { return String(m.team_id) === String(t.record_id); });
-    var seller = null; mem.forEach(function(m) { if (String(m.role) === 'seller') seller = m; });
+    var sellerNames = mem.filter(function(m) { return String(m.role) === 'seller'; }).map(function(m) { return String(m.name || ''); });
     T[String(t.record_id)] = { id: String(t.record_id), code: String(t.code || ''), name: String(t.name || ''),
-      seller: seller ? String(seller.name || '') : '', members: mem.filter(function(m) { return String(m.role) !== 'seller'; }).map(function(m) { return String(m.name || ''); }),
+      seller: sellerNames.join(', '), sellers: sellerNames, members: mem.filter(function(m) { return String(m.role) !== 'seller'; }).map(function(m) { return String(m.name || ''); }),
       lineIds: mem.map(function(m) { return String(m.line_user_id || ''); }).filter(Boolean),
       sales: 0, bills: 0, cases: 0, drafts: 0, draftSales: 0, newShops: 0, shopSet: {}, byDay: {},
       targetSales: Number(t.target_sales) || 0, targetShops: Number(t.target_shops) || 0 };
@@ -512,7 +506,7 @@ function _bzBuildDashboard(camp, fresh) {
   var list = Object.keys(T).map(function(k) {
     var t = T[k];
     var shops = Object.keys(t.shopSet).length;
-    return { id: t.id, code: t.code, name: t.name, seller: t.seller, members: t.members, sales: Math.round(t.sales * 100) / 100,
+    return { id: t.id, code: t.code, name: t.name, seller: t.seller, sellers: t.sellers, members: t.members, sales: Math.round(t.sales * 100) / 100,
       bills: t.bills, shops: shops, newShops: t.newShops, cases: Math.round(t.cases * 10) / 10, drafts: t.drafts,
       draftSales: Math.round(t.draftSales * 100) / 100, avgBill: t.bills ? Math.round(t.sales / t.bills * 100) / 100 : 0,
       targetSales: t.targetSales, targetShops: t.targetShops, byDay: t.byDay };
@@ -620,9 +614,9 @@ function getBlitzTeamsMobile(lineUserId, payload) {
     .sort(function(a, b) { return String(a.code).localeCompare(String(b.code)); })
     .map(function(t) {
       var mem = members.filter(function(m) { return String(m.team_id) === String(t.record_id) && String(m.role) !== 'director'; });
-      var seller = null; mem.forEach(function(m) { if (String(m.role) === 'seller') seller = m; });
       var one = function(m) { return { id: String(m.record_id), lineUserId: String(m.line_user_id || ''), name: String(m.name || '') }; };
-      return { id: String(t.record_id), code: String(t.code || ''), name: String(t.name || ''), seller: seller ? one(seller) : null,
+      var sellers = mem.filter(function(m) { return String(m.role) === 'seller'; }).map(one);
+      return { id: String(t.record_id), code: String(t.code || ''), name: String(t.name || ''), seller: sellers[0] || null, sellers: sellers,
         members: mem.filter(function(m) { return String(m.role) !== 'seller'; }).map(one) };
     });
   var assigned = {};
@@ -695,7 +689,7 @@ function getBlitzTeamLocations(lineUserId, payload) {
   if (Object.keys(need).length) centralObjects('customers').forEach(function(c) { if (need[String(c.record_id)]) custName[String(c.record_id)] = String(c.name || ''); });
   var out = teams.map(function(t) {
     var k = String(t.record_id), g = lastGeo[k] ? _bzGeo(lastGeo[k]) : null, o = lastGeo[k] || null;
-    var seller = ''; members.forEach(function(m) { if (String(m.team_id) === k && String(m.role) === 'seller') seller = String(m.name || ''); });
+    var seller = members.filter(function(m) { return String(m.team_id) === k && String(m.role) === 'seller'; }).map(function(m) { return String(m.name || ''); }).join(', ');
     return { id: k, code: String(t.code || ''), name: String(t.name || ''), seller: seller,
       lat: g ? g.lat : null, lng: g ? g.lng : null,
       at: o ? safeDateStr(o.created_at) : '', orderCode: o ? String(o.order_code || '') : '',
