@@ -14,7 +14,9 @@
  * ★ ใบที่ออกใบกำกับ/รับเงินแล้ว (fixPath = 'note') สคริปต์นี้ไม่แตะ — ต้องออกใบลดหนี้ที่เมนู 1.1.3 (ผู้ทำบัญชีตัดสิน)
  */
 const ENDPOINT = process.env.BACKEND_URL, USER = process.env.ADMIN_USER, PASS = process.env.ADMIN_PASS, TENANT = process.env.TENANT_ID || '';
-if (!ENDPOINT || !USER || !PASS) { console.error('ต้องตั้ง BACKEND_URL, ADMIN_USER, ADMIN_PASS (และ TENANT_ID ถ้าล็อกอินเป็นฝั่งบริษัท)'); process.exit(1); }
+/* บัญชีที่ล็อกอินด้วย LINE ไม่มีรหัสผ่าน → ใช้ ADMIN_TOKEN แทน (ก๊อปจากเบราว์เซอร์ที่ล็อกอินอยู่ ดูวิธีท้ายไฟล์นี้) */
+const PRESET_TOKEN = process.env.ADMIN_TOKEN || '';
+if (!ENDPOINT || (!PRESET_TOKEN && (!USER || !PASS))) { console.error('ต้องตั้ง BACKEND_URL กับ (ADMIN_TOKEN หรือ ADMIN_USER+ADMIN_PASS) · TENANT_ID ถ้าล็อกอินเป็นฝั่งบริษัท'); process.exit(1); }
 const arg = n => { const i = process.argv.indexOf(n); return i >= 0 ? (process.argv[i + 1] || true) : null; };
 const REPAIR = process.argv.includes('--repair'), COMMIT = process.argv.includes('--commit');
 const ONLY = arg('--only'), CAMPAIGN = arg('--campaign');
@@ -30,10 +32,17 @@ const call = async (action, payload) => {
 const baht = n => n == null ? '-' : Number(n).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 (async () => {
-  const l = await call('adminLogin', { username: USER, password: PASS });
-  if (!l.success) { console.error('ล็อกอินไม่สำเร็จ: ' + l.message); process.exit(1); }
-  TOKEN = l.token;
-  console.log('ล็อกอิน: ' + l.displayName + ' (' + l.roleCode + ')\n');
+  if (PRESET_TOKEN) {
+    TOKEN = PRESET_TOKEN;
+    const me = await call('getMyPermissions', {});
+    if (!me.success) { console.error('token ใช้ไม่ได้/หมดอายุ: ' + (me.message || '') + ' → ล็อกอินในเบราว์เซอร์ใหม่แล้วก๊อป token อีกครั้ง'); process.exit(1); }
+    console.log('ใช้ token ของ: ' + (me.displayName || me.username || '(ไม่ระบุชื่อ)') + ' (' + (me.roleCode || '') + ')\n');
+  } else {
+    const l = await call('adminLogin', { username: USER, password: PASS });
+    if (!l.success) { console.error('ล็อกอินไม่สำเร็จ: ' + l.message); process.exit(1); }
+    TOKEN = l.token;
+    console.log('ล็อกอิน: ' + l.displayName + ' (' + l.roleCode + ')\n');
+  }
 
   let cid = CAMPAIGN;
   if (!cid) {
@@ -70,3 +79,9 @@ const baht = n => n == null ? '-' : Number(n).toLocaleString('th-TH', { minimumF
   }
   if (COMMIT) console.log('\nสำเร็จ ' + ok + ' · ไม่สำเร็จ ' + bad + ' — รันโหมดดูอย่างเดียวซ้ำเพื่อตรวจว่าไม่เหลือใบที่ราคาไม่ตรง');
 })().catch(e => { console.error(e); process.exit(1); });
+
+/* วิธีเอา ADMIN_TOKEN (บัญชี LINE ไม่มีรหัสผ่าน):
+ *   1) เปิดแอปแอดมิน prod ในเบราว์เซอร์ ล็อกอินด้วย LINE ตามปกติ
+ *   2) กด F12 → แท็บ Console → พิมพ์  localStorage.getItem('topshop_prod_admin_token')  แล้วก๊อปค่าที่ได้ (ไม่ต้องเอาเครื่องหมายคำพูด)
+ *   3) ในเทอร์มินัล:  $env:ADMIN_TOKEN='<ค่าที่ก๊อป>'   (token เป็นกุญแจเข้าระบบ อย่าส่งให้ใคร/อย่าวางในแชท · ปิดเทอร์มินัลแล้วหาย)
+ */
