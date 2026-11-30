@@ -702,9 +702,23 @@
   header.topbar{ height:60px; padding:0 20px 0 28px; position:sticky; top:0; z-index:20; gap:14px; }
   .crumb{ font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .top-right{ flex-wrap:nowrap; white-space:nowrap; }
-  .top-right #who-name,.top-right #who-role,.top-right #who-tenant{ overflow:hidden; text-overflow:ellipsis; max-width:220px; }
-  /* จอแคบ: ซ่อนชื่อ/บทบาทผู้ใช้ (ดูได้จากรูปโปรไฟล์อยู่แล้ว) เหลือปุ่มที่ต้องกดจริง */
-  @media (max-width:1180px){ .top-right #who-name,.top-right #who-role,.top-right #who-tenant{ display:none; } }
+  /* ── เมนูผู้ใช้ใต้รูปโปรไฟล์ (1 ธ.ค. 2026) ── */
+  .user-menu{ position:relative; }
+  .user-pop{ position:absolute; right:0; top:calc(100% + 10px); width:292px; z-index:60; background:var(--surface);
+    border:1px solid var(--border); border-radius:12px; box-shadow:0 12px 32px rgba(20,32,70,.18); padding:6px; white-space:normal; }
+  .user-pop[hidden]{ display:none; }
+  .up-head{ padding:10px 12px 10px; border-bottom:1px solid var(--border); margin-bottom:4px; }
+  .up-name{ font-size:14px; font-weight:700; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .up-sub{ font-size:12px; color:var(--ink-soft); margin-top:2px; }
+  .up-item{ display:block; width:100%; text-align:left; font:inherit; font-size:13px; color:var(--ink); background:none; border:0;
+    border-radius:8px; padding:9px 12px; cursor:pointer; }
+  .up-item:hover{ background:var(--blue-pale); }
+  .up-out{ color:var(--red, #C0392B); font-weight:600; border-top:1px solid var(--border); border-radius:0 0 8px 8px; margin-top:4px; }
+  .up-sec{ padding:8px 12px 10px; border-top:1px solid var(--border); border-bottom:1px solid var(--border); margin:4px 0; }
+  .up-lbl{ font-size:11.5px; color:var(--ink-faint); margin:4px 0 5px; }
+  .up-sec .segtog{ display:flex; margin:0 0 6px; }
+  .up-sec .segtog .seg{ flex:1; justify-content:center; padding-left:6px; padding-right:6px; }
+  body.theme-premium .up-sec .segtog{ margin:6px 6px 10px; }
   /* รูปโปรไฟล์กดได้ = หน้าต่าง "ข้อมูลผู้ใช้งาน" (ผู้ใช้สั่ง 13 พ.ย. 2026) — ต้องดูออกว่ากดได้
      โดยไม่ต้องลองกด จึงมีวงแหวนจางรอบตัวและขยับขึ้นเล็กน้อยตอนชี้ */
   .avatar{ width:30px; height:30px; background:var(--blue); font-size:12px; cursor:pointer;
@@ -1194,25 +1208,39 @@
         <div class="crumb">TOPSALES Admin / <b id="crumb-current">ภาพรวม</b>
           <span class="busy-chip" id="busy-chip" hidden><span class="busy-spin" data-tnk-spin="18"></span>กำลังอัปเดต…</span></div>
         <div class="top-right">
-          <span id="who-name"></span> · <b id="who-role" class="mono-data"></b> <span id="who-tenant"></span>
           <button class="btn btn-sm" id="switch-company-btn" style="display:none" onclick="backToPicker()">↔ เปลี่ยนบริษัท</button>
-          <!-- ★ สองแถบนี้เป็น "ตัวเลือก" ไม่ใช่ปุ่มสั่งงาน — ใช้แถบเลือกแบบเดียวกับปุ่มกระดาน/ตาราง
-               (เจ้าของระบบสั่ง 18 ต.ค. 2026) ของเดิมเป็นปุ่มเดียวที่โชว์ค่าปัจจุบัน ซึ่งคนไม่รู้ว่ากดได้
-               และไม่รู้ว่ามีอีกตัวเลือกหนึ่งอยู่จนกว่าจะเผลอกด -->
-          <div class="segtog" id="density-seg" role="group" aria-label="ความแน่นของหน้าจอ">
-            <button type="button" class="seg" data-v="normal" onclick="setDensity('normal')">ปกติ</button>
-            <button type="button" class="seg" data-v="compact" onclick="setDensity('compact')">กระชับ</button>
+          <!-- ★ เมนูผู้ใช้ (เจ้าของระบบสั่ง 1 ธ.ค. 2026): ชื่อ/บทบาท · ความแน่นหน้าจอ · ธีม · เปลี่ยนรหัสผ่าน · ออกจากระบบ
+               ย้ายมารวมใต้รูปโปรไฟล์ — แถบบนเหลือแต่สิ่งที่ต้องกดบ่อยจริง (เปลี่ยนบริษัท / ทางลัด)
+               ★ id เดิมทุกตัวคงไว้ (who-name/who-role/who-tenant/density-seg/theme-seg) JS ที่เขียนค่าลงจึงไม่ต้องแก้ -->
+          <div class="user-menu" id="user-menu">
+            <div class="avatar" id="who-avatar" role="button" tabindex="0" title="บัญชีของฉัน" aria-haspopup="true" aria-expanded="false"
+                 onclick="toggleUserMenu(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleUserMenu(event);}">-</div>
+            <div class="user-pop" id="user-pop" hidden>
+              <div class="up-head">
+                <div class="up-name" id="who-name"></div>
+                <div class="up-sub"><b id="who-role" class="mono-data"></b> <span id="who-tenant"></span></div>
+              </div>
+              <button type="button" class="up-item" onclick="closeUserMenu();openMyProfile()">ข้อมูลผู้ใช้งานของฉัน</button>
+              <div class="up-sec">
+                <div class="up-lbl">ความแน่นของหน้าจอ</div>
+                <!-- ★ สองแถบนี้เป็น "ตัวเลือก" ไม่ใช่ปุ่มสั่งงาน — ใช้แถบเลือกแบบเดียวกับปุ่มกระดาน/ตาราง
+                     (เจ้าของระบบสั่ง 18 ต.ค. 2026) ของเดิมเป็นปุ่มเดียวที่โชว์ค่าปัจจุบัน ซึ่งคนไม่รู้ว่ากดได้ -->
+                <div class="segtog" id="density-seg" role="group" aria-label="ความแน่นของหน้าจอ">
+                  <button type="button" class="seg" data-v="normal" onclick="setDensity('normal')">ปกติ</button>
+                  <button type="button" class="seg" data-v="compact" onclick="setDensity('compact')">กระชับ</button>
+                </div>
+                <div class="up-lbl">ธีมการ์ด</div>
+                <div class="segtog" id="theme-seg" role="group" aria-label="ธีมการ์ด">
+                  <button type="button" class="seg" data-v="classic" onclick="setTheme('classic')">คลาสสิก</button>
+                  <!-- ลำดับ: คลาสสิก → อินไซต์ → พรีเมียม (เจ้าของระบบสั่ง 18 ต.ค. 2026) เรียงจากเรียบสุดไปแต่งสุด -->
+                  <button type="button" class="seg" data-v="insight" onclick="setTheme('insight')" title="หน้าขาวสะอาด เนื้อหาอยู่กลางจอ (Insight)">อินไซต์</button>
+                  <button type="button" class="seg" data-v="premium" onclick="setTheme('premium')" title="การ์ดกรอบเข้มเย็บขอบ (Premium)">พรีเมียม</button>
+                </div>
+              </div>
+              <button type="button" class="up-item" onclick="closeUserMenu();gotoView('changepassword')">เปลี่ยนรหัสผ่าน</button>
+              <button type="button" class="up-item up-out" onclick="closeUserMenu();doLogout()">ออกจากระบบ</button>
+            </div>
           </div>
-          <div class="segtog" id="theme-seg" role="group" aria-label="ธีมการ์ด">
-            <button type="button" class="seg" data-v="classic" onclick="setTheme('classic')">คลาสสิก</button>
-            <!-- ลำดับ: คลาสสิก → อินไซต์ → พรีเมียม (เจ้าของระบบสั่ง 18 ต.ค. 2026) เรียงจากเรียบสุดไปแต่งสุด -->
-            <button type="button" class="seg" data-v="insight" onclick="setTheme('insight')" title="หน้าขาวสะอาด เนื้อหาอยู่กลางจอ (Insight)">อินไซต์</button>
-            <button type="button" class="seg" data-v="premium" onclick="setTheme('premium')" title="การ์ดกรอบเข้มเย็บขอบ (Premium)">พรีเมียม</button>
-          </div>
-          <button class="btn btn-sm" onclick="gotoView('changepassword')">เปลี่ยนรหัสผ่าน</button>
-          <button class="btn btn-sm" onclick="doLogout()">ออกจากระบบ</button>
-          <div class="avatar" id="who-avatar" role="button" tabindex="0" title="ข้อมูลผู้ใช้งานของฉัน"
-               onclick="openMyProfile()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openMyProfile();}">-</div>
         </div>
       </header>
 
@@ -2843,6 +2871,19 @@ function finishLogin(data, username){
       13 พ.ย. 2026 เรื่องเมนู 4.3.1) · หน้าต่างนี้จึงต้องตอบคำถามนั้นได้ด้วยตัวเอง
    ★ ตารางสิทธิ์แสดง **เฉพาะโมดูลที่มีสิทธิ์** แล้วบอกจำนวนที่เหลือเป็นบรรทัดเดียว — ไล่โมดูลทั้ง 25 ตัว
       ที่ส่วนใหญ่เป็น "ไม่มีสิทธิ์" ทำให้หาของที่ตัวเองมีไม่เจอ */
+/* ── เมนูผู้ใช้ใต้รูปโปรไฟล์ — กดรูป = เปิด/ปิด · กดนอกเมนู/Esc = ปิด ──
+   ★ กดตัวเลือกความแน่น/ธีมแล้วเมนูไม่ปิด (ให้เห็นผลทันทีและลองสลับได้) · กดรายการอื่นปิดเอง */
+function closeUserMenu(){
+  const p = document.getElementById('user-pop'), a = document.getElementById('who-avatar');
+  if (p) p.hidden = true; if (a) a.setAttribute('aria-expanded', 'false');
+}
+function toggleUserMenu(ev){
+  if (ev) ev.stopPropagation();
+  const p = document.getElementById('user-pop'), a = document.getElementById('who-avatar'); if (!p) return;
+  p.hidden = !p.hidden; a.setAttribute('aria-expanded', p.hidden ? 'false' : 'true');
+}
+document.addEventListener('click', e => { const m = document.getElementById('user-menu'); if (m && !m.contains(e.target)) closeUserMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeUserMenu(); });
 function openMyProfile(){
   if (!SESSION) return;
   const effTenant = EFFECTIVE_TENANT_ID();
