@@ -685,5 +685,53 @@ reset();
   ctx.Logger = { log: () => {} };
 }
 
+
+// ═══ ผูกบิลลูกค้าทั่วไปกับร้านที่เปิดสด (runMatchBlitzBillShops / runAssignBlitzBillShops) — 1 ธ.ค. 2026 ═══
+console.log('\n── ผูกบิลลูกค้าทั่วไป ↔ ร้านที่เปิดสด ──');
+reset();
+{
+  C.tenants.push({ tenant_id: 'T1', name: 'ศูนย์หนึ่ง', is_active: 'TRUE' });
+  const cr = ctx.saveBlitzCampaign(session, { tenantId: 'T1', name: 'แข่ง', startDate: '2026-11-29', endDate: '2026-11-30' });
+  const cid = String(cr.id), tm = C.blitz_teams.find(t => String(t.campaign_id) === cid && t.code === 'A');
+  C.customers = [
+    { record_id: 10, customer_code: 'C10', name: 'ร้านเปิดก่อนขาย', tenant_id: 'T1', created_at: '2026-11-30 10:20:00', salesman_line_user_id: 'U1' },   // ก่อนบิล 9 นาที · คนเดียวกัน
+    { record_id: 11, customer_code: 'C11', name: 'ร้านของคนอื่น', tenant_id: 'T1', created_at: '2026-11-30 10:28:00', salesman_line_user_id: 'U2' },    // ใกล้กว่าแต่คนละคน
+    { record_id: 12, customer_code: 'C12', name: 'ร้านไกลเกินไป', tenant_id: 'T1', created_at: '2026-11-30 03:00:00', salesman_line_user_id: 'U1' },
+    { record_id: 13, customer_code: 'C13', name: 'ร้านตัวแทนอื่น', tenant_id: 'T9', created_at: '2026-11-30 10:29:00', salesman_line_user_id: 'U1' }
+  ];
+  C.customer_requests = [{ customer_id: 10, requested_by: 'U1' }];
+  const mkO = (id, st, extra) => Object.assign({ record_id: id, order_code: 'SO-' + id, campaign_id: cid, team_id: String(tm.record_id), customer_id: 0, status: st,
+    total: 1100, sale_by: 'U1', payment_method: 'cash', created_at: '2026-11-30 10:29:00', paid_amount: 0, tax_invoice_no: '' }, extra || {});
+  T.sales_orders = [mkO(1, 'confirmed'), mkO(2, 'cancelled'), mkO(3, 'confirmed', { customer_id: 10 }), mkO(4, 'confirmed', { tax_invoice_no: 'TAX-9' }), mkO(5, 'draft')];
+  const logs = []; ctx.Logger = { log: s => logs.push(String(s)) };
+  ctx.BZ_SHOP.codes = []; ctx.BZ_SHOP.map = {}; ctx.BZ_SHOP.commit = false;
+  const upd = [], lg = [];
+  ctx.tenantUpdate = (t, n, id, o) => { upd.push({ t, n, id, o }); const r = T[n].find(x => String(x.record_id) === String(id)); Object.assign(r, o); };
+  ctx.logOrderStatus = (...a) => lg.push(a); ctx.orderPaymentStatus = () => 'unpaid'; ctx.touchCustomerLastSale = () => {}; ctx._dOnly = s => String(s).substring(0, 10);
+
+  let r = ctx.runMatchBlitzBillShops();
+  eq('หาเฉพาะบิลแคมเปญที่ยังเป็นลูกค้าทั่วไป (ไม่นับยกเลิก/ร่าง/ที่มีร้านแล้ว) → 2 ใบ', r.bills, 2);
+  const c1 = r.matches.find(m => m.code === 'SO-1').candidates;
+  eq('★ ร้านที่คนเปิด = คนขายบิล ขึ้นก่อน แม้เวลาห่างกว่า · ไม่มีร้านไกลเกินหน้าต่าง/ร้านของตัวแทนอื่น', c1.map(c => c.id), ['10', '11']);
+  eq('บอกว่าร้านสร้างก่อนบิลกี่นาที + ยืนยันคนเดียวกัน', [c1[0].gapMin, c1[0].sameSeller, c1[1].sameSeller], [-9, true, false]);
+  eq('อ่านอย่างเดียว ไม่แก้บิล', [upd.length, T.sales_orders[0].customer_id], [0, 0]);
+
+  ctx.BZ_SHOP.windowMin = 5; r = ctx.runMatchBlitzBillShops();
+  eq('หน้าต่างเวลาแคบลง → เหลือแค่ร้านที่ใกล้จริง', r.matches.find(m => m.code === 'SO-1').candidates.map(c => c.id), ['11']);
+  ctx.BZ_SHOP.windowMin = 240;
+
+  ctx.BZ_SHOP.map = { 'SO-1': 10, 'SO-3': 11, 'SO-4': 10, 'SO-1x': 10 };
+  r = ctx.runAssignBlitzBillShops();
+  eq('★ commit=false → ไม่เขียนอะไร · ผูกได้ 1 · ปฏิเสธ 3 (มีร้านแล้ว/ออกใบกำกับแล้ว/ไม่พบบิล)', [r.committed, r.planned, r.rejected, upd.length], [false, 1, 3, 0]);
+  eq('บอกเหตุผลที่ผูกไม่ได้', [logs.some(l => /SO-3 .*มีลูกค้าแล้ว/.test(l)), logs.some(l => /SO-4 .*ออกใบกำกับภาษีแล้ว/.test(l)), logs.some(l => /SO-1x .*ไม่พบบิล/.test(l))], [true, true, true]);
+
+  ctx.BZ_SHOP.commit = true;
+  r = ctx.runAssignBlitzBillShops();
+  eq('★ commit=true → ผูกเฉพาะใบที่ผ่านเงื่อนไข · ยอดบิลไม่เปลี่ยน', [r.linked, T.sales_orders[0].customer_id, T.sales_orders[0].total], [1, 10, 1100]);
+  eq('ลงประวัติบิล (ใครผูก ผูกกับร้านไหน) · สถานะบิลไม่ขยับ', [lg.length, /ลูกค้าทั่วไป → C10 ร้านเปิดก่อนขาย/.test(lg[0][6]), lg[0][2], lg[0][3]], [1, true, 'confirmed', 'confirmed']);
+  eq('ร้านต่างตัวแทนผูกไม่ได้', (() => { ctx.BZ_SHOP.map = { 'SO-1': 13 }; T.sales_orders[0].customer_id = 0; logs.length = 0; ctx.runAssignBlitzBillShops(); return logs.some(l => /ไม่ใช่ของตัวแทน/.test(l)); })(), true);
+  ctx.BZ_SHOP.commit = false; ctx.BZ_SHOP.map = {}; ctx.Logger = { log: () => {} };
+}
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

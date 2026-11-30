@@ -1012,6 +1012,102 @@ function runRepairBlitzBillPrices() {
   return { success: true, committed: true, repaired: ok, failed: bad };
 }
 
+// ───────────────────────── ผูกบิล "ลูกค้าทั่วไป" กับร้านที่เซลส์เปิดสด (1 ธ.ค. 2026) ─────────────────────────
+/* เกิดจากเซลส์ขายก่อนแล้วค่อยเปิดร้าน (หรือเปิดร้านแล้วลืมเลือก) บิลจึงค้างเป็น "ลูกค้าทั่วไป" ทั้งที่ร้านมีอยู่ในระบบแล้ว
+   ผลเสีย: ยอด/ร้านที่ซื้อในแดชบอร์ดแคมเปญไม่ตรง · ใบกำกับออกให้ "ลูกค้าทั่วไป" · ประวัติซื้อของร้านขาด
+   วิธีจับคู่: เวลาสร้างบิล เทียบกับเวลาสร้างร้าน (ภายใน BZ_SHOP.windowMin นาที) + คนเปิดร้านเป็นคนเดียวกับคนขายบิล
+   ★ ระบบ "เสนอ" ให้ดูเท่านั้น ไม่ผูกเอง — เวลาใกล้กันไม่ได้แปลว่าร้านเดียวกัน (เซลส์เปิดหลายร้านติดกันได้) ต้องมีคนยืนยันทีละใบ
+   ขั้น 1: runMatchBlitzBillShops  = ดูอย่างเดียว · ขั้น 2: ใส่คู่ที่ยืนยันแล้วใน BZ_SHOP.map แล้ว Run runAssignBlitzBillShops (commit:false = ดูก่อน)
+   ผูกแล้วยอดบิลไม่เปลี่ยน (ราคาถูกคิดไว้แล้ว) ต่างแค่ว่าบิลเป็นของร้านไหน · ใบกำกับที่ออกไปแล้วไม่ถูกแก้ (ผูกไม่ได้ถ้าออกใบกำกับแล้ว) */
+var BZ_SHOP = {
+  windowMin: 240,   // ร้านที่สร้างห่างจากเวลาบิลไม่เกินกี่นาที (ก่อนหรือหลัง)
+  codes: [],        // จำกัดเฉพาะเลขบิลเหล่านี้ (ว่าง = ทุกบิลแคมเปญที่เป็นลูกค้าทั่วไป)
+  commit: false,    // true = ผูกจริง
+  map: {}           // { 'SO-202611-0068': 123, ... }  เลขบิล → record_id ของร้าน (ได้จากผล runMatchBlitzBillShops)
+};
+function _bzTs(str) { var t = Date.parse(String(str || '').substring(0, 19).replace(' ', 'T') + '+07:00'); return isNaN(t) ? null : t; }
+function _bzNoShop(o) { var c = String(o.customer_id || ''); return !c || c === '0'; }
+function _bzNoShopBills(camp) {
+  var cid = String(camp.record_id), tenantId = String(camp.tenant_id), want = {};
+  (BZ_SHOP.codes || []).forEach(function(c) { want[String(c)] = 1; });
+  return tenantObjectsIfExists(tenantId, 'sales_orders').filter(function(o) {
+    var st = String(o.status || '');
+    if (String(o.campaign_id || '') !== cid || st === 'draft' || st === 'cancelled' || st === 'rejected' || !_bzNoShop(o)) return false;
+    return !(BZ_SHOP.codes && BZ_SHOP.codes.length) || want[String(o.order_code)];
+  }).sort(function(a, b) { return String(a.created_at || '').localeCompare(String(b.created_at || '')); });
+}
+/** ร้านที่น่าจะเป็นร้านของบิลนี้ — เรียงคนเปิดร้านเป็นคนเดียวกับคนขายก่อน แล้วค่อยเรียงตามเวลาที่ห่างน้อยสุด */
+function _bzShopCandidates(camp, order, ctx) {
+  var bt = _bzTs(order.created_at), win = (Number(BZ_SHOP.windowMin) || 240) * 60000, out = [];
+  if (bt === null) return out;
+  ctx.customers.forEach(function(c) {
+    if (String(c.tenant_id) !== String(camp.tenant_id)) return;
+    var ct = _bzTs(c.created_at);
+    if (ct === null || Math.abs(ct - bt) > win) return;
+    var by = ctx.openedBy[String(c.record_id)] || String(c.salesman_line_user_id || '');
+    out.push({ id: String(c.record_id), code: String(c.customer_code || ''), name: String(c.name || ''), createdAt: String(c.created_at || ''),
+      gapMin: Math.round((ct - bt) / 60000), sameSeller: !!by && by === String(order.sale_by || ''), openedBy: by, used: ctx.usedBy[String(c.record_id)] || 0 });
+  });
+  out.sort(function(a, b) { return (b.sameSeller - a.sameSeller) || (Math.abs(a.gapMin) - Math.abs(b.gapMin)); });
+  return out;
+}
+function _bzShopCtx(camp) {
+  var openedBy = {}, usedBy = {};
+  centralObjects('customer_requests').forEach(function(r) { if (r.customer_id && String(r.customer_id) !== '0') openedBy[String(r.customer_id)] = String(r.requested_by || ''); });
+  tenantObjectsIfExists(String(camp.tenant_id), 'sales_orders').forEach(function(o) {
+    if (String(o.campaign_id || '') === String(camp.record_id) && !_bzNoShop(o) && String(o.status || '') !== 'cancelled') usedBy[String(o.customer_id)] = (usedBy[String(o.customer_id)] || 0) + 1;
+  });
+  return { customers: centralObjects('customers'), openedBy: openedBy, usedBy: usedBy };
+}
+function runMatchBlitzBillShops() {
+  var camp = _bzPickCampaignForFix();
+  if (!camp) { Logger.log('ไม่พบแคมเปญ'); return { success: false, message: 'ไม่พบแคมเปญ' }; }
+  var bills = _bzNoShopBills(camp), ctx = _bzShopCtx(camp), res = [];
+  Logger.log('แคมเปญ ' + camp.name + ' · บิลที่ยังเป็น "ลูกค้าทั่วไป" ' + bills.length + ' ใบ · ดูร้านที่สร้างห่างจากเวลาบิลไม่เกิน ' + BZ_SHOP.windowMin + ' นาที');
+  bills.forEach(function(o) {
+    var cands = _bzShopCandidates(camp, o, ctx);
+    Logger.log('▶ ' + o.order_code + ' | ' + String(o.created_at || '').substring(0, 16) + ' | ผู้ขาย ' + (_bzNameOfLine(String(o.sale_by || '')) || o.sale_by || '-') + ' | ยอด ' + _bzFmt(o.total) + ' | ' + o.status);
+    if (!cands.length) Logger.log('    (ไม่พบร้านที่สร้างใกล้เวลานี้)');
+    cands.slice(0, 5).forEach(function(c) {
+      Logger.log('    id ' + c.id + ' | ' + c.code + ' ' + c.name + ' | สร้าง ' + c.createdAt.substring(0, 16) + ' (' + (c.gapMin >= 0 ? '+' : '') + c.gapMin + ' นาทีจากบิล)'
+        + ' | ' + (c.sameSeller ? 'คนเปิดร้าน = คนขายบิล ✓' : 'คนเปิดร้าน: ' + (_bzNameOfLine(c.openedBy) || c.openedBy || 'ไม่ทราบ')) + (c.used ? ' | มีบิลแคมเปญแล้ว ' + c.used + ' ใบ' : ''));
+    });
+    res.push({ code: String(o.order_code), candidates: cands.slice(0, 5) });
+  });
+  Logger.log('ยืนยันคู่ที่ถูกแล้วใส่ใน BZ_SHOP.map เช่น { \'' + (bills[0] ? bills[0].order_code : 'SO-…') + '\': <id ร้าน> } แล้วรัน runAssignBlitzBillShops');
+  return { success: true, bills: res.length, matches: res };
+}
+function runAssignBlitzBillShops() {
+  var camp = _bzPickCampaignForFix();
+  if (!camp) { Logger.log('ไม่พบแคมเปญ'); return { success: false, message: 'ไม่พบแคมเปญ' }; }
+  var tenantId = String(camp.tenant_id), cid = String(camp.record_id), pairs = Object.keys(BZ_SHOP.map || {});
+  if (!pairs.length) { Logger.log('BZ_SHOP.map ว่าง — รัน runMatchBlitzBillShops ดูร้านที่ตรงก่อน แล้วใส่คู่ที่ยืนยันแล้ว'); return { success: true, committed: false, planned: 0 }; }
+  var shops = {}; centralObjects('customers').forEach(function(c) { shops[String(c.record_id)] = c; });
+  var orders = {}; tenantObjectsIfExists(tenantId, 'sales_orders').forEach(function(o) { orders[String(o.order_code)] = o; });
+  var plan = [], bad = [];
+  pairs.forEach(function(code) {
+    var o = orders[code], c = shops[String(BZ_SHOP.map[code])];
+    var why = !o ? 'ไม่พบบิลนี้' : String(o.campaign_id || '') !== cid ? 'ไม่ใช่บิลของแคมเปญนี้' : !_bzNoShop(o) ? 'บิลนี้มีลูกค้าแล้ว (#' + o.customer_id + ')'
+      : (String(o.status) === 'cancelled' || String(o.status) === 'rejected') ? 'บิลถูกยกเลิก/ปฏิเสธ'
+      : (String(o.tax_invoice_no || '') ? 'ออกใบกำกับภาษีแล้ว (' + o.tax_invoice_no + ') — ผูกชื่อลูกค้าไม่ได้ ต้องใช้ใบลดหนี้'
+      : (!c ? 'ไม่พบร้าน id ' + BZ_SHOP.map[code] : String(c.tenant_id) !== tenantId ? 'ร้านนี้ไม่ใช่ของตัวแทนของแคมเปญ' : ''));
+    if (why) { bad.push(code); Logger.log('  ✗ ' + code + ' ' + why); } else plan.push({ o: o, c: c });
+  });
+  plan.forEach(function(p) { Logger.log('  ' + (BZ_SHOP.commit ? '' : '(ยังไม่ผูก) ') + p.o.order_code + ' : ลูกค้าทั่วไป → #' + p.c.record_id + ' ' + (p.c.customer_code || '') + ' ' + p.c.name); });
+  if (!BZ_SHOP.commit) { Logger.log('— ดูอย่างเดียว (BZ_SHOP.commit = false) · จะผูก ' + plan.length + ' ใบ · ผิดเงื่อนไข ' + bad.length); return { success: true, committed: false, planned: plan.length, rejected: bad.length }; }
+  var by = 'ผูกลูกค้าให้บิล (ระบบ)', ok = 0;
+  plan.forEach(function(p) {
+    var st = String(p.o.status || ''), pay = orderPaymentStatus(p.o);
+    tenantUpdate(tenantId, 'sales_orders', p.o.record_id, { customer_id: p.c.record_id, updated_at: nowStr(), updated_by: 'system:blitz-shop-link' });
+    logOrderStatus(tenantId, p.o.record_id, st, st, pay, pay, 'ผูกลูกค้าให้บิล: ลูกค้าทั่วไป → ' + (p.c.customer_code || p.c.record_id) + ' ' + p.c.name + ' (จับคู่จากเวลาสร้างบิลกับเวลาสร้างร้าน)', by, 'ระบบ');
+    try { touchCustomerLastSale(p.c.record_id, _dOnly(p.o.created_at)); } catch (e) {}
+    ok++; Logger.log('  ✓ ' + p.o.order_code + ' → ' + p.c.name);
+  });
+  _bzDashDrop(cid);
+  Logger.log('ผูกแล้ว ' + ok + ' ใบ · ผิดเงื่อนไข ' + bad.length + ' — ตัวเลข "ร้านที่ซื้อ" ในแดชบอร์ดอัปเดตตามรอบสรุปถัดไป (≤5 นาที)');
+  return { success: true, committed: true, linked: ok, rejected: bad.length };
+}
+
 var BLITZ_VIEWER_ACTION_MAP = { getBlitzDashboard: 1, getBlitzDirectorHome: 1, getBlitzTeamsMobile: 1, saveBlitzMemberMobile: 1, removeBlitzMemberMobile: 1, getBlitzTeamLocations: 1 };
 function _handleBlitzViewerCore(lineUserId, action, payload) {
   try {
