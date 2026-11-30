@@ -913,7 +913,11 @@ function auditBlitzBillPrices(session, payload) {
   var err = _requirePermission(session, 'staff', 'view'); if (err) return err;
   payload = payload || {};
   var G = _bzCampaignForSession(session, payload.campaignId); if (G.err) return G.err;
-  var camp = G.camp, tenantId = String(camp.tenant_id), cid = String(camp.record_id), tol = Number(payload.tolerance) || 0.5;
+  return _bzAuditCore(G.camp, Number(payload.tolerance) || 0.5);
+}
+/** แกนตรวจราคา — ไม่ตรวจสิทธิ์ (ผู้เรียกตรวจเอง) ใช้ร่วมกับฟังก์ชันที่รันจาก Apps Script editor */
+function _bzAuditCore(camp, tol) {
+  var tenantId = String(camp.tenant_id), cid = String(camp.record_id);
 
   var custGroup = {};
   centralObjects('customers').forEach(function(c) { custGroup[String(c.record_id)] = String(c.group_id || ''); });
@@ -946,6 +950,64 @@ function auditBlitzBillPrices(session, payload) {
   return { success: true, campaign: { id: cid, name: String(camp.name || '') }, checked: checked, wrong: out.length, totalGap: Math.round(sumGap * 100) / 100,
     editable: out.filter(function(x) { return x.fixPath === 'edit'; }).length, bills: out,
     basis: 'ยอดที่บันทึก (รวมภาษี) เทียบกับยอดที่คิดใหม่ด้วยกติกา BLITZ (ชุดราคาเงินสด) · gap บวก = เก็บเกินกว่าที่ควร' };
+}
+
+// ───────────────────────── รันจาก Apps Script editor (ไม่ต้องล็อกอิน ไม่ต้อง Deploy) ─────────────────────────
+/* วิธีใช้: เปิด Apps Script editor ของ env นั้น → เลือกฟังก์ชัน → Run → ดูผลที่ "Execution log"
+   · runAuditBlitzBillPrices   = ดูอย่างเดียว ไม่แก้อะไร
+   · runRepairBlitzBillPrices  = ซ่อมใบที่แก้ได้ — **ไม่เขียนอะไรจนกว่าจะแก้ BZ_FIX.commit เป็น true** (ค่าเริ่มต้นแสดงว่าจะซ่อมอะไรบ้าง)
+   editor รันโค้ดที่ HEAD ของโปรเจกต์ (หลัง clasp push) จึงไม่ต้อง Deploy → New version
+   ★ ซ่อมได้เฉพาะ fixPath='edit' (ยังอยู่ขั้นอนุมัติ/เตรียมจัดส่ง ยังไม่รับเงิน ไม่มีใบกำกับ) ผ่าน _editSalesOrderCore ตัวเดียวกับที่ศูนย์ใช้
+   ใบที่ออกใบกำกับ/รับเงินแล้วไม่แตะ — ต้องออกใบลดหนี้ที่เมนู 1.1.3 */
+var BZ_FIX = {
+  campaignId: '',   // ว่าง = แคมเปญที่กำลังแข่ง ไม่มี = แคมเปญล่าสุด
+  onlyCode: '',     // ซ่อมเฉพาะเลขบิลนี้ (เช่น 'SO-202611-0007') — ลองใบเดียวก่อนเสมอ
+  commit: false     // true = ซ่อมจริง
+};
+function _bzPickCampaignForFix() {
+  var camps = centralObjects(BZ_CAMPAIGNS), pick = null, today = _todayStr();
+  camps.forEach(function(c) {
+    if (BZ_FIX.campaignId) { if (String(c.record_id) === String(BZ_FIX.campaignId)) pick = c; return; }
+    if (!pick || (_bzActive(c, today) && !_bzActive(pick, today)) || (_bzActive(c, today) === _bzActive(pick, today) && (Number(c.record_id) || 0) > (Number(pick.record_id) || 0))) pick = c;
+  });
+  return pick;
+}
+function _bzFmt(n) { return n == null ? '-' : (Math.round(Number(n) * 100) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function _bzLogAudit(r) {
+  Logger.log('แคมเปญ ' + r.campaign.name + ' · ตรวจ ' + r.checked + ' บิล · ราคาไม่ตรง ' + r.wrong + ' บิล · ส่วนต่างรวม ' + _bzFmt(r.totalGap) + ' บาท (บวก = เก็บเกิน)');
+  Logger.log('แก้ได้เลย (edit) ' + r.editable + ' · ต้องใช้ใบลดหนี้/เพิ่มหนี้ (note) ' + (r.wrong - r.editable));
+  r.bills.forEach(function(b) {
+    Logger.log([b.code, String(b.createdAt || '').substring(0, 16), b.status, b.noShop ? 'ลูกค้าทั่วไป' : (b.noGroup ? 'ร้านไม่มีกลุ่ม #' + b.customerId : '#' + b.customerId),
+      'บันทึก ' + _bzFmt(b.stored), 'ควรได้ ' + _bzFmt(b.expected), 'ต่าง ' + _bzFmt(b.gap), b.reason ? 'คิดไม่ได้: ' + b.reason : b.fixPath].join(' | '));
+  });
+}
+function runAuditBlitzBillPrices() {
+  var camp = _bzPickCampaignForFix();
+  if (!camp) { Logger.log('ไม่พบแคมเปญ'); return { success: false, message: 'ไม่พบแคมเปญ' }; }
+  var r = _bzAuditCore(camp, 0.5);
+  _bzLogAudit(r);
+  return { success: true, checked: r.checked, wrong: r.wrong, editable: r.editable, totalGap: r.totalGap };
+}
+function runRepairBlitzBillPrices() {
+  var camp = _bzPickCampaignForFix();
+  if (!camp) { Logger.log('ไม่พบแคมเปญ'); return { success: false, message: 'ไม่พบแคมเปญ' }; }
+  var tenantId = String(camp.tenant_id), r = _bzAuditCore(camp, 0.5);
+  _bzLogAudit(r);
+  var todo = r.bills.filter(function(b) { return b.fixPath === 'edit' && !b.reason && (!BZ_FIX.onlyCode || b.code === BZ_FIX.onlyCode); });
+  Logger.log('— ' + (BZ_FIX.commit ? 'ซ่อมจริง ' : 'ยังไม่ได้ซ่อม (BZ_FIX.commit = false) · จะซ่อม ') + todo.length + ' บิล' + (BZ_FIX.onlyCode ? ' (เฉพาะ ' + BZ_FIX.onlyCode + ')' : ''));
+  if (!BZ_FIX.commit || !todo.length) return { success: true, committed: false, wouldRepair: todo.length };
+  ensureTenantSheetsCurrent(tenantId);
+  var sess = { displayName: 'ซ่อมราคา BLITZ (ระบบ)', username: 'system', adminUserId: 'system:blitz-price-fix', role_code: 'super_admin' };
+  var ok = 0, bad = 0;
+  todo.forEach(function(b) {
+    var items = tenantRowsWhere(tenantId, 'order_items', 'order_id', b.id).filter(function(it) { return !(isFlagOn(it.is_free) || Number(it.is_free) === 1); })
+      .map(function(it) { return { productId: String(it.product_id), unitCode: it.unit_code, qty: parseInt(it.qty) || 0 }; });
+    var res = _withDocLock(function() { return _editSalesOrderCore(sess, { id: b.id, items: items }, tenantId); });
+    if (res && res.success) { ok++; Logger.log('  ✓ ' + b.code + ' ' + _bzFmt(b.stored) + ' → ' + _bzFmt(res.total)); }
+    else { bad++; Logger.log('  ✗ ' + b.code + ' ' + ((res && res.message) || 'ไม่สำเร็จ')); }
+  });
+  Logger.log('สำเร็จ ' + ok + ' · ไม่สำเร็จ ' + bad + ' — รัน runAuditBlitzBillPrices ซ้ำเพื่อตรวจว่าไม่เหลือใบที่ราคาไม่ตรง');
+  return { success: true, committed: true, repaired: ok, failed: bad };
 }
 
 var BLITZ_VIEWER_ACTION_MAP = { getBlitzDashboard: 1, getBlitzDirectorHome: 1, getBlitzTeamsMobile: 1, saveBlitzMemberMobile: 1, removeBlitzMemberMobile: 1, getBlitzTeamLocations: 1 };

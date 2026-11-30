@@ -637,5 +637,50 @@ reset();
   eq('คิดราคาใหม่ไม่ได้ = รายงานไว้ ไม่ข้ามเงียบ', [r2.wrong, r2.bills[0].expected, !!r2.bills[0].reason], [3, null, true]);
 }
 
+
+// ═══ ฟังก์ชันรันจาก Apps Script editor (runAudit / runRepair) — 1 ธ.ค. 2026 ═══
+console.log('\n── รันจาก editor: ตรวจ/ซ่อมราคาบิลแคมเปญ ──');
+reset();
+{
+  C.tenants.push({ tenant_id: 'T1', name: 'ศูนย์หนึ่ง', is_active: 'TRUE' });
+  const cr = ctx.saveBlitzCampaign(session, { tenantId: 'T1', name: 'แข่ง', startDate: '2026-11-29', endDate: '2026-11-30' });
+  const cid = String(cr.id), tm = C.blitz_teams.find(t => String(t.campaign_id) === cid && t.code === 'A');
+  C.customers = [{ record_id: 10, name: 'ร้านมีกลุ่ม', group_id: 8 }];
+  const mkO = (id, cust, st, total, extra) => Object.assign({ record_id: id, order_code: 'SO-' + id, campaign_id: cid, team_id: String(tm.record_id), customer_id: cust, status: st,
+    total: total, payment_method: 'cash', created_at: '2026-11-29 10:0' + id + ':00', paid_amount: 0, tax_invoice_no: '' }, extra || {});
+  T.sales_orders = [mkO(1, 0, 'accepted', 1200), mkO(2, 0, 'accepted', 1200), mkO(3, 0, 'completed', 1200, { paid_amount: 1200, tax_invoice_no: 'TAX-1' })];
+  T.order_items = [1, 2, 3].map(i => ({ order_id: i, product_id: 101, qty: 2, unit_code: 'CT', is_free: 0 })).concat([{ order_id: 1, product_id: 999, qty: 1, unit_code: 'PK', is_free: 1 }]);
+  ctx._priceSaleCart = () => ({ success: true, calc: { total: 1100 } });
+  const logs = []; ctx.Logger = { log: s => logs.push(String(s)) };
+  const edits = [];
+  ctx.ensureTenantSheetsCurrent = () => {};
+  ctx.tenantRowsWhere = (tid, tab, col, val) => (T[tab] || []).filter(r => String(r[col]) === String(val));
+  ctx._withDocLock = fn => fn();
+  ctx._editSalesOrderCore = (sess, payload, tid) => { edits.push({ sess, payload, tid }); return { success: true, total: 1100 }; };
+
+  let r = ctx.runAuditBlitzBillPrices();
+  eq('ตรวจจาก editor: เจอ 3 ใบ แก้ได้ 2 · ไม่ต้องมี session', [r.wrong, r.editable], [3, 2]);
+  eq('ออก log เป็นตาราง (ลูกค้าทั่วไป / ซ่อมทาง)', [logs.some(l => /SO-1 .*ลูกค้าทั่วไป.*edit/.test(l)), logs.some(l => /SO-3 .*note/.test(l))], [true, true]);
+  eq('ตรวจอย่างเดียว ไม่เรียกตัวแก้บิล', edits.length, 0);
+
+  ctx.BZ_FIX.commit = false;
+  r = ctx.runRepairBlitzBillPrices();
+  eq('★ commit=false (ค่าเริ่มต้น) → บอกว่าจะซ่อมกี่ใบ แต่ไม่เขียนอะไรเลย', [r.committed, r.wouldRepair, edits.length], [false, 2, 0]);
+
+  ctx.BZ_FIX.commit = true; ctx.BZ_FIX.onlyCode = 'SO-2';
+  r = ctx.runRepairBlitzBillPrices();
+  eq('★ commit=true + onlyCode → ซ่อมเฉพาะใบเดียว', [r.committed, r.repaired, edits.map(e => e.payload.id)], [true, 1, ['2']]);
+  eq('ส่งไปแก้ด้วยตัวแก้ตัวเดียวกับศูนย์ · ไม่ส่งของแถม · ระบุว่าเป็นระบบแก้', [edits[0].tid, edits[0].payload.items, edits[0].sess.adminUserId], ['T1', [{ productId: '101', unitCode: 'CT', qty: 2 }], 'system:blitz-price-fix']);
+
+  edits.length = 0; ctx.BZ_FIX.onlyCode = '';
+  r = ctx.runRepairBlitzBillPrices();
+  eq('ซ่อมทุกใบที่แก้ได้ (2 ใบ) · ใบที่ออกใบกำกับแล้วไม่แตะ', [r.repaired, edits.map(e => e.payload.id).sort()], [2, ['1', '2']]);
+  ctx._editSalesOrderCore = () => ({ success: false, message: 'ของไม่พอ' });
+  r = ctx.runRepairBlitzBillPrices();
+  eq('ซ่อมใบไหนไม่ได้ = นับว่าไม่สำเร็จ ไม่ทำให้ทั้งรอบล้ม', [r.repaired, r.failed], [0, 2]);
+  ctx.BZ_FIX.commit = false;
+  ctx.Logger = { log: () => {} };
+}
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);
