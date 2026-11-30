@@ -814,15 +814,20 @@ function removeBlitzChartTrigger() {
  */
 function getBlitzChart(user, payload) {
   var tenant = String(user.tenantId || ''), today = _todayStr(), minEnd = _bzDayShift(-BZ_CHART_KEEP_DAYS);
+  /* ★ ใครเห็นแคมเปญไหน: (1) พนักงานของตัวแทนที่ทำแคมเปญนั้น (2) พนักงานฝั่งบริษัท (สังกัด TNKI/ว่าง) เห็นทุกแคมเปญ — เขาดูแลทุกตัวแทนอยู่แล้ว
+     (3) ผู้อำนวยการของแคมเปญนั้น/Ultra Admin ที่ผูก LINE ไม่ว่าสังกัดไหน · รอบแรกกรองแค่ข้อ (1) → พนักงานบริษัทที่ถูกตั้งเป็นผู้อำนวยการ
+     เห็นการ์ดแต่ไม่เห็นกราฟเลย (เจอจริงบน prod 30 พ.ย. 2026: บัญชี TNKI ดูแคมเปญของ BDC) */
+  var companySide = !tenant || tenant === OWNER_TENANT_ID, mine = {};
+  _bzViewerCampaigns(user.lineUserId).forEach(function(c) { mine[String(c.record_id)] = 1; });
   var wanted = {}, nWanted = 0;
   centralObjects(BZ_CAMPAIGNS).forEach(function(c) {
-    if (String(c.tenant_id) === tenant && _bzChartWanted(c, today, minEnd)) { wanted[String(c.record_id)] = c; nWanted++; }
+    if ((companySide || String(c.tenant_id) === tenant || mine[String(c.record_id)]) && _bzChartWanted(c, today, minEnd)) { wanted[String(c.record_id)] = c; nWanted++; }
   });
   if (!nWanted) return { success: true, show: false };
   var read = function() {
     var rows = [];
     try { rows = centralObjects(BZ_CHART); } catch (e) { rows = []; }
-    return rows.filter(function(r) { return String(r.tenant_id) === tenant && wanted[String(r.campaign_id)]; });
+    return rows.filter(function(r) { return wanted[String(r.campaign_id)]; });   // wanted คัดสิทธิ์แล้ว ไม่ต้องกรองตัวแทนซ้ำ (ซ้ำจะตัดแคมเปญข้ามตัวแทนทิ้ง)
   };
   var rows = read();
   var stale = function(rs) {

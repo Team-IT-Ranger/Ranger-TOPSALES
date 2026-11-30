@@ -478,6 +478,14 @@ const g2 = ctx.getBlitzChart({ lineUserId: 'U-x', tenantId: 'T2' }, {});
 eq('★ ตัวแทนอื่นเห็นเฉพาะแคมเปญของตัวเอง ไม่เห็นยอดของ T1', [g2.show, g2.campaign.id, g2.teams.reduce((a, t) => a + t.sales, 0)], [true, cc2, 0]);
 eq('ตัวแทนที่ไม่มีแคมเปญ = show:false (หน้าจอซ่อนกราฟ)', ctx.getBlitzChart({ lineUserId: 'U-y', tenantId: 'T3' }, {}), { success: true, show: false });
 
+// ★ พนักงานฝั่งบริษัท (TNKI) ต้องเห็นกราฟของแคมเปญตัวแทน — บั๊กจริงบน prod: กรองตามตัวแทนอย่างเดียวแล้วบัญชี TNKI ไม่เห็นเลย
+const gCo = ctx.getBlitzChart({ lineUserId: 'U-co', tenantId: 'TNKI' }, {});
+eq('★ พนักงานฝั่งบริษัท (สังกัด TNKI) เห็นกราฟของแคมเปญตัวแทน', [gCo.show, !!gCo.campaign], [true, true]);
+eq('  สังกัดว่างก็เห็น', ctx.getBlitzChart({ lineUserId: 'U-co2', tenantId: '' }, {}).show, true);
+C.blitz_members.push({ record_id: 900, campaign_id: cc1, team_id: '', line_user_id: 'U-dir', name: 'ผอ.', role: 'director' });
+eq('★ ผู้อำนวยการของแคมเปญเห็นกราฟของแคมเปญนั้นแม้สังกัดตัวแทนอื่น', ctx.getBlitzChart({ lineUserId: 'U-dir', tenantId: 'T3' }, {}).campaign.id, cc1);
+eq('  คนสังกัดตัวแทนอื่นที่ไม่ใช่ผู้อำนวยการยังไม่เห็น', ctx.getBlitzChart({ lineUserId: 'U-z', tenantId: 'T3' }, {}).show, false);
+
 // สรุปเก่าเกิน (trigger ตาย) → สรุปสดให้เองในคำขอนั้น
 C.blitz_chart.forEach(x => { x.updated_at = '2000-01-01 00:00:00'; });
 builds = 0;
