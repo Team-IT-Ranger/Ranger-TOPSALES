@@ -282,12 +282,18 @@
 
   /* ══════════ ใบสรุปยอดขายโครงการ BLITZ (1 ธ.ค. 2026) — เต็มจอบนมือถือ + พิมพ์/บันทึก PDF ได้ ══════════
      ★ เปิดเป็นแผ่นเต็มจอ (ไม่ใช่เรียก print ทันที) เพราะในเบราว์เซอร์ของแอป LINE สั่งพิมพ์ไม่ได้ — อย่างน้อยดูบนจอได้เสมอ
-     ★ ตอนสั่งพิมพ์ใส่คลาส body.print-bz แล้วซ่อนทุกอย่างยกเว้นแผ่นนี้ (ไม่ไปยุ่งกับกติกาพิมพ์ใบสั่งขายด้านบน) */
+     ★ 1 ธ.ค. 2026: เปลี่ยนจาก "พิมพ์/PDF" เป็น "บันทึกภาพ" (window.print ไม่ทำงานในเบราว์เซอร์ของแอป LINE) — วาดใบเป็นภาพ PNG แล้วแชร์/บันทึก */
   .sumov{ position:fixed; inset:0; z-index:90; background:#fff; overflow:auto; -webkit-overflow-scrolling:touch; display:flex; flex-direction:column; }
   .sumov.hidden{ display:none; }
   /* ปุ่ม ปิด/พิมพ์ อยู่ล่างสุดของจอ (เจ้าของระบบสั่ง 1 ธ.ค. 2026) — เนื้อหายืดเต็มที่ว่าง ปุ่มจึงติดขอบล่างแม้ใบสั้น · เผื่อแถบล่างของเครื่อง (safe-area) */
   .sumov-bar{ position:sticky; bottom:0; z-index:2; display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); background:var(--surface); border-top:1px solid var(--border); margin-top:auto; }
   .sumov-bar .btn{ flex:1; }
+  .imgov{ position:fixed; inset:0; z-index:95; background:#111; display:flex; flex-direction:column; }
+  .imgov .hint{ color:#fff; font-size:12.5px; text-align:center; padding:10px 12px; background:#222; }
+  .imgov .pic{ flex:1; overflow:auto; display:flex; justify-content:center; align-items:flex-start; padding:10px; }
+  .imgov img{ max-width:100%; height:auto; background:#fff; -webkit-touch-callout:default; -webkit-user-select:auto; user-select:auto; }
+  .imgov .bar{ display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); background:#222; }
+  .imgov .bar .btn, .imgov .bar a.btn{ flex:1; text-align:center; text-decoration:none; }
   /* ★ ฉบับย่อ (เจ้าของระบบสั่ง 1 ธ.ค. 2026): ไม่มีชื่อสินค้า (รหัสอย่างเดียว) · จำนวนสินค้ามาก่อนรายทีม · ต้องเห็นครบในหน้าจอมือถือเดียว (~375×812)
      จึงใช้ตัวเล็ก/ช่องไฟแน่น — งบความสูงรวม ≈ 560px ที่มีสินค้า ~8 รายการ + 5 ทีม · เพิ่มแถว/ข้อความยาวต้องเช็คว่ายังไม่เกินจอ */
   .sumdoc{ flex:1 0 auto; width:100%; box-sizing:border-box; padding:8px 10px 10px; max-width:820px; margin:0 auto; color:#111; font-size:11.5px; line-height:1.3; }
@@ -309,14 +315,6 @@
   .sumdoc .sd-money > div:last-child b{ font-size:14px; }
   .sumdoc .sd-note{ color:#555; font-size:9.5px; margin-top:2px; }
   .sumdoc .sd-wrap{ overflow-x:auto; }
-  @media print {
-    body.print-bz > *:not(#bz-sum){ display:none !important; }
-    body.print-bz #bz-sum{ position:static; display:block !important; overflow:visible; }
-    body.print-bz .sumov-bar{ display:none !important; }
-    body.print-bz .sumdoc{ padding:0; max-width:none; }
-    body.print-bz .sumdoc table{ break-inside:auto; }
-    body.print-bz .sumdoc tr{ break-inside:avoid; }
-  }
 
   /* ══════════ หน้าอนุมัติผู้ใช้งาน (25 พ.ย. 2026 — sales blitz) ══════════ */
   .ap-card{ display:flex; flex-direction:column; gap:5px; }
@@ -512,10 +510,15 @@
   </div>
 </div>
 <div class="sheet-bg hidden" id="bz-sheet-bg" onclick="if(event.target===this)bzCloseSheet()"><div class="sheet" id="bz-sheet"></div></div>
+<div class="imgov hidden" id="bz-img">
+  <div class="hint">แตะ "แชร์/บันทึก" หรือ <b>กดค้างที่รูป</b> แล้วเลือกบันทึกรูปภาพ</div>
+  <div class="pic"><img id="bz-img-el" alt="สรุปยอดขาย"></div>
+  <div class="bar"><button class="btn" onclick="bzImgClose()">‹ ปิด</button><button class="btn btn-primary" id="bz-img-share" onclick="bzImgShare()">แชร์ / บันทึก</button><a class="btn" id="bz-img-dl" download="summary.png">ดาวน์โหลด</a></div>
+</div>
 <div class="sumov hidden" id="bz-sum">
-  <div class="note no-print hidden" id="bz-sum-stale" style="margin:8px 14px 0">กำลังอัปเดตตัวเลขล่าสุด… (ตัวเลขด้านล่างเป็นของครั้งก่อน — พิมพ์ได้เมื่ออัปเดตเสร็จ)</div>
+  <div class="note no-print hidden" id="bz-sum-stale" style="margin:8px 14px 0">กำลังอัปเดตตัวเลขล่าสุด… (ตัวเลขด้านล่างเป็นของครั้งก่อน — บันทึกภาพได้เมื่ออัปเดตเสร็จ)</div>
   <div class="sumdoc" id="bz-sum-body"></div>
-  <div class="sumov-bar no-print"><button class="btn" onclick="bzSumClose()">‹ ปิด</button><button class="btn btn-primary" id="bz-sum-print" onclick="bzSumPrint()">🖨️ พิมพ์ / บันทึก PDF</button></div>
+  <div class="sumov-bar no-print"><button class="btn" onclick="bzSumClose()">‹ ปิด</button><button class="btn btn-primary" id="bz-sum-save" onclick="bzSumSaveImage()">🖼️ บันทึกภาพ</button></div>
 </div>
 
 <!-- ═══ เมนูผู้อำนวยการ BLITZ RANGER ═══
@@ -1086,18 +1089,6 @@ async function boot(){
       if (AP.fromSnap) { AP.fromSnap = false; AP.rows = []; setLoad('กำลังตรวจสอบสิทธิ์...'); }
       // ไม่มีสิทธิ์/ตรวจไม่ได้ → ไหลต่อเข้าแอปตามปกติ (ไม่ทิ้งให้ติดหน้าโหลด)
     }
-    // ใบสรุปยอดขายโครงการ (พาจากแอป LINE มาพิมพ์ในเบราว์เซอร์ภายนอก) — ผู้อำนวยการเท่านั้น · ปิดใบแล้วเข้าแอปตามปกติ
-    if (DEEPLINK && DEEPLINK.go === 'blitzsum') {
-      const dl = DEEPLINK; DEEPLINK = null;
-      setLoad('กำลังเปิดใบสรุปยอดขาย...');
-      try {
-        const r = await api('getBlitzSalesSummary', { campaignId: dl.c }, 30000);
-        if (r && r.success) { bzShowSummary(r, true); return; }
-        if (r && r.notViewer) toast('บัญชี LINE นี้ไม่ได้เป็นผู้อำนวยการ BLITZ RANGER', 'err');
-        else if (r && r.message) toast(r.message, 'err');
-      } catch (e) { toast('เปิดใบสรุปไม่ได้: ' + e.message, 'err'); }
-      setLoad('กำลังตรวจสอบสิทธิ์...');
-    }
     // ผู้อำนวยการ BLITZ RANGER เปิดลิงก์แดชบอร์ด → ก่อนด่าน checkUser เหมือนหน้าอนุมัติ (เขาอาจไม่เคยเป็นพนักงานขายเลย)
     if (DEEPLINK && DEEPLINK.go === 'blitz') {
       const dl = DEEPLINK; DEEPLINK = null;
@@ -1379,7 +1370,7 @@ function bzCloseSheet(){ $('bz-sheet-bg').classList.add('hidden'); }
 /* ── ใบสรุปยอดขายโครงการ (getBlitzSalesSummary) — เปิดแผ่นเต็มจอ แล้วกดพิมพ์/บันทึก PDF ──
    ★ จำนวนสินค้าแสดงแยกคอลัมน์ ลัง · แพ็ค · ชิ้น ตามหน่วยที่ขายจริง ไม่แปลงรวมเป็นหน่วยเดียว (เทียบกับใบสั่งขายได้) · ของแถมแยกคอลัมน์ */
 const sumQ = n => { const v = Number(n) || 0; return v ? v.toLocaleString('th-TH', { maximumFractionDigits: 2 }) : '–'; };
-let SUM = { campaignId: '', fromBoot: false };
+let SUM = { campaignId: '' };
 /* ★ เร็ว 3 ชั้น (ผู้ใช้แจ้งว่าช้า 1 ธ.ค. 2026 — คำขอหนึ่งครั้งอ่านบิลทั้งแคมเปญ ~3-5 วิ):
    (1) โหลดล่วงหน้าเบื้องหลังตอนหน้าแรกวาดกราฟ (bzPrefetchSummary) → กดแล้วใบเปิดทันทีจากหน่วยความจำ
    (2) ไม่มีของโหลดไว้ → จำไว้ในเครื่อง (localStorage `bzsum`) วาดทันที แล้วอัปเดตทับ · ไม่มีเลย → เปิดแผ่นพร้อมวงหมุนทันที ไม่รอปุ่มหมุน
@@ -1402,7 +1393,7 @@ async function bzPrefetchSummary(campaignId){
 }
 async function bzOpenSummary(btn, campaignId){
   const cid = campaignId || BZ.campaignId, have = bzSumCached(cid), fresh = have && (Date.now() - have.ts) < 45000;
-  SUM = { campaignId: cid, fromBoot: false };
+  SUM = { campaignId: cid };
   $('bz-sum').classList.remove('hidden'); $('bz-sum').scrollTop = 0;
   if (have) { bzShowSummary(have.r, false, !fresh); }
   else { $('bz-sum-body').innerHTML = tnkWait(200, 'กำลังรวบรวมยอดขายและจำนวนสินค้า…', 56); bzSumPrintLock(true, false); }
@@ -1418,11 +1409,11 @@ async function bzOpenSummary(btn, campaignId){
   }
 }
 function bzSumPrintLock(lock, showStale){
-  const b = $('bz-sum-print'); if (b) b.disabled = !!lock;
+  const b = $('bz-sum-save'); if (b) b.disabled = !!lock;
   $('bz-sum-stale').classList.toggle('hidden', !showStale);
 }
 function bzShowSummary(r, fromBoot, stale){
-  SUM = { campaignId: (r.campaign && r.campaign.id) || SUM.campaignId || '', fromBoot: !!fromBoot };
+  SUM = { campaignId: (r.campaign && r.campaign.id) || SUM.campaignId || '' };
   $('bz-sum-body').innerHTML = bzSummaryHtml(r);
   bzSumPrintLock(!!stale, !!stale);
   $('bz-sum').classList.remove('hidden');
@@ -1443,29 +1434,50 @@ function bzSummaryHtml(r){
     (teamRows ? '<h2>แยกตามทีม</h2><table><thead><tr><th>ทีม</th><th>บิล</th><th>ก่อน VAT</th><th>VAT</th><th>รวม VAT</th></tr></thead><tbody>' + teamRows + '</tbody></table>' : '') +
     '<div class="sd-note">บิลที่ยืนยันแล้ว ไม่รวมยกเลิก/ปฏิเสธ · จำนวนแยกตามหน่วยที่ขายจริง (ไม่รวมของแถม)' + (r.drafts ? ' · บิลร่าง ' + bzN(r.drafts) + ' ใบ ไม่นับ' : '') + '</div>';
 }
-function bzSumClose(){
-  $('bz-sum').classList.add('hidden'); document.body.classList.remove('print-bz');
-  if (SUM.fromBoot) { SUM.fromBoot = false; boot(); }   // เปิดจากลิงก์ภายนอก → ปิดแล้วเข้าแอปตามปกติ
+function bzSumClose(){ $('bz-sum').classList.add('hidden'); }
+/* ── บันทึกเป็นภาพ (เจ้าของระบบสั่ง 1 ธ.ค. 2026 แทน "พิมพ์/PDF" ซึ่งสั่งพิมพ์ในเบราว์เซอร์ของแอป LINE ไม่ได้) ──
+   วาดแผ่นใบสรุป (#bz-sum-body) เป็น PNG ด้วย html2canvas (โหลดตอนกดครั้งแรก ~200 KB) · scale 3 ให้ตัวเลขคมเมื่อซูม/ส่งต่อ
+   ★ ทางส่งออก 3 ชั้น เรียงตามที่ใช้ได้จริงบนมือถือ: (1) แชร์ไฟล์ผ่านเมนูของเครื่อง (navigator.share files) — เลือก "บันทึกรูปภาพ" หรือส่งเข้า LINE ได้เลย
+   (2) แผ่นดูภาพ — กดค้างที่รูปเพื่อบันทึก (ใช้ได้ทั้งใน LINE และเบราว์เซอร์ทุกตัว) (3) ปุ่มดาวน์โหลด (เบราว์เซอร์ที่รองรับ)
+   ★ ปุ่มล็อกจนกว่าตัวเลขสดมาถึง (เหมือนตอนพิมพ์) — ภาพที่ส่งต่อให้ผู้บริหารต้องเป็นตัวเลขล่าสุด */
+let H2C_LOAD = null;
+function loadHtml2Canvas(){
+  if (window.html2canvas) return Promise.resolve();
+  if (H2C_LOAD) return H2C_LOAD;
+  H2C_LOAD = new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    sc.onload = ok; sc.onerror = () => { H2C_LOAD = null; bad(new Error('โหลดตัวสร้างภาพไม่ได้ (ตรวจอินเทอร์เน็ต)')); }; document.head.appendChild(sc); });
+  return H2C_LOAD;
 }
-/* ★ ในเบราว์เซอร์ของแอป LINE `window.print()` ไม่ทำอะไรเลย (ไม่มี error ด้วย) — ปุ่มจึงดูเหมือน "ไม่ทำงาน" (ผู้ใช้แจ้ง 1 ธ.ค. 2026)
-   วิธีแก้: อยู่ในแอป LINE → พาไปเปิดใบสรุปในเบราว์เซอร์ภายนอก (Chrome/Safari) ด้วยลิงก์ ?go=blitzsum แล้วพิมพ์ที่นั่น
-   อยู่นอกแอป LINE → สั่งพิมพ์ตรงๆ และถ้า 1.5 วิแล้วไม่มีหน้าต่างพิมพ์ขึ้น (ไม่มี beforeprint) ก็บอกวิธีแทนที่จะเงียบ */
-function bzSumOpenExternal(){
-  const u = location.origin + location.pathname + '?go=blitzsum&c=' + encodeURIComponent(SUM.campaignId || '');
-  try { liff.openWindow({ url: u, external: true }); }
-  catch (e) { toast('เปิดเบราว์เซอร์ภายนอกไม่ได้ — คัดลอกลิงก์แล้วเปิดใน Chrome/Safari', 'err'); }
+let IMG = { blob: null, url: '', name: 'summary.png' };
+async function bzSumSaveImage(){
+  const btn = $('bz-sum-save'); if (btn && btn.disabled) return;
+  pressBusy(btn, true);
+  try {
+    await loadHtml2Canvas();
+    const el = $('bz-sum-body');
+    /* ★ แผ่นถูกยืดเต็มจอ (flex) — ตัดภาพให้เหลือเท่าเนื้อหาจริง ไม่งั้นได้ภาพมีพื้นขาวว่างท้ายยาวเท่าจอ */
+    const last = el.lastElementChild, h = last ? Math.ceil(last.getBoundingClientRect().bottom - el.getBoundingClientRect().top) + 8 : el.scrollHeight;
+    const canvas = await html2canvas(el, { scale: 3, backgroundColor: '#ffffff', useCORS: true, logging: false, height: h, windowHeight: Math.max(h, window.innerHeight) });
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('สร้างภาพไม่สำเร็จ');
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    IMG.name = 'สรุปยอดขาย-BLITZ-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.png';
+    if (IMG.url) URL.revokeObjectURL(IMG.url);
+    IMG.blob = blob; IMG.url = URL.createObjectURL(blob);
+    $('bz-img-el').src = IMG.url;
+    const dl = $('bz-img-dl'); dl.href = IMG.url; dl.download = IMG.name;
+    $('bz-img').classList.remove('hidden');
+    const f = new File([blob], IMG.name, { type: 'image/png' });
+    $('bz-img-share').classList.toggle('hidden', !(navigator.canShare && navigator.canShare({ files: [f] })));
+  } catch (e) { toast('บันทึกภาพไม่ได้: ' + e.message, 'err'); }
+  finally { pressBusy(btn, false); }
 }
-function bzSumPrint(){
-  let inLine = false; try { inLine = !!(IN_LIFF && liff.isInClient()); } catch (e) {}
-  if (inLine) { toast('ในแอป LINE สั่งพิมพ์ไม่ได้ — กำลังเปิดในเบราว์เซอร์ภายนอก…'); bzSumOpenExternal(); return; }
-  document.body.classList.add('print-bz');
-  let fired = false;
-  const done = () => document.body.classList.remove('print-bz');
-  window.addEventListener('beforeprint', () => { fired = true; }, { once: true });
-  window.addEventListener('afterprint', done, { once: true });
-  try { window.print(); } catch (e) { done(); toast('เครื่องนี้สั่งพิมพ์ไม่ได้ — เปิดใน Chrome/Safari แล้วลองใหม่', 'err'); return; }
-  setTimeout(() => { if (!fired) { done(); toast('ไม่มีหน้าต่างพิมพ์ขึ้น — ลองเปิดหน้านี้ในเบราว์เซอร์ Chrome/Safari โดยตรง (เมนู ⋮ → พิมพ์)', 'err'); } }, 1500);
+async function bzImgShare(){
+  if (!IMG.blob) return;
+  try { await navigator.share({ files: [new File([IMG.blob], IMG.name, { type: 'image/png' })], title: 'สรุปยอดขาย BLITZ RANGER' }); }
+  catch (e) { if (e && e.name !== 'AbortError') toast('แชร์ไม่ได้ — กดค้างที่รูปเพื่อบันทึกแทน', 'err'); }   // ผู้ใช้กดยกเลิกเอง (AbortError) ไม่ต้องบอกอะไร
 }
+function bzImgClose(){ $('bz-img').classList.add('hidden'); }
 
 /* ══════════════ เมนูผู้อำนวยการ BLITZ — หน้าแรก + จัดทีมจากมือถือ (backend/62_blitz.gs) ══════════════
    ★ ผู้อำนวยการใช้แอปมือถือล้วน จึงรวมทางเข้าไว้หน้าเดียว: แดชบอร์ด · จัดทีม · อนุมัติผู้สมัคร · ลิงก์สมัคร
@@ -1562,7 +1574,7 @@ function hcPaint(){
   if (show) {
     /* ★ ปุ่มพิมพ์ใบสรุปยอดขายอยู่ใต้กราฟ (เจ้าของระบบสั่ง 1 ธ.ค. 2026) — เฉพาะผู้อำนวยการ (backend ตรวจสิทธิ์ซ้ำเสมอ) */
     el.innerHTML = bzChartHtml(d) + (DATA && DATA.blitzViewer && d.campaign
-      ? '<button type="button" class="btn btn-sm btn-block no-print" style="margin-top:8px" onclick="bzOpenSummary(this,\'' + esc(d.campaign.id) + '\')">🖨️ พิมพ์ใบสรุปยอดขาย</button>' : '');
+      ? '<button type="button" class="btn btn-sm btn-block no-print" style="margin-top:8px" onclick="bzOpenSummary(this,\'' + esc(d.campaign.id) + '\')">🖼️ สรุปยอดขาย (บันทึกภาพ)</button>' : '');
     if (!was) { el.classList.remove('hidden'); el.classList.add('slide'); setTimeout(() => el.classList.remove('slide'), 600); }   // เลื่อนออกมาจากใต้การ์ดครั้งแรกที่โผล่เท่านั้น
   } else el.classList.add('hidden');
   const hb = $('home-blitz'); if (hb) hb.classList.toggle('has-paper', show);
