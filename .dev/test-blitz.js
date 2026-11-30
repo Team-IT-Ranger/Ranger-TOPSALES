@@ -433,6 +433,55 @@ eq('action ลงทะเบียนในกลุ่มตัวตน LINE 
 const viaCore = ctx._handleBlitzViewerCore(DIRM, 'getBlitzTeamLocations', {});
 eq('เรียกผ่านตัวจัดเส้นทางผู้ดูแล ได้ผลเดียวกัน', [viaCore.success, viaCore.teams.length], [true, 5]);
 
+// ═══ ใบสรุปยอดขายโครงการ (getBlitzSalesSummary) — 1 ธ.ค. 2026 ═══
+console.log('\n── ใบสรุปยอดขายโครงการ ──');
+reset();
+{
+  r = ctx.saveBlitzCampaign(session, { tenantId: 'T1', name: 'สรุป', startDate: '2026-11-29', endDate: '2026-11-30' });
+  const sc = String(r.id);
+  const sA = C.blitz_teams.find(t => String(t.campaign_id) === sc && t.code === 'A'), sB = C.blitz_teams.find(t => String(t.campaign_id) === sc && t.code === 'B');
+  ctx.saveBlitzMember(session, { campaignId: sc, role: 'director', lineUserId: DIRM, name: 'ผอ.' });
+  ctx.saveBlitzMember(session, { campaignId: sc, teamId: sA.record_id, lineUserId: 'U2', role: 'seller' });
+  ctx._orderVat = o => ({ exVat: Number(o.subtotal_ex_vat) || 0, vat: Number(o.vat_amount) || 0 });
+  const so = (id, team, ex, vat, extra) => Object.assign({ record_id: id, order_code: 'SO-' + id, campaign_id: sc, team_id: String(team), status: 'confirmed',
+    subtotal_ex_vat: ex, vat_amount: vat, total: ex + vat, created_at: '2026-11-29 10:00:00' }, extra || {});
+  T.sales_orders = [
+    so(1, sA.record_id, 1000, 70), so(2, sA.record_id, 500.5, 35.04), so(3, sB.record_id, 200, 14),
+    so(4, sB.record_id, 999, 69.93, { status: 'cancelled' }), so(5, sB.record_id, 999, 69.93, { status: 'rejected' }), so(6, sB.record_id, 999, 69.93, { status: 'draft' }),
+    so(7, sB.record_id, 999, 69.93, { campaign_id: '999' })
+  ];
+  T.order_items = [
+    { order_id: 1, product_id: 101, qty: 2, unit_code: 'CT', base_qty: 24, is_free: 0 },
+    { order_id: 1, product_id: 101, qty: 1, unit_code: 'PK', base_qty: 4, is_free: 0 },
+    { order_id: 2, product_id: 101, qty: 3, unit_code: 'PC', base_qty: 3, is_free: 0 },
+    { order_id: 2, product_id: 102, qty: 1, unit_code: 'CASE', base_qty: 6, is_free: 0 },        // รหัสเก่า CASE ต้องนับเป็นลัง
+    { order_id: 2, product_id: 102, qty: 1, unit_code: 'PK', base_qty: 2, is_free: 1 },          // ของแถม แยกคอลัมน์
+    { order_id: 3, product_id: 102, qty: 4, unit_code: 'CT', base_qty: 24, is_free: 0 },
+    { order_id: 4, product_id: 102, qty: 50, unit_code: 'CT', base_qty: 300, is_free: 0 },       // บิลยกเลิก ไม่นับ
+    { order_id: 6, product_id: 102, qty: 50, unit_code: 'CT', base_qty: 300, is_free: 0 },       // บิลร่าง ไม่นับ
+    { order_id: 7, product_id: 102, qty: 50, unit_code: 'CT', base_qty: 300, is_free: 0 }        // แคมเปญอื่น ไม่นับ
+  ];
+  const sm = ctx.getBlitzSalesSummary(DIRM, {});
+  eq('ผู้อำนวยการเปิดได้', sm.success, true);
+  eq('★ ก่อน VAT / VAT / รวม VAT ของทั้งโครงการ (รวมเฉพาะบิลที่นับ · รวม VAT = ก่อน VAT + VAT)', [sm.totals.bills, sm.totals.exVat, sm.totals.vat, sm.totals.total], [3, 1700.5, 119.04, 1819.54]);
+  eq('บิลร่างนับแยกไว้ ไม่ปนในยอด', sm.drafts, 1);
+  eq('รายทีม: A / B', sm.teams.map(t => [t.code, t.bills, t.exVat, t.vat, t.total]), [['A', 2, 1500.5, 105.04, 1605.54], ['B', 1, 200, 14, 214]]);
+  eq('ผลรวมรายทีม = ยอดทั้งโครงการเป๊ะ', [sm.teams.reduce((a, t) => a + t.exVat, 0), sm.teams.reduce((a, t) => a + t.vat, 0)].map(n => Math.round(n * 100) / 100), [1700.5, 119.04]);
+  const pa = sm.products.find(p => p.productId === '101'), pb = sm.products.find(p => p.productId === '102');
+  eq('สินค้า A: ลัง 2 · แพ็ค 1 · ชิ้น 3 · รวมหน่วยฐาน 31', [pa.CT, pa.PK, pa.PC, pa.baseQty, pa.code], [2, 1, 3, 31, '10101']);
+  eq('★ สินค้า B: CASE (รหัสเก่า) นับเป็นลัง · ลัง 5 · ของแถมแยกคอลัมน์ (แพ็ค 1) ไม่ปนจำนวนที่ขาย', [pb.CT, pb.PK, pb.freePK, pb.freeBase, pb.baseQty], [5, 0, 1, 2, 30]);
+  eq('บิลยกเลิก/ร่าง/แคมเปญอื่น ไม่นับในจำนวนสินค้า', pb.CT, 5);
+  eq('ยอดรวมจำนวนทุกรายการ', [sm.productTotals.CT, sm.productTotals.PK, sm.productTotals.PC, sm.productTotals.freePK], [7, 1, 3, 1]);
+  eq('เรียงตามรหัสสินค้า', sm.products.map(p => p.code), ['10101', '10102']);
+  const smOut = ctx.getBlitzSalesSummary(OUTSIDER, {});
+  eq('★ คนที่ไม่ใช่ผู้อำนวยการดูไม่ได้', [smOut.success, smOut.notViewer], [false, true]);
+  eq('ผู้ป้อนบิลของทีมดูใบสรุปรวมไม่ได้', ctx.getBlitzSalesSummary('U2', {}).notViewer, true);
+  eq('action อยู่ในกลุ่มตัวตน LINE ที่ยืนยันแล้ว + เรียกผ่านตัวจัดเส้นทางได้', [ctx.BLITZ_VIEWER_ACTION_MAP.getBlitzSalesSummary, ctx._handleBlitzViewerCore(DIRM, 'getBlitzSalesSummary', {}).success], [1, true]);
+  eq('ไม่มีบิลเลย → ใบว่างแต่ไม่พัง', (() => { T.sales_orders = []; const e = ctx.getBlitzSalesSummary(DIRM, {}); return [e.success, e.totals.total, e.products.length]; })(), [true, 0, 0]);
+  const mob = fs.readFileSync(path.join(__dirname, '..', 'frontend-mobile', 'index.html'), 'utf8');
+  eq('หน้ามือถือ: มีปุ่มพิมพ์ใบสรุป + ฟังก์ชันเรียก action', [/onclick="bzOpenSummary\(\)"/.test(mob), /api\('getBlitzSalesSummary'/.test(mob), /body\.print-bz/.test(mob)], [true, true, true]);
+}
+
 // ═══ กราฟสรุปหน้าแรก (blitz_chart) — 30 พ.ย. 2026 ═══
 console.log('\n── กราฟสรุปหน้าแรก (blitz_chart) ──');
 reset();

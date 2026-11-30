@@ -1135,7 +1135,64 @@ function runAssignBlitzBillShops() {
   return { success: true, committed: true, linked: ok, rejected: bad.length };
 }
 
-var BLITZ_VIEWER_ACTION_MAP = { getBlitzDashboard: 1, getBlitzDirectorHome: 1, getBlitzTeamsMobile: 1, saveBlitzMemberMobile: 1, removeBlitzMemberMobile: 1, getBlitzTeamLocations: 1 };
+// ───────────────────────── ใบสรุปยอดขายโครงการ (พิมพ์จากมือถือ — 1 ธ.ค. 2026) ─────────────────────────
+/** ใบสรุปยอดเงินที่ขายได้ของแคมเปญ: ก่อน VAT · VAT · รวม VAT (ทั้งโครงการและรายทีม) + จำนวนสินค้าที่ขายไป (แยก ลัง/แพ็ค/ชิ้น และของแถม)
+ *  ★ ตัวเลขเงินมาจากภาพนิ่งภาษีที่บิลเก็บไว้ตอนขาย (_orderVat) ไม่คิดจากอัตราปัจจุบัน — ก่อนภาษี = ตัวเดียวกับแดชบอร์ด (orderExVat) จึงตรงกันเสมอ
+ *  ★ รวม VAT = ก่อนภาษี + VAT ที่บวกกันบนใบนี้ (ไม่ใช่ผลรวม total ของบิลที่อาจต่างกันเศษสตางค์) — ตัวเลขสามช่องบนกระดาษบวกกันลงตัวเป๊ะ
+ *  ★ นับบิลชุดเดียวกับแดชบอร์ด: ไม่ใช่ร่าง/ยกเลิก/ปฏิเสธ · บิลร่างแยกจำนวนไว้บอกท้ายใบ
+ *  ★ จำนวนสินค้านับ "จำนวนตามหน่วยที่ขายจริง" (ลัง/แพ็ค/ชิ้น แยกคอลัมน์ ไม่แปลงรวมกัน — แปลงแล้วคนอ่านเทียบกับใบสั่งขายไม่ได้) + รวมเป็นหน่วยฐาน · ของแถมแยกคอลัมน์ ไม่ปนจำนวนที่ขาย
+ *  สิทธิ์: ผู้อำนวยการของแคมเปญ (หรือ super_admin ที่ผูก LINE) ผ่าน _bzMobileCamp · payload: { campaignId? } */
+function getBlitzSalesSummary(lineUserId, payload) {
+  var G = _bzMobileCamp(lineUserId, (payload || {}).campaignId, false); if (G.err) return G.err;
+  return _bzBuildSalesSummary(G.camp);
+}
+function _bzBuildSalesSummary(camp) {
+  var tenantId = String(camp.tenant_id), cid = String(camp.record_id), s = _bzD(camp.start_date);
+  var teams = centralObjects(BZ_TEAMS).filter(function(t) { return String(t.campaign_id) === cid; })
+    .sort(function(a, b) { return String(a.code).localeCompare(String(b.code)); });
+  var T = {}, order = [];
+  teams.forEach(function(t) { T[String(t.record_id)] = { id: String(t.record_id), code: String(t.code || ''), name: String(t.name || ''), bills: 0, exVat: 0, vat: 0 }; order.push(T[String(t.record_id)]); });
+  var tot = { bills: 0, exVat: 0, vat: 0, drafts: 0 };
+
+  var olderThanStart = function(rows) { return !s || (rows.length > 0 && _bzD(rows[0].created_at) < s); };
+  var okIds = {}, minId = 0;
+  _bzTail(tenantId, 'sales_orders', 300, olderThanStart).forEach(function(o) {
+    if (String(o.campaign_id || '') !== cid) return;
+    var st = String(o.status || '');
+    if (st === 'cancelled' || st === 'rejected') return;
+    if (st === 'draft') { tot.drafts++; return; }
+    var v = _orderVat(o), t = T[String(o.team_id)] || (T[String(o.team_id)] = { id: String(o.team_id), code: '', name: '(ไม่ระบุทีม)', bills: 0, exVat: 0, vat: 0 });
+    if (order.indexOf(t) < 0) order.push(t);
+    t.bills++; t.exVat += v.exVat; t.vat += v.vat; tot.bills++; tot.exVat += v.exVat; tot.vat += v.vat;
+    var id = parseInt(o.record_id) || 0; okIds[String(o.record_id)] = 1; if (!minId || id < minId) minId = id;
+  });
+
+  var prodMeta = {};
+  centralObjects('products').forEach(function(p) { prodMeta[String(p.record_id)] = p; });
+  var P = {};
+  if (tot.bills) {
+    _bzTail(tenantId, 'order_items', 600, function(rows) { return rows.length > 0 && (parseInt(rows[0].order_id) || 0) < minId; }).forEach(function(it) {
+      if (!okIds[String(it.order_id)]) return;
+      var pid = String(it.product_id), free = isFlagOn(it.is_free) || Number(it.is_free) === 1;
+      var p = P[pid] || (P[pid] = { productId: pid, code: String((prodMeta[pid] || {}).product_code || ''), name: String((prodMeta[pid] || {}).name || '(สินค้าถูกลบ)'),
+        CT: 0, PK: 0, PC: 0, freeCT: 0, freePK: 0, freePC: 0, baseQty: 0, freeBase: 0 });
+      var u = normUnitCode(it.unit_code), q = parseFloat(it.qty) || 0, b = parseFloat(it.base_qty) || 0;
+      var key = (u === 'CT' || u === 'PK') ? u : 'PC';
+      if (free) { p['free' + key] += q; p.freeBase += b; } else { p[key] += q; p.baseQty += b; }
+    });
+  }
+  var r2 = function(n) { return Math.round(n * 100) / 100; };
+  var products = Object.keys(P).map(function(k) { return P[k]; }).sort(function(a, b) { return String(a.code).localeCompare(String(b.code), undefined, { numeric: true }) || String(a.name).localeCompare(String(b.name), 'th'); });
+  var ptot = { CT: 0, PK: 0, PC: 0, freeCT: 0, freePK: 0, freePC: 0, baseQty: 0, freeBase: 0 };
+  products.forEach(function(p) { Object.keys(ptot).forEach(function(k) { ptot[k] += p[k]; }); });
+  var money = function(x) { var ex = r2(x.exVat), vat = r2(x.vat); return { bills: x.bills, exVat: ex, vat: vat, total: r2(ex + vat) }; };
+  return { success: true, campaign: { id: cid, name: String(camp.name || ''), startDate: s, endDate: _bzD(camp.end_date), tenantName: _bzTenantName(tenantId) },
+    totals: money(tot), drafts: tot.drafts, teams: order.filter(function(t) { return t.bills; }).map(function(t) { var m = money(t); m.code = t.code; m.name = t.name; return m; }),
+    products: products, productTotals: ptot, printedAt: nowStr(),
+    basis: 'บิลที่ยืนยันแล้วของแคมเปญ ไม่รวมบิลร่าง/ยกเลิก/ปฏิเสธ · ก่อน VAT + VAT = รวม VAT · VAT ตามอัตราที่บิลเก็บไว้ตอนขาย' };
+}
+
+var BLITZ_VIEWER_ACTION_MAP = { getBlitzSalesSummary: 1, getBlitzDashboard: 1, getBlitzDirectorHome: 1, getBlitzTeamsMobile: 1, saveBlitzMemberMobile: 1, removeBlitzMemberMobile: 1, getBlitzTeamLocations: 1 };
 function _handleBlitzViewerCore(lineUserId, action, payload) {
   try {
     if (action === 'getBlitzDashboard') return getBlitzDashboard(lineUserId, payload || {});
@@ -1144,6 +1201,7 @@ function _handleBlitzViewerCore(lineUserId, action, payload) {
     if (action === 'saveBlitzMemberMobile') return saveBlitzMemberMobile(lineUserId, payload || {});
     if (action === 'removeBlitzMemberMobile') return removeBlitzMemberMobile(lineUserId, payload || {});
     if (action === 'getBlitzTeamLocations') return getBlitzTeamLocations(lineUserId, payload || {});
+    if (action === 'getBlitzSalesSummary') return getBlitzSalesSummary(lineUserId, payload || {});
     return { success: false, message: 'ไม่พบ action: ' + action };
   } catch (e) {
     Logger.log('ERROR [' + action + ']: ' + (e.stack || e.message));
