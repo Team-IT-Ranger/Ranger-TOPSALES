@@ -764,7 +764,10 @@ function _editSalesOrderCore(session, payload, tenantId, opts) {
   if (wantDate !== undefined && wantDate !== null && String(wantDate) !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(String(wantDate))) {
     return { success: false, message: 'วันนัดส่งต้องเป็นรูปแบบ yyyy-MM-dd' };
   }
-  if (!_customerInTenant(order.customer_id, tenantId)) return { success: false, message: 'ไม่พบลูกค้าของใบนี้ในตัวแทนที่เลือก' };
+  /* ★ บิล "ลูกค้าทั่วไป" (customer_id ว่าง/0) ไม่มีร้านให้ตรวจ — เดิมถูกปฏิเสธว่า "ไม่พบลูกค้า" ทำให้แก้ใบพวกนี้ไม่ได้เลย
+     (เจอตอนซ่อมราคาบิล BLITZ ที่ผู้ป้อนเลือกลูกค้าทั่วไป 1 ธ.ค. 2026) · เช็คเฉพาะเมื่อบิลผูกร้านจริงเท่านั้น */
+  var hasShop = String(order.customer_id || '') !== '' && String(order.customer_id) !== '0';
+  if (hasShop && !_customerInTenant(order.customer_id, tenantId)) return { success: false, message: 'ไม่พบลูกค้าของใบนี้ในตัวแทนที่เลือก' };
 
   /* ★ บิลของทีม BLITZ (ติด campaign_id) ขายแพ็คได้ — ศูนย์แก้รายการหลังรับงานแล้วต้องไม่โดน PACK_VAN_ONLY ทับของที่ทีมขายไปแล้ว
      และต้องคิดราคาเงินสดเหมือนตอนเปิดบิล (price_basis = 'cash') */
