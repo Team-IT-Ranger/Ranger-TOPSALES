@@ -71,6 +71,7 @@
   .mepop::before{ content:''; position:absolute; right:22px; top:-6px; width:10px; height:10px; background:var(--surface); border-left:1px solid var(--border); border-top:1px solid var(--border); transform:rotate(45deg); }
   .mepop .mp-h{ padding-bottom:8px; border-bottom:1px solid var(--border); line-height:1.35; }
   .mepop .mp-h b{ display:block; font-size:14px; overflow-wrap:anywhere; } .mepop .mp-h .muted{ font-size:12px; overflow-wrap:anywhere; }
+  .mepop .segtog button{ padding:6px 11px; min-height:32px; }
   .mepop .mp-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:9px; font-size:13.5px; }
   .net{ font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--green-soft); color:var(--green); }
   .net.off{ background:var(--orange-soft); color:var(--orange); }
@@ -497,7 +498,8 @@
       <div class="mechip" id="me-chip" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" onclick="toggleMeMenu(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMeMenu(event)}"><img id="me-pic" class="hidden" alt=""><div class="av" id="me-av">?</div><b id="me-name">-</b></div>
       <div class="mepop hidden" id="me-pop" role="menu">
         <div class="mp-h"><b id="mp-name">-</b><span class="muted" id="mp-sub"></span></div>
-        <div class="mp-row"><span>มุมมอง</span><button class="btn btn-sm" id="density-btn" onclick="toggleDensity()">กระชับ</button></div>
+        <div class="mp-row"><span>มุมมอง</span>
+          <div class="segtog" id="dens-seg" role="group" aria-label="มุมมอง"><button type="button" data-v="normal" onclick="setDensity('normal')">ปกติ</button><button type="button" data-v="compact" onclick="setDensity('compact')">กระชับ</button></div></div>
       </div>
       <div class="mestatus">
       <!-- ★ วงแหวนเล็กข้างป้ายออนไลน์ = กำลังคุยกับเซิร์ฟเวอร์อยู่ (ทำหน้าที่เดียวกับป้าย "กำลังอัปเดต…" ของแอปแอดมิน)
@@ -878,10 +880,10 @@ const MI = {
 function applyDensity(mode){
   const compact = mode === 'compact';
   document.body.classList.toggle('density-compact', compact);
-  const b = $('density-btn'); if (b) b.textContent = compact ? 'กระชับ' : 'ปกติ';
+  document.querySelectorAll('#dens-seg button').forEach(b => b.classList.toggle('on', b.dataset.v === (compact ? 'compact' : 'normal')));   // ปุ่มสลับแบบเดียวกับ เครดิต/เงินสด (.segtog)
 }
-function toggleDensity(){
-  const next = document.body.classList.contains('density-compact') ? 'normal' : 'compact';
+function setDensity(next){
+  if (document.body.classList.contains('density-compact') === (next === 'compact')) return;   // กดตัวที่เลือกอยู่แล้ว = ไม่ทำอะไร
   lsSet('density', next); applyDensity(next);
   toast('มุมมอง' + (next === 'compact' ? 'กระชับ' : 'ปกติ'), 'ok');
 }
