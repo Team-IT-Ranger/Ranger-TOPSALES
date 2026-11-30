@@ -1206,9 +1206,18 @@ async function openBlitz(opts){
   BZ.fromSnap = !!opts.snap; BZ.live = !opts.snap;
   if (opts.snap) { BZ.snapOwner = opts.snap.owner || ''; BZ.r = opts.snap.r; }
   else if (!opts.prefetched && !(opts.from === 'director' && BZ.r && BZ.r.campaign && String(BZ.r.campaign.id) === String(BZ.campaignId))) BZ.r = null;   // จากเมนูผู้อำนวยการ: มีข้อมูลที่โหลดไว้แล้วของแคมเปญเดียวกัน → วาดทันที
+  /* ★ ไม่มีข้อมูลในหน่วยความจำ → ใช้ snapshot ที่จำไว้ในเครื่อง (ของครั้งก่อน) วาดทันที แล้วอัปเดตทับเมื่อข้อมูลสดมา
+     เดิมเปิดครั้งแรกของแต่ละรอบเปิดแอปต้องรอวงหมุน~2 วิ (ค่าคงที่ของ Apps Script ต่อคำขอ — ต่อให้ backend อ่านตารางสรุปก็ลดไม่ได้)
+     ใช้เฉพาะของคนเดิม · แคมเปญเดียวกับที่ขอ · ไม่เก่าเกิน 12 ชม. · แถบ "ข้อมูลครั้งก่อน" คงอยู่จนกว่าข้อมูลสดมา (bzApply ซ่อนให้) */
+  let localSnap = false;
+  if (!opts.snap && !opts.prefetched && !BZ.r) {
+    const sn = lsGet('bzsnap', null);
+    if (sn && sn.owner === ME.lineUserId && sn.r && Array.isArray(sn.r.teams) && sn.r.campaign && (Date.now() - (sn.ts || 0)) < 12 * 3600e3
+        && (!BZ.campaignId || String(sn.r.campaign.id) === String(BZ.campaignId))) { BZ.r = sn.r; BZ.campaignId = sn.r.campaign.id; localSnap = true; }
+  }
   show('scr-blitz');
   $('bz-back').textContent = BZ.from === 'boot' ? 'ไปหน้าแอป ›' : '‹ กลับ';
-  $('bz-stale').classList.toggle('hidden', !opts.snap);
+  $('bz-stale').classList.toggle('hidden', !opts.snap && !localSnap);
   if (opts.snap) { bzRender(); bzAutoRefresh(); return; }
   if (opts.prefetched) { bzApply(opts.prefetched); bzAutoRefresh(); return; }
   if (BZ.r) { bzRender(); await bzLoad(false, true); bzAutoRefresh(); return; }   // วาดของที่มีอยู่ก่อน แล้วอัปเดตทับเงียบๆ
