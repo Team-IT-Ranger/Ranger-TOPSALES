@@ -95,6 +95,7 @@ var ADMIN_ACTION_MAP = {
   issueBlitzTeamStock:    issueBlitzTeamStock,
   returnBlitzTeamStock:   returnBlitzTeamStock,
   getBlitzDashboardAdmin: getBlitzDashboardAdmin,
+  auditBlitzBillPrices: auditBlitzBillPrices,    // อ่านอย่างเดียว — หาบิลแคมเปญที่ราคาไม่ตรงกติกา BLITZ (62_blitz.gs)
 
   listCustomersAdmin:     listCustomersAdmin,
   addCustomerAdmin:       addCustomerAdmin,

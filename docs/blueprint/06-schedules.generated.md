@@ -12,11 +12,11 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,342 |
+| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,388 |
 | แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,767 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 2,902 |
 | ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
-| Action | 19 มือถือ + 231 แอดมิน |  |
+| Action | 19 มือถือ + 232 แอดมิน |  |
 
 ## B. ไฟล์ backend — ผังพื้นแบบละเอียด
 
@@ -29,7 +29,7 @@
 | `02_helpers.gs` | 533 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 260 | AUTH |
-| `05_router.gs` | 360 | ROUTER |
+| `05_router.gs` | 361 | ROUTER |
 | `06_bootstrap.gs` | 351 | BOOTSTRAP / DASHBOARD (Mobile App) |
 | `07_sales.gs` | 440 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
@@ -86,7 +86,7 @@
 | `59_dashboard_export.gs` | 434 | ส่งยอดขายออกเป็นไฟล์กลางของ Dashboard บริษัท (CSV ต่อตัวแทน) |
 | `60_sales_facts.gs` | 245 | ยอดขายรายบรรทัด — แหล่งความจริงชุดเดียวของทั้งระบบ |
 | `61_staff_approval.gs` | 564 | อนุมัติผู้ใช้งานแอปมือถือผ่าน LINE (25 พ.ย. 2026) |
-| `62_blitz.gs` | 921 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
+| `62_blitz.gs` | 966 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -135,6 +135,7 @@
 | `applyCustomerBulkAssign` | `37_customer_bulk.gs` | customers:edit | กันกดซ้ำ |
 | `approveAdminUser` | `29_admin_signup.gs` | users_roles:edit | กันกดซ้ำ |
 | `approveCustomerRequest` | `46_customer_requests.gs` | customers:edit | กันกดซ้ำ · requestId |
+| `auditBlitzBillPrices` | `62_blitz.gs` | staff:view |  |
 | `backfillCashSaleGl` | `52_cash_sales_gl.gs` | accounting:edit | กันกดซ้ำ |
 | `backfillCustomerAreas` | `47_address_refs.gs` | customers:edit | กันกดซ้ำ |
 | `backfillGrJournals` | `23_accounting.gs` | — | กันกดซ้ำ |
@@ -598,7 +599,7 @@
 |---|---|---|
 | `.dev/test-address-refs.js` | หน่วย (ไม่ยิงเน็ต) | 116 |
 | `.dev/test-barcode.js` | หน่วย (ไม่ยิงเน็ต) | 111 |
-| `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 601 |
+| `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 642 |
 | `.dev/test-bot-line.js` | หน่วย (ไม่ยิงเน็ต) | 698 |
 | `.dev/test-cancel-guard.js` | หน่วย (ไม่ยิงเน็ต) | 144 |
 | `.dev/test-customer-bulk.js` | หน่วย (ไม่ยิงเน็ต) | 191 |

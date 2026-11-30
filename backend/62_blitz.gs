@@ -903,6 +903,51 @@ function getBlitzChart(user, payload) {
     asOf: asOf };
 }
 
+// ───────────────────────── ตรวจราคาบิลแคมเปญ (1 ธ.ค. 2026) ─────────────────────────
+/** ตรวจบิลของแคมเปญว่า "ราคาที่บันทึกไว้" ตรงกับ "ราคาที่ควรได้ตามกติกา BLITZ (ชุดราคาเงินสด)" ไหม — อ่านอย่างเดียว ไม่แก้อะไร
+ *  เกิดจากบั๊กที่ผู้ป้อนบิลเลือก "ลูกค้าทั่วไป" แล้วตกไปราคาตั้งต่อหน่วย (ดู getPricingContextForBlitzFallback)
+ *  ★ คิดซ้ำผ่าน `_priceSaleCart` ตัวเดียวกับตอนขาย (forceCash + tenantId) จึงตัดสินด้วยกติกาเดียวกันเป๊ะ ไม่ใช่เขียนสูตรเทียบชุดที่สอง
+ *  ★ ของแถมไม่ส่งเข้าไปคิด (ระบบคิดของแถมให้เองจากรายการที่ซื้อ) · บิลที่ยังเป็นร่าง/ยกเลิก/ปฏิเสธไม่ตรวจ
+ *  fixPath บอกว่าซ่อมทางไหนได้: 'edit' = ยังอยู่ขั้นอนุมัติ/เตรียมจัดส่งและยังไม่รับเงิน แก้รายการคิดราคาใหม่ได้ · 'note' = ออกใบกำกับ/รับเงินไปแล้ว ต้องใช้ใบลดหนี้/เพิ่มหนี้ */
+function auditBlitzBillPrices(session, payload) {
+  var err = _requirePermission(session, 'staff', 'view'); if (err) return err;
+  payload = payload || {};
+  var G = _bzCampaignForSession(session, payload.campaignId); if (G.err) return G.err;
+  var camp = G.camp, tenantId = String(camp.tenant_id), cid = String(camp.record_id), tol = Number(payload.tolerance) || 0.5;
+
+  var custGroup = {};
+  centralObjects('customers').forEach(function(c) { custGroup[String(c.record_id)] = String(c.group_id || ''); });
+  var itemsBy = {};
+  tenantObjectsIfExists(tenantId, 'order_items').forEach(function(it) {
+    if (isFlagOn(it.is_free) || Number(it.is_free) === 1) return;
+    (itemsBy[String(it.order_id)] = itemsBy[String(it.order_id)] || []).push(it);
+  });
+  var out = [], checked = 0, sumGap = 0;
+  tenantObjectsIfExists(tenantId, 'sales_orders').forEach(function(o) {
+    if (String(o.campaign_id || '') !== cid) return;
+    var st = String(o.status || '');
+    if (st === 'draft' || st === 'cancelled' || st === 'rejected') return;
+    var raw = (itemsBy[String(o.record_id)] || []).map(function(it) { return { productId: String(it.product_id), qty: parseInt(it.qty) || 0, unitCode: it.unit_code }; });
+    if (!raw.length) return;
+    checked++;
+    var cu = String(o.customer_id || ''), noShop = !cu || cu === '0';
+    var priced = _priceSaleCart(cu, raw, o.payment_method, true, { forceCash: true, tenantId: tenantId });
+    var stored = Number(o.total) || 0;
+    if (!priced.success) { out.push({ id: String(o.record_id), code: String(o.order_code || ''), status: st, customerId: cu, noShop: noShop, stored: stored, expected: null, gap: null, reason: priced.message || 'คิดราคาใหม่ไม่ได้' }); return; }
+    var expected = Number(priced.calc.total) || 0, gap = Math.round((stored - expected) * 100) / 100;
+    if (Math.abs(gap) <= tol) return;
+    sumGap += gap;
+    out.push({ id: String(o.record_id), code: String(o.order_code || ''), createdAt: safeDateStr(o.created_at), status: st, customerId: cu, noShop: noShop,
+      noGroup: !noShop && !custGroup[cu], paid: Number(o.paid_amount) || 0, taxInvoiceNo: String(o.tax_invoice_no || ''), stored: stored, expected: expected, gap: gap,
+      fixPath: (st === 'accepted' && !(Number(o.paid_amount) > 0) && !String(o.tax_invoice_no || '')) ? 'edit' : 'note',
+      teamId: String(o.team_id || '') });
+  });
+  out.sort(function(a, b) { return String(a.createdAt || '').localeCompare(String(b.createdAt || '')); });
+  return { success: true, campaign: { id: cid, name: String(camp.name || '') }, checked: checked, wrong: out.length, totalGap: Math.round(sumGap * 100) / 100,
+    editable: out.filter(function(x) { return x.fixPath === 'edit'; }).length, bills: out,
+    basis: 'ยอดที่บันทึก (รวมภาษี) เทียบกับยอดที่คิดใหม่ด้วยกติกา BLITZ (ชุดราคาเงินสด) · gap บวก = เก็บเกินกว่าที่ควร' };
+}
+
 var BLITZ_VIEWER_ACTION_MAP = { getBlitzDashboard: 1, getBlitzDirectorHome: 1, getBlitzTeamsMobile: 1, saveBlitzMemberMobile: 1, removeBlitzMemberMobile: 1, getBlitzTeamLocations: 1 };
 function _handleBlitzViewerCore(lineUserId, action, payload) {
   try {

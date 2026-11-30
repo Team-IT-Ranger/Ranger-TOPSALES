@@ -596,5 +596,46 @@ eq('การเขียน blitz_dash ล้มเหลวต้องไม�
   sleep(1100); const r = ctx.refreshBlitzChartSummary(); ctx.centralSheet = orig; return [r.success, C.blitz_chart.length > 0];
 })(), [true, true]);
 
+
+// ═══ ตรวจราคาบิลแคมเปญ (auditBlitzBillPrices) — 1 ธ.ค. 2026 ═══
+console.log('\n── ตรวจราคาบิลแคมเปญ ──');
+reset();
+{
+  C.tenants.push({ tenant_id: 'T1', name: 'ศูนย์หนึ่ง', is_active: 'TRUE' });
+  const cr = ctx.saveBlitzCampaign(session, { tenantId: 'T1', name: 'แข่ง', startDate: '2026-11-29', endDate: '2026-11-30' });
+  const cid = String(cr.id), tm = C.blitz_teams.find(t => String(t.campaign_id) === cid && t.code === 'A');
+  C.customers = [{ record_id: 10, name: 'ร้านมีกลุ่ม', group_id: 8 }, { record_id: 11, name: 'ร้านไม่มีกลุ่ม', group_id: '' }];
+  const mkO = (id, cust, st, total, extra) => Object.assign({ record_id: id, order_code: 'SO-' + id, campaign_id: cid, team_id: String(tm.record_id), customer_id: cust, status: st,
+    total: total, payment_method: 'cash', created_at: '2026-11-29 10:0' + id + ':00', paid_amount: 0, tax_invoice_no: '' }, extra || {});
+  T.sales_orders = [
+    mkO(1, 10, 'accepted', 1100),
+    mkO(2, 0, 'accepted', 1200),
+    mkO(3, 11, 'completed', 1200, { paid_amount: 1200, tax_invoice_no: 'TAX-1' }),
+    mkO(4, 0, 'cancelled', 1200), mkO(5, 0, 'draft', 1200),
+    Object.assign(mkO(6, 0, 'accepted', 1200), { campaign_id: '' })
+  ];
+  T.order_items = [1, 2, 3, 4, 5, 6].map(i => ({ order_id: i, product_id: 101, qty: 1, unit_code: 'CT', is_free: 0 }))
+    .concat([{ order_id: 2, product_id: 999, qty: 5, unit_code: 'PK', is_free: 1 }]);
+  let sawFree = false;
+  ctx._priceSaleCart = (cust, raw, pay, isVan, opts) => {
+    if (raw.some(r => r.productId === '999')) sawFree = true;
+    if (!(opts && opts.forceCash && opts.tenantId === 'T1')) return { success: false, message: 'ต้องคิดแบบ BLITZ' };
+    return { success: true, calc: { total: 1100 } };
+  };
+  const r = ctx.auditBlitzBillPrices(session, { campaignId: cid });
+  eq('ตรวจเฉพาะบิลแคมเปญที่ไม่ใช่ร่าง/ยกเลิก (3 ใบ)', r.checked, 3);
+  eq('★ เจอ 2 ใบที่ราคาไม่ตรง (ลูกค้าทั่วไป + ร้านไม่มีกลุ่ม) ไม่นับใบที่ถูกแล้ว', r.bills.map(b => b.code), ['SO-2', 'SO-3']);
+  eq('ผลต่างเป็นบวก = เก็บเกิน · รวมยอด', [r.bills[0].gap, r.bills[1].gap, r.totalGap], [100, 100, 200]);
+  eq('★ ใบที่ยังแก้ได้ (อนุมัติแล้ว ยังไม่รับเงิน/ไม่มีใบกำกับ) → edit · ที่ออกใบแล้ว → note', r.bills.map(b => b.fixPath), ['edit', 'note']);
+  eq('ระบุว่าเป็นลูกค้าทั่วไป / ร้านไม่มีกลุ่ม', [r.bills[0].noShop, r.bills[1].noGroup], [true, true]);
+  eq('ของแถมไม่ถูกส่งไปคิดราคาซ้ำ', sawFree, false);
+  eq('นับใบที่แก้ได้', r.editable, 1);
+  eq('อ่านอย่างเดียว ไม่แก้ยอดบิลเดิม', T.sales_orders.map(o => o.total).join(), '1100,1200,1200,1200,1200,1200');
+  eq('router ลงทะเบียน action', /auditBlitzBillPrices:\s*auditBlitzBillPrices/.test(B('05_router.gs')), true);
+  ctx._priceSaleCart = (cust, raw) => ({ success: false, message: 'ไม่มีราคาสำหรับสินค้านี้' });
+  const r2 = ctx.auditBlitzBillPrices(session, { campaignId: cid });
+  eq('คิดราคาใหม่ไม่ได้ = รายงานไว้ ไม่ข้ามเงียบ', [r2.wrong, r2.bills[0].expected, !!r2.bills[0].reason], [3, null, true]);
+}
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);
