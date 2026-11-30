@@ -65,10 +65,13 @@
   .top .mestatus{ display:flex; align-items:center; gap:5px; }
   /* เมนูผู้ใช้ (กดรูป/ชื่อมุมขวาบน) — ซ่อนการตั้งค่าที่ไม่ได้ใช้บ่อยไว้ที่นี่ (เจ้าของระบบสั่ง 30 พ.ย. 2026: ย้ายตัวเลือกมุมมอง ปกติ/กระชับ มาไว้ในนี้) */
   .top .meblock{ position:relative; }
-  .top .mechip{ cursor:pointer; -webkit-tap-highlight-color:transparent; border-radius:50%; }
+  .top .mechip{ cursor:pointer; -webkit-tap-highlight-color:transparent; border-radius:999px; gap:3px; }
+  /* สามเหลี่ยมชี้ลงข้างรูป = บอกว่าแตะแล้วมีเมนู (เจ้าของระบบสั่ง 30 พ.ย. 2026) · เมนูเปิดอยู่ชี้ขึ้น */
+  .top .mechip .caret{ flex:none; width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:6px solid #5B6B8C; transition:transform .15s; }
+  .top .mechip[aria-expanded="true"] .caret{ transform:rotate(180deg); }
   .top .mechip:active{ box-shadow:0 0 0 4px rgba(255,255,255,.6); }
   .mepop{ position:absolute; right:0; top:calc(100% + 8px); z-index:30; width:230px; background:var(--surface); border:1px solid var(--border); border-radius:14px; box-shadow:0 10px 28px rgba(27,42,92,.18); padding:10px 12px; text-align:left; }
-  .mepop::before{ content:''; position:absolute; right:13px; top:-6px; width:10px; height:10px; background:var(--surface); border-left:1px solid var(--border); border-top:1px solid var(--border); transform:rotate(45deg); }
+  .mepop::before{ content:''; position:absolute; right:26px; top:-6px; width:10px; height:10px; background:var(--surface); border-left:1px solid var(--border); border-top:1px solid var(--border); transform:rotate(45deg); }
   .mepop .mp-h{ padding-bottom:8px; border-bottom:1px solid var(--border); line-height:1.35; }
   .mepop .mp-h b{ display:block; font-size:14px; overflow-wrap:anywhere; } .mepop .mp-h .muted{ font-size:12px; overflow-wrap:anywhere; }
   .mepop .segtog button{ padding:6px 11px; min-height:32px; }
@@ -495,7 +498,7 @@
     <img class="logo" src="mascot-sr1.png?v=20261128" alt="">
     <div class="appname"><b>Ranger TOPSALES</b><span class="muted" id="me-sub">-</span></div>
     <div class="meblock">
-      <div class="mechip" id="me-chip" role="button" tabindex="0" aria-label="เมนูผู้ใช้" aria-haspopup="true" aria-expanded="false" onclick="toggleMeMenu(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMeMenu(event)}"><img id="me-pic" class="hidden" alt=""><div class="av" id="me-av">?</div><b id="me-name" class="hidden">-</b></div>   <!-- ชื่อไม่โชว์ในแถบแล้ว (เก็บ id ไว้ให้ enterApp เติม) — โชว์ในเมนูที่กดรูป -->
+      <div class="mechip" id="me-chip" role="button" tabindex="0" aria-label="เมนูผู้ใช้" aria-haspopup="true" aria-expanded="false" onclick="toggleMeMenu(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleMeMenu(event)}"><img id="me-pic" class="hidden" alt=""><div class="av" id="me-av">?</div><b id="me-name" class="hidden">-</b><span class="caret" aria-hidden="true"></span></div>   <!-- ชื่อไม่โชว์ในแถบแล้ว (เก็บ id ไว้ให้ enterApp เติม) — โชว์ในเมนูที่กดรูป -->
       <div class="mepop hidden" id="me-pop" role="menu">
         <div class="mp-h"><b id="mp-name">-</b><span class="muted" id="mp-sub"></span></div>
         <div class="mp-row"><span>มุมมอง</span>
