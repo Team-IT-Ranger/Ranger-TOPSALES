@@ -482,7 +482,7 @@ reset();
   eq('หน้ามือถือ: ปุ่มพิมพ์อยู่ใต้กราฟหน้าแรก (เฉพาะผู้อำนวยการ) ไม่อยู่บนแดชบอร์ดแล้ว', [/bzChartHtml\(d\) \+ \(DATA && DATA\.blitzViewer/.test(mob), /onclick="bzOpenSummary\(this,/.test(mob), /bz-sum-btn/.test(mob)], [true, true, false]);
   eq('หน้ามือถือ: เรียก action + ปุ่ม "บันทึกภาพ" แทนพิมพ์/PDF (ไม่เหลือโค้ดพิมพ์)', [/api\('getBlitzSalesSummary'/.test(mob), /onclick="bzSumSaveImage\(\)"/.test(mob), /print-bz|bzSumPrint\(|window\.print\(\); *\/\/ ใบสรุป/.test(mob)], [true, true, false]);
   eq('★ เร็ว: โหลดล่วงหน้า + จำในเครื่อง + บันทึกภาพไม่ได้ขณะข้อมูลยังเก่า', [/bzPrefetchSummary\(r\.campaign\.id\)/.test(mob), /lsSet\('bzsum'/.test(mob), /bzSumPrintLock\(!!stale, !!stale\)/.test(mob)], [true, true, true]);
-  eq('★ บันทึกภาพ: สร้าง PNG ด้วย html2canvas · แชร์ไฟล์ได้ · มีทางสำรองกดค้างที่รูป/ดาวน์โหลด', [/html2canvas\(el,/.test(mob), /navigator\.share\(\{ files:/.test(mob), /id="bz-img-dl"/.test(mob) && /กดค้างที่รูป/.test(mob)], [true, true, true]);
+  eq('★ บันทึกภาพ: สร้าง PNG ด้วย html2canvas · แชร์ไฟล์ได้ · มีทางสำรองกดค้างที่รูป · ไม่มีปุ่มดาวน์โหลด/ไม่พาออกเบราว์เซอร์ภายนอก', [/html2canvas\(el,/.test(mob), /navigator\.share\(\{ files:/.test(mob), /กดค้างที่รูป/.test(mob), !/bz-img-dl|blitzsum/.test(mob)], [true, true, true, true]);
   const sumStore = {}; const keepCache = ctx.CacheService;
   ctx.CacheService = { getScriptCache: () => ({ get: k => (sumStore[k] === undefined ? null : sumStore[k]), put: (k, v) => { sumStore[k] = v; }, remove: k => { delete sumStore[k]; } }) };
   const c1 = ctx.getBlitzSalesSummary(DIRM, {}), c2 = ctx.getBlitzSalesSummary(DIRM, {}), c3 = ctx.getBlitzSalesSummary(DIRM, { refresh: true });

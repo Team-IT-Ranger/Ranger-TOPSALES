@@ -513,7 +513,7 @@
 <div class="imgov hidden" id="bz-img">
   <div class="hint">แตะ "แชร์/บันทึก" หรือ <b>กดค้างที่รูป</b> แล้วเลือกบันทึกรูปภาพ</div>
   <div class="pic"><img id="bz-img-el" alt="สรุปยอดขาย"></div>
-  <div class="bar"><button class="btn" onclick="bzImgClose()">‹ ปิด</button><button class="btn btn-primary" id="bz-img-share" onclick="bzImgShare()">แชร์ / บันทึก</button><a class="btn" id="bz-img-dl" download="summary.png">ดาวน์โหลด</a></div>
+  <div class="bar"><button class="btn" onclick="bzImgClose()">‹ ปิด</button><button class="btn btn-primary" id="bz-img-share" onclick="bzImgShare()">แชร์ / บันทึก</button></div>
 </div>
 <div class="sumov hidden" id="bz-sum">
   <div class="note no-print hidden" id="bz-sum-stale" style="margin:8px 14px 0">กำลังอัปเดตตัวเลขล่าสุด… (ตัวเลขด้านล่างเป็นของครั้งก่อน — บันทึกภาพได้เมื่ออัปเดตเสร็จ)</div>
@@ -1438,7 +1438,7 @@ function bzSumClose(){ $('bz-sum').classList.add('hidden'); }
 /* ── บันทึกเป็นภาพ (เจ้าของระบบสั่ง 1 ธ.ค. 2026 แทน "พิมพ์/PDF" ซึ่งสั่งพิมพ์ในเบราว์เซอร์ของแอป LINE ไม่ได้) ──
    วาดแผ่นใบสรุป (#bz-sum-body) เป็น PNG ด้วย html2canvas (โหลดตอนกดครั้งแรก ~200 KB) · scale 3 ให้ตัวเลขคมเมื่อซูม/ส่งต่อ
    ★ ทางส่งออก 3 ชั้น เรียงตามที่ใช้ได้จริงบนมือถือ: (1) แชร์ไฟล์ผ่านเมนูของเครื่อง (navigator.share files) — เลือก "บันทึกรูปภาพ" หรือส่งเข้า LINE ได้เลย
-   (2) แผ่นดูภาพ — กดค้างที่รูปเพื่อบันทึก (ใช้ได้ทั้งใน LINE และเบราว์เซอร์ทุกตัว) (3) ปุ่มดาวน์โหลด (เบราว์เซอร์ที่รองรับ)
+   (2) แผ่นดูภาพ — กดค้างที่รูปเพื่อบันทึก (ใช้ได้ทั้งใน LINE และเบราว์เซอร์ทุกตัว) · ไม่มีปุ่มดาวน์โหลด: ในเบราว์เซอร์ของแอป LINE ดาวน์โหลดไฟล์ไม่ได้ (เจ้าของระบบสั่งตัดทิ้ง 1 ธ.ค. 2026 · ไม่พาไปเบราว์เซอร์ภายนอก)
    ★ ปุ่มล็อกจนกว่าตัวเลขสดมาถึง (เหมือนตอนพิมพ์) — ภาพที่ส่งต่อให้ผู้บริหารต้องเป็นตัวเลขล่าสุด */
 let H2C_LOAD = null;
 function loadHtml2Canvas(){
@@ -1464,11 +1464,12 @@ async function bzSumSaveImage(){
     IMG.name = 'สรุปยอดขาย-BLITZ-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.png';
     if (IMG.url) URL.revokeObjectURL(IMG.url);
     IMG.blob = blob; IMG.url = URL.createObjectURL(blob);
-    $('bz-img-el').src = IMG.url;
-    const dl = $('bz-img-dl'); dl.href = IMG.url; dl.download = IMG.name;
+    $('bz-img-el').src = canvas.toDataURL('image/png');   // data URL — กดค้างบันทึกรูปได้ในเบราว์เซอร์ฝังตัวของ LINE มากกว่า blob:
     $('bz-img').classList.remove('hidden');
     const f = new File([blob], IMG.name, { type: 'image/png' });
-    $('bz-img-share').classList.toggle('hidden', !(navigator.canShare && navigator.canShare({ files: [f] })));
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: [f] }));
+    $('bz-img-share').classList.toggle('hidden', !canShare);
+    $('bz-img').querySelector('.hint').innerHTML = canShare ? 'แตะ "แชร์ / บันทึก" หรือ <b>กดค้างที่รูป</b> แล้วเลือกบันทึกรูปภาพ' : '<b>กดค้างที่รูป</b> แล้วเลือกบันทึกรูปภาพ';
   } catch (e) { toast('บันทึกภาพไม่ได้: ' + e.message, 'err'); }
   finally { pressBusy(btn, false); }
 }
