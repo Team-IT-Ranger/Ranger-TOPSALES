@@ -1143,8 +1143,15 @@ function runAssignBlitzBillShops() {
  *  ★ จำนวนสินค้านับ "จำนวนตามหน่วยที่ขายจริง" (ลัง/แพ็ค/ชิ้น แยกคอลัมน์ ไม่แปลงรวมกัน — แปลงแล้วคนอ่านเทียบกับใบสั่งขายไม่ได้) + รวมเป็นหน่วยฐาน · ของแถมแยกคอลัมน์ ไม่ปนจำนวนที่ขาย
  *  สิทธิ์: ผู้อำนวยการของแคมเปญ (หรือ super_admin ที่ผูก LINE) ผ่าน _bzMobileCamp · payload: { campaignId? } */
 function getBlitzSalesSummary(lineUserId, payload) {
-  var G = _bzMobileCamp(lineUserId, (payload || {}).campaignId, false); if (G.err) return G.err;
-  return _bzBuildSalesSummary(G.camp);
+  payload = payload || {};
+  var G = _bzMobileCamp(lineUserId, payload.campaignId, false); if (G.err) return G.err;
+  /* ★ แคช 45 วิต่อแคมเปญ (เหมือนแดชบอร์ด) — อ่านบิล+รายการสินค้าจากไฟล์ตัวแทนช้า ~3-5 วิ · สิทธิ์ตรวจก่อนแคชเสมอ (ผ่าน _bzMobileCamp ข้างบน)
+     ใบสรุปที่พิมพ์ส่งผู้บริหารต้องไม่เก่าเกินนาที: refresh:true = ข้ามแคช · เวลาที่พิมพ์บนใบ (printedAt) คือเวลาที่คำนวณจริง ไม่ใช่เวลาที่เปิดดู */
+  var cache = CacheService.getScriptCache(), ck = 'bzsum_' + G.camp.record_id;
+  if (!payload.refresh) { try { var hit = cache.get(ck); if (hit) { var o = JSON.parse(hit); o.cached = true; return o; } } catch (e) {} }
+  var out = _bzBuildSalesSummary(G.camp);
+  try { cache.put(ck, JSON.stringify(out), 45); } catch (e2) {}
+  return out;
 }
 function _bzBuildSalesSummary(camp) {
   var tenantId = String(camp.tenant_id), cid = String(camp.record_id), s = _bzD(camp.start_date);

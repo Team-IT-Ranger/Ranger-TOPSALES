@@ -479,7 +479,16 @@ reset();
   eq('action อยู่ในกลุ่มตัวตน LINE ที่ยืนยันแล้ว + เรียกผ่านตัวจัดเส้นทางได้', [ctx.BLITZ_VIEWER_ACTION_MAP.getBlitzSalesSummary, ctx._handleBlitzViewerCore(DIRM, 'getBlitzSalesSummary', {}).success], [1, true]);
   eq('ไม่มีบิลเลย → ใบว่างแต่ไม่พัง', (() => { T.sales_orders = []; const e = ctx.getBlitzSalesSummary(DIRM, {}); return [e.success, e.totals.total, e.products.length]; })(), [true, 0, 0]);
   const mob = fs.readFileSync(path.join(__dirname, '..', 'frontend-mobile', 'index.html'), 'utf8');
-  eq('หน้ามือถือ: มีปุ่มพิมพ์ใบสรุป + ฟังก์ชันเรียก action', [/onclick="bzOpenSummary\(\)"/.test(mob), /api\('getBlitzSalesSummary'/.test(mob), /body\.print-bz/.test(mob)], [true, true, true]);
+  eq('หน้ามือถือ: ปุ่มพิมพ์อยู่ใต้กราฟหน้าแรก (เฉพาะผู้อำนวยการ) ไม่อยู่บนแดชบอร์ดแล้ว', [/bzChartHtml\(d\) \+ \(DATA && DATA\.blitzViewer/.test(mob), /onclick="bzOpenSummary\(this,/.test(mob), /bz-sum-btn/.test(mob)], [true, true, false]);
+  eq('หน้ามือถือ: เรียก action + ซ่อนส่วนอื่นตอนพิมพ์', [/api\('getBlitzSalesSummary'/.test(mob), /body\.print-bz/.test(mob)], [true, true]);
+  eq('★ เร็ว: โหลดล่วงหน้า + จำในเครื่อง + พิมพ์ไม่ได้ขณะข้อมูลยังเก่า', [/bzPrefetchSummary\(r\.campaign\.id\)/.test(mob), /lsSet\('bzsum'/.test(mob), /bzSumPrintLock\(!!stale, !!stale\)/.test(mob)], [true, true, true]);
+  eq('★ พิมพ์ใน LINE ไม่ได้ → เปิดเบราว์เซอร์ภายนอกด้วยลิงก์ ?go=blitzsum + รับลิงก์ตอน boot', [/if \(inLine\) \{ toast\('ในแอป LINE/.test(mob), /go=blitzsum/.test(mob), /DEEPLINK\.go === 'blitzsum'/.test(mob)], [true, true, true]);
+  const sumStore = {}; const keepCache = ctx.CacheService;
+  ctx.CacheService = { getScriptCache: () => ({ get: k => (sumStore[k] === undefined ? null : sumStore[k]), put: (k, v) => { sumStore[k] = v; }, remove: k => { delete sumStore[k]; } }) };
+  const c1 = ctx.getBlitzSalesSummary(DIRM, {}), c2 = ctx.getBlitzSalesSummary(DIRM, {}), c3 = ctx.getBlitzSalesSummary(DIRM, { refresh: true });
+  eq('★ backend แคช: ครั้งแรกคิดสด · ครั้งที่สองจากแคช · refresh:true ข้ามแคช', [!!c1.cached, !!c2.cached, !!c3.cached], [false, true, false]);
+  eq('แคชไม่ข้ามสิทธิ์ (คนนอกยังถูกปฏิเสธแม้มีแคช)', ctx.getBlitzSalesSummary(OUTSIDER, {}).notViewer, true);
+  ctx.CacheService = keepCache;
 }
 
 // ═══ กราฟสรุปหน้าแรก (blitz_chart) — 30 พ.ย. 2026 ═══
