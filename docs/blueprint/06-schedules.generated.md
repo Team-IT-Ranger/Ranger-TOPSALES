@@ -12,11 +12,11 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,580 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,767 |
+| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,637 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,814 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 2,902 |
 | ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
-| Action | 19 มือถือ + 232 แอดมิน |  |
+| Action | 19 มือถือ + 233 แอดมิน |  |
 
 ## B. ไฟล์ backend — ผังพื้นแบบละเอียด
 
@@ -29,7 +29,7 @@
 | `02_helpers.gs` | 533 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 260 | AUTH |
-| `05_router.gs` | 361 | ROUTER |
+| `05_router.gs` | 362 | ROUTER |
 | `06_bootstrap.gs` | 351 | BOOTSTRAP / DASHBOARD (Mobile App) |
 | `07_sales.gs` | 440 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
@@ -43,7 +43,7 @@
 | `16_admin_users.gs` | 149 | จัดการบัญชีแอดมิน (Admin App) |
 | `17_pricing.gs` | 554 | ชุดราคาและส่วนลด (ใบรายการขายตามกลุ่มลูกค้า × ช่วงเวลา) |
 | `18_pricing_engine.gs` | 525 | เครื่องยนต์คิดราคา (ใช้ทั้งตอนขายจริง recordSale และหน้า "ทดลองคิดราคา |
-| `19_sales_admin.gs` | 505 | SALES (Admin App) |
+| `19_sales_admin.gs` | 507 | SALES (Admin App) |
 | `20_purchasing_master.gs` | 439 | งานซื้อ: ข้อมูลตั้งต้น (ผู้ขาย / คลัง / สายอนุมัติ) |
 | `21_purchase_requisition.gs` | 252 | ใบขอซื้อ (Purchase Requisition) |
 | `22_purchase_order.gs` | 545 | ใบสั่งซื้อ (PO) และการรับของเข้าคลัง (GR) |
@@ -58,7 +58,7 @@
 | `31_sales_rollup.gs` | 108 | สรุปยอดขายรายวัน (rollup) |
 | `32_admin_bootstrap.gs` | 37 | เปิดแอปแอดมินด้วยคำขอเดียว |
 | `33_customers.gs` | 309 | ทะเบียนลูกค้า (customer master) |
-| `34_sales_status.gs` | 895 | สถานะบิลขาย |
+| `34_sales_status.gs` | 949 | สถานะบิลขาย |
 | `35_idempotency.gs` | 84 | กันบันทึกซ้ำ (idempotency) |
 | `36_price_rules.gs` | 451 | สิทธิ์เข้าถึงชุดราคา (price list eligibility) |
 | `37_customer_bulk.gs` | 129 | จัดกลุ่มลูกค้าเป็นชุด (bulk assign) |
@@ -147,6 +147,7 @@
 | `cancelPurchaseRequisition` | `21_purchase_requisition.gs` | purchasing:edit | กันกดซ้ำ |
 | `cancelSalesOrderAdmin` | `19_sales_admin.gs` | sales:edit | กันกดซ้ำ |
 | `changeMyPassword` | `16_admin_users.gs` | — | กันกดซ้ำ |
+| `changeSalesOrderCustomer` | `34_sales_status.gs` | sales:edit | กันกดซ้ำ |
 | `clonePriceList` | `17_pricing.gs` | pricing:edit | กันกดซ้ำ |
 | `confirmExternalGoodsReceipt` | `43_external_sales_import.gs` | inventory:edit | กันกดซ้ำ · requestId |
 | `createAdminUser` | `16_admin_users.gs` | users_roles:edit | กันกดซ้ำ |
@@ -629,7 +630,7 @@
 | `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 374 |
 | `.dev/test-roles.js` | หน่วย (ไม่ยิงเน็ต) | 239 |
 | `.dev/test-sale-by-label.js` | หน่วย (ไม่ยิงเน็ต) | 76 |
-| `.dev/test-sales-status.js` | หน่วย (ไม่ยิงเน็ต) | 906 |
+| `.dev/test-sales-status.js` | หน่วย (ไม่ยิงเน็ต) | 952 |
 | `.dev/test-sales.js` | หน่วย (ไม่ยิงเน็ต) | 266 |
 | `.dev/test-sheet-cache.js` | หน่วย (ไม่ยิงเน็ต) | 114 |
 | `.dev/test-sheet-write-perf.js` | หน่วย (ไม่ยิงเน็ต) | 76 |

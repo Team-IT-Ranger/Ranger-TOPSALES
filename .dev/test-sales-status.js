@@ -440,6 +440,52 @@ eq('ส่งวันนัดว่าง = ล้างวันนัด · 
 e = ctx.editSalesOrderAdmin(S, { id: 40, items: [{ productId: '101', unitCode: 'CT', qty: 2 }] });
 eq('  (ไม่ส่งวันนัดมา → วันนัดเดิมไม่ถูกแตะ)', [e.success, row(40).requested_delivery_date], [true, '']);
 
+console.log('\n== changeSalesOrderCustomer: เปลี่ยนร้านค้าของบิล (1 ธ.ค. 2026) ==');
+{
+  const SHOPS = { 1: { record_id: 1, name: 'ร้านเดิม', customer_code: 'C1', tenant_id: 'T1' }, 7: { record_id: 7, name: 'ร้านใหม่', customer_code: 'C7', tenant_id: 'T1' },
+    8: { record_id: 8, name: 'ร้านปิด', customer_code: 'C8', tenant_id: 'T1', status: 'inactive' }, 9: { record_id: 9, name: 'ร้านตัวแทนอื่น', tenant_id: 'T2' } };
+  ctx._customerInTenant = id => (SHOPS[id] && SHOPS[id].tenant_id === 'T1' ? SHOPS[id] : null);
+  const oc = ctx.centralObjects;
+  ctx.centralObjects = n => (n === 'customers' ? Object.values(SHOPS) : oc(n));
+  ctx.customerFullName = c => c.name;
+  ctx.customerSaleGate = c => (c.status === 'inactive' ? { success: false, message: 'ลูกค้า ' + c.name + ' ถูกปิดการใช้งานแล้ว' } : null);
+  let hasInv = false;
+  ctx._arInvoiceOf = () => (hasInv ? { record_id: 1 } : null);
+  const touched = [], dropped = [];
+  ctx.touchCustomerLastSale = (id, d) => touched.push([String(id), d]);
+  ctx._bzDashDrop = id => dropped.push(String(id));
+  const mk = (id, extra) => t.sales_orders.push(Object.assign({ record_id: id, order_code: 'SO-CC-' + id, customer_id: 0, total: 500, payment_method: 'cash',
+    fulfillment_type: 'office_delivery', status: 'confirmed', payment_status: 'unpaid', paid_amount: 0, created_at: '2026-11-29 10:00:00', campaign_id: '5' }, extra || {}));
+  mk(190); mk(191, { tax_invoice_no: 'TAX-9' }); mk(192, { paid_amount: 100 }); mk(193, { status: 'cancelled' }); mk(194, { receipt_no: 'RC-1' });
+  mk(195, { status: 'rejected' }); mk(196, { customer_id: 1, campaign_id: '' });
+  const blocks = id => ctx._custChangeBlockReason(row(id));
+  eq('ใบปกติเปลี่ยนร้านได้ (ไม่มีเหตุกั้น)', blocks(190), '');
+  eq('ออกใบกำกับแล้ว/รับเงินแล้ว/ออกใบเสร็จแล้ว/ยกเลิก/ปฏิเสธ = กั้นทั้งหมด', [191, 192, 194, 193, 195].map(i => !!blocks(i)), [true, true, true, true, true]);
+
+  fails('ออกใบกำกับภาษีแล้ว → ปฏิเสธ พร้อมชี้ใบลดหนี้', ctx.changeSalesOrderCustomer(S, { id: 191, customerId: 7 }), /ใบกำกับภาษี.*ใบลดหนี้/);
+  fails('รับเงินแล้ว → ปฏิเสธ', ctx.changeSalesOrderCustomer(S, { id: 192, customerId: 7 }), /รับชำระ/);
+  hasInv = true;
+  fails('ตั้งลูกหนี้ (ใบแจ้งหนี้) แล้ว → ปฏิเสธ', ctx.changeSalesOrderCustomer(S, { id: 190, customerId: 7 }), /ใบแจ้งหนี้/);
+  hasInv = false;
+  fails('ไม่เลือกร้าน → ปฏิเสธ', ctx.changeSalesOrderCustomer(S, { id: 190, customerId: '' }), /เลือกร้าน/);
+  fails('ร้านของตัวแทนอื่น → ปฏิเสธ (ตอบเหมือนไม่มี)', ctx.changeSalesOrderCustomer(S, { id: 190, customerId: 9 }), /ไม่พบร้านนี้/);
+  fails('ร้านที่ปิดการใช้งาน → ปฏิเสธด้วยด่านเดียวกับตอนขาย', ctx.changeSalesOrderCustomer(S, { id: 190, customerId: 8 }), /ปิดการใช้งาน/);
+  fails('ร้านเดิม → ปฏิเสธ', ctx.changeSalesOrderCustomer(S, { id: 196, customerId: 1 }), /ร้านนี้อยู่แล้ว/);
+  eq('ที่ปฏิเสธมาทั้งหมด ไม่แตะบิลสักใบ', [row(190).customer_id, row(191).customer_id, row(192).customer_id], [0, 0, 0]);
+
+  const nLog = logs(190).length;
+  const r = ctx.changeSalesOrderCustomer(S, { id: 190, customerId: 7 });
+  eq('★ ลูกค้าทั่วไป → ร้านจริง สำเร็จ · ยอดบิลไม่ขยับ · สถานะไม่ขยับ', [r.success, String(row(190).customer_id), row(190).total, row(190).status], [true, '7', 500, 'confirmed']);
+  eq('ประวัติบิลบันทึกว่าเปลี่ยนจากใคร เป็นใคร (สถานะเดิม→เดิม)', (() => { const l = logs(190).pop(); return [logs(190).length - nLog, l.from_status, l.to_status, /ลูกค้าทั่วไป → C7 ร้านใหม่/.test(l.note), /ยอดบิลไม่เปลี่ยน/.test(l.note)]; })(), [1, 'confirmed', 'confirmed', true, true]);
+  eq('ประทับวันที่ซื้อล่าสุดของร้านใหม่ด้วยวันที่เปิดบิล', touched, [['7', '2026-11-29']]);
+  eq('บิลแคมเปญ → ล้างแคชแดชบอร์ดแคมเปญ (ร้านที่ซื้อเปลี่ยน)', dropped, ['5']);
+  const r2 = ctx.changeSalesOrderCustomer(S, { id: 196, customerId: 7 });
+  eq('เปลี่ยนจากร้านหนึ่งเป็นอีกร้านก็ได้ · ใบที่ไม่ใช่แคมเปญไม่ล้างแคชแดชบอร์ด', [r2.success, String(row(196).customer_id), /C1 ร้านเดิม → C7 ร้านใหม่/.test(logs(196).pop().note), dropped.length], [true, '7', true, 1]);
+  eq('router ลงทะเบียน action', /changeSalesOrderCustomer:\s*changeSalesOrderCustomer/.test(B('05_router.gs')), true);
+  eq('หน้าจอ: action อยู่ใน MUTATING_ACTIONS (วงหมุน+กันกดซ้ำ)', /MUTATING_ACTIONS = new Set\([^;]*'changeSalesOrderCustomer'/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend-admin', 'index.html'), 'utf8')), true);
+  ctx.centralObjects = oc;
+}
+
 console.log('\n── ★ ใบส่งสินค้ามีเลขของตัวเอง ออกตอน "พร้อมจัดส่ง" (แอดมินขอ 6 ต.ค. 2026) ──');
 {
   // ใบใหม่ office_delivery เดินถึง "พร้อมจัดส่ง"

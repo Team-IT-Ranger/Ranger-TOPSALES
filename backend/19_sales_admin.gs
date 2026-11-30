@@ -165,7 +165,9 @@ function getSalesOrderAdmin(session, payload) {
       shippedAnyRound: shippedAnyRound,
       canSplitDelivery: status === SO_ACCEPTED && String(order.fulfillment_type) !== 'immediate' && hasPermission(session, 'sales', 'edit'),
       // ★ ส่งของไปแล้วบางส่วน = แก้รายการไม่ได้ (บรรทัดบิลถูกสร้างใหม่ทั้งชุด id จะไม่ตรงกับรอบที่ส่งไปแล้ว)
-      canEditLines: status === SO_ACCEPTED && !(parseFloat(order.paid_amount) > 0) && !shippedAnyRound && hasPermission(session, 'sales', 'edit')
+      canEditLines: status === SO_ACCEPTED && !(parseFloat(order.paid_amount) > 0) && !shippedAnyRound && hasPermission(session, 'sales', 'edit'),
+      // เปลี่ยนร้านค้าได้เมื่อยังไม่มีเอกสารภาษี/ใบเสร็จ/เงิน/รอบจัดส่ง (ตัวกั้นจริงอยู่ที่ changeSalesOrderCustomer — ตัวนี้แค่ซ่อนปุ่ม)
+      canChangeCustomer: !_custChangeBlockReason(order) && hasPermission(session, 'sales', 'edit')
     },
     issuer: _docIssuer(session, tenantId),
     /* ★ ประวัติสถานะย้ายไปอยู่กับ `getSaleDeliveryPlan` ซึ่งหน้าเว็บยิงขนานกันอยู่แล้ว (15 ต.ค. 2026)

@@ -2564,7 +2564,7 @@ const MUTATING_ACTIONS = new Set(['saveBlitzCampaign','saveBlitzTeam','saveBlitz
   'saveFreeGoodsSet','saveFreeGoodsItem','deleteFreeGoodsItem','setFreeGoodsSetStatus',
   'saveCustomerList','deleteCustomerList','addCustomerListMembers','removeCustomerListMember',
   'ensureDefaultSalesUnit','saveHelpArticle','setHelpArticleActive',
-  'importExternalSalesInvoices','confirmExternalGoodsReceipt','withdrawExternalGoodsReceipt','syncProductCategories','editSalesOrderAdmin','addProductUnit','updateProductUnit',
+  'importExternalSalesInvoices','confirmExternalGoodsReceipt','withdrawExternalGoodsReceipt','syncProductCategories','editSalesOrderAdmin','changeSalesOrderCustomer','addProductUnit','updateProductUnit',
   'approveCustomerRequest','rejectCustomerRequest','importAddressRefs','backfillCustomerAreas',
   /* ไล่เก็บ action ที่เขียนข้อมูลแต่ตกหล่นมานาน (ตรวจด้วยการไล่ชื่อใน router เทียบกับลิสต์นี้ 5 ต.ค. 2026)
      ตกหล่น = ไม่มีวงหมุน ปุ่มไม่ถูกปิด และกดซ้ำได้ — เงียบสนิทจนกว่าจะมีคนกดสองที */
@@ -5359,6 +5359,7 @@ function renderSaleOrderDetail(r){
      จึงอยู่ท้ายสุดและไกลจากปุ่มที่กดบ่อย */
   document.getElementById('sod-actions').innerHTML =
     (o.canEditLines ? '<button class="btn btn-sm btn-primary" onclick="openSodEdit()">✎ แก้ไขรายการ</button> ' : '') +
+    (o.canChangeCustomer ? '<button class="btn btn-sm" onclick="openSodChangeCustomer()" title="ใช้กับบิลที่ยังไม่ออกใบกำกับภาษี/ยังไม่รับเงิน — ยอดบิลไม่เปลี่ยน">เปลี่ยนร้านค้า</button> ' : '') +
     '<div class="sod-print-menu">' +
       '<button class="btn btn-sm" onclick="toggleSoPrintMenu(event)">พิมพ์เอกสาร ▾</button>' +
       '<div class="sod-print-list" id="sod-print-list">' +
@@ -6290,6 +6291,52 @@ async function sedSave(){
   if (!r.success) { toast(r.message, true); return; }
   toast(r.message, !!r.stockWarning);
   const row = salesOrdersCache.find(x => x.id === currentSaleOrderId); if (row) row.total = r.total;
+  sodSnapDrop(currentSaleOrderId);
+  openSaleOrderDetail(currentSaleOrderId);
+}
+/* ── เปลี่ยนร้านค้าของบิล (changeSalesOrderCustomer) — บิลที่ขายให้ "ลูกค้าทั่วไป" แล้วต้องผูกกับร้านจริงทีหลัง ──
+   ใช้หน้าต่างเลือกจากรายการ (ช่องค้นหา + รายการให้แตะ) ไม่ใช่ dropdown ยาว 2,000 ร้าน · Enter ในช่องค้นหา = เลือกตัวแรก (ตัวจับ plm-q กลาง)
+   ยอดบิลไม่ถูกคิดใหม่ — ถ้าร้านใหม่อยู่คนละกลุ่มราคา ให้ไป "แก้ไขรายการ" ต่อเพื่อคิดราคาใหม่ */
+let SCC = { id: '' };
+async function openSodChangeCustomer(){
+  const o = SOD_DATA.order, tok = plModalWait('เปลี่ยนร้านค้าของใบ ' + esc(o.code), 'กำลังโหลดรายชื่อร้านค้า…');
+  await ensureCustomers();
+  if (plModalStale(tok)) return;
+  SCC = { id: '' };
+  plModal('<h3>เปลี่ยนร้านค้าของใบ ' + esc(o.code) + '</h3>' +
+    '<p class="form-hint" style="margin:0 0 10px">ตอนนี้: <b>' + esc(o.customer) + '</b>' + (o.customerCode ? ' <span class="mono-data">' + esc(o.customerCode) + '</span>' : '') +
+    '<br>ยอดบิลไม่เปลี่ยน (฿' + baht(o.total) + ') · ใช้ได้เฉพาะบิลที่ยังไม่ออกใบกำกับภาษี/ใบเสร็จและยังไม่รับเงิน · ประวัติบิลจะบันทึกว่าใครเปลี่ยนจากร้านไหนเป็นร้านไหน</p>' +
+    '<div class="field"><label>ค้นหาร้านค้า (ชื่อ หรือ รหัส)</label><input id="plm-q" oninput="sccFilter()" placeholder="พิมพ์ชื่อร้านหรือรหัส" autocomplete="off"></div>' +
+    '<div class="plm-pick" id="plm-pick"></div>' +
+    '<div id="scc-chosen" class="form-hint" style="margin-top:8px">ยังไม่ได้เลือกร้าน</div>' +
+    plModalActions('plBusy(sccSave)', 'เปลี่ยนร้านค้า'));
+  sccFilter();
+}
+function sccFilter(){
+  const q = (document.getElementById('plm-q').value || '').trim().toLowerCase();
+  const cur = String(SOD_DATA.order.customerId || '');
+  const hit = customersCache.filter(c => String(c.id) !== cur && (!q || (custLabel(c) + ' ' + (c.name || '')).toLowerCase().includes(q)));
+  document.getElementById('plm-pick').innerHTML = hit.length
+    ? hit.slice(0, 60).map(c => '<div onclick="sccPick(' + Number(c.id) + ')"' + (String(c.id) === String(SCC.id) ? ' style="background:var(--blue-pale)"' : '') + '>' + esc(custLabel(c)) + '</div>').join('') +
+      (hit.length > 60 ? '<div class="off">แสดง 60 จาก ' + hit.length + ' ร้าน — พิมพ์เพิ่มเพื่อกรอง</div>' : '')
+    : '<div class="off">ไม่พบร้านที่ตรงกับคำค้น</div>';
+}
+function sccPick(id){
+  SCC.id = String(id);
+  const c = customersCache.find(x => String(x.id) === SCC.id);
+  document.getElementById('scc-chosen').innerHTML = c ? 'จะเปลี่ยนเป็น: <b>' + esc(custLabel(c)) + '</b>' : 'ยังไม่ได้เลือกร้าน';
+  sccFilter();
+}
+async function sccSave(){
+  if (!SCC.id) { plModalErr('เลือกร้านค้าที่จะเปลี่ยนไปก่อน'); return; }
+  const o = SOD_DATA.order, c = customersCache.find(x => String(x.id) === SCC.id);
+  if (!confirm('เปลี่ยนร้านของใบ ' + o.code + '\nจาก: ' + o.customer + '\nเป็น: ' + (c ? custLabel(c) : SCC.id) + '\n\nยอดบิลเท่าเดิม ไม่คิดราคาใหม่')) return;
+  const r = await callApi('changeSalesOrderCustomer', { id: currentSaleOrderId, customerId: SCC.id });
+  if (!r.success) { plModalErr(r.message); return; }
+  plModalClose();
+  toast(r.message);
+  const row = salesOrdersCache.find(x => x.id === currentSaleOrderId);
+  if (row) { row.customerId = r.customerId; row.customer = r.customer; }
   sodSnapDrop(currentSaleOrderId);
   openSaleOrderDetail(currentSaleOrderId);
 }

@@ -847,6 +847,60 @@ function _editSalesOrderCore(session, payload, tenantId, opts) {
     message: 'แก้ไขใบ ' + order.order_code + ' แล้ว — ยอดใหม่ ฿' + calc.total + (stockCheck.warning ? ' · ⚠️ ' + stockCheck.warning : '') };
 }
 
+/* ═══════════ เปลี่ยนร้านค้าของบิล (1 ธ.ค. 2026 — เจ้าของระบบ: บิล BLITZ ที่เลือก "ลูกค้าทั่วไป" ต้องผูกกับร้านจริงทีหลังได้จากหน้าจอ) ═══════════
+ * ใช้กับบิลที่ "ยังไม่มีเอกสารภาษี/เงินออกไปข้างนอก" เท่านั้น — ใบกำกับ/ใบเสร็จ/ใบแจ้งหนี้/การรับชำระ ถือชื่อลูกค้าไปแล้ว
+ *   แก้ชื่อใต้เอกสารพวกนั้นเงียบๆ ไม่ได้ (ต้องออกใบลดหนี้) จึงปฏิเสธพร้อมบอกเหตุผล ไม่ใช่ปล่อยให้แก้แล้วเอกสารไม่ตรงกับบิล
+ * ★ ยอดบิลไม่ถูกคิดใหม่ — ราคาคือสิ่งที่ลูกค้าตกลงตอนขายแล้ว (ถ้าร้านใหม่อยู่คนละกลุ่มราคา อยากคิดใหม่ให้กด "แก้ไขรายการ" ต่อ)
+ * ★ ทำเรื่องรอบข้างให้ครบ: ประวัติบิล (ใครเปลี่ยน จากใคร เป็นใคร) · วันที่ซื้อล่าสุดของร้านใหม่ · แคชแดชบอร์ดแคมเปญ (ร้านที่ซื้อ)
+ * payload: { id, tenantId?, customerId } */
+function changeSalesOrderCustomer(session, payload) {
+  var err = _requirePermission(session, 'sales', 'edit'); if (err) return err;
+  payload = payload || {};
+  var tenantId = _salesTenantId(session, payload);
+  if (!tenantId) return { success: false, message: 'กรุณาระบุตัวแทนจำหน่าย' };
+  ensureTenantSheetsCurrent(tenantId);
+  return _withDocLock(function() { return _changeSalesOrderCustomerCore(session, payload, tenantId); });
+}
+
+/** เหตุผลที่บิลนี้เปลี่ยนร้านไม่ได้ (ข้อความว่าง = เปลี่ยนได้) — ใช้ทั้งหน้ารายละเอียด (ซ่อนปุ่ม) และตัว action (กันจริง) */
+function _custChangeBlockReason(order) {
+  var st = String(order.status || '');
+  if (st === SO_CANCELLED || st === 'rejected') return 'บิลที่ยกเลิก/ปฏิเสธแล้วแก้ร้านไม่ได้';
+  if (String(order.tax_invoice_no || '').trim()) return 'ออกใบกำกับภาษีแล้ว (' + order.tax_invoice_no + ') — ชื่อร้านอยู่บนเอกสารภาษีแล้ว ต้องออกใบลดหนี้แทน';
+  if (String(order.receipt_no || '').trim()) return 'ออกใบเสร็จแล้ว (' + order.receipt_no + ') — ต้องออกใบลดหนี้แทน';
+  if ((parseFloat(order.paid_amount) || 0) > 0) return 'บิลนี้รับชำระเงินแล้ว — ยกเลิกการรับชำระก่อนแล้วค่อยเปลี่ยนร้าน';
+  if (saleOrderHasRounds(order)) return 'บิลนี้แยกรอบจัดส่งไว้แล้ว — เปลี่ยนร้านไม่ได้';
+  return '';
+}
+
+function _changeSalesOrderCustomerCore(session, payload, tenantId) {
+  var order = tenantRowById(tenantId, 'sales_orders', payload.id);
+  if (!order) return { success: false, message: 'ไม่พบบิลขายนี้' };
+  var why = _custChangeBlockReason(order);
+  if (why) return { success: false, message: why };
+  if (_arInvoiceOf(tenantId, order.record_id)) return { success: false, message: 'บิลนี้ตั้งลูกหนี้ (ใบแจ้งหนี้) ไปแล้ว — ต้องออกใบลดหนี้แทน' };
+  var newId = String(payload.customerId || '').trim();
+  if (!newId || newId === '0') return { success: false, message: 'เลือกร้านค้าที่จะเปลี่ยนไป' };
+  var oldId = String(order.customer_id || '').trim();
+  if (oldId === newId) return { success: false, message: 'บิลนี้เป็นของร้านนี้อยู่แล้ว' };
+  var cust = _customerInTenant(newId, tenantId);
+  if (!cust) return { success: false, message: 'ไม่พบร้านนี้ในตัวแทนที่เลือก' };
+  var gate = customerSaleGate(cust, order.payment_method);
+  if (gate) return gate;
+  var oldName = 'ลูกค้าทั่วไป';
+  if (oldId && oldId !== '0') {
+    centralObjects('customers').forEach(function(c) { if (String(c.record_id) === oldId) oldName = (c.customer_code ? c.customer_code + ' ' : '') + customerFullName(c); });
+  }
+  var by = session.displayName || session.username, st = String(order.status || ''), pay = orderPaymentStatus(order);
+  tenantUpdate(tenantId, 'sales_orders', order.record_id, { customer_id: cust.record_id, updated_at: nowStr(), updated_by: String(session.adminUserId || '') });
+  var newName = (cust.customer_code ? cust.customer_code + ' ' : '') + customerFullName(cust);
+  logOrderStatus(tenantId, order.record_id, st, st, pay, pay, 'เปลี่ยนร้านค้า: ' + oldName + ' → ' + newName + ' (ยอดบิลไม่เปลี่ยน)', by, _adminRoleLabel(session));
+  try { touchCustomerLastSale(cust.record_id, _dOnly(order.created_at)); } catch (e) {}
+  if (String(order.campaign_id || '').trim()) { try { _bzDashDrop(String(order.campaign_id)); } catch (e2) {} }   // ร้านที่ซื้อในแดชบอร์ดแคมเปญ
+  return { success: true, customerId: String(cust.record_id), customer: customerFullName(cust), customerCode: cust.customer_code || '',
+    message: 'เปลี่ยนร้านของใบ ' + order.order_code + ' เป็น ' + newName + ' แล้ว — ยอดบิลเท่าเดิม' };
+}
+
 /**
  * ซ่อมบิลที่พ้นร่างไปแล้วแต่ยังถือรหัสชั่วคราว `DRAFT-nn` (super_admin)
  * payload: { tenantId?, dry? }  — `dry: true` = ดูอย่างเดียว ไม่แก้

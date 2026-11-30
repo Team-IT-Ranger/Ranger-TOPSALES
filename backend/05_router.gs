@@ -125,6 +125,7 @@ var ADMIN_ACTION_MAP = {
   addProduct:             addProduct,
   syncProductCategories:  syncProductCategories,
   editSalesOrderAdmin:    editSalesOrderAdmin,
+  changeSalesOrderCustomer: changeSalesOrderCustomer,   // เปลี่ยนร้านค้าของบิลที่ยังไม่ออกเอกสารภาษี/ยังไม่รับเงิน (34_sales_status.gs)
   getCustomerAdmin:       getCustomerAdmin,
   updateProduct:          updateProduct,
   uploadProductImage:     uploadProductImage,
