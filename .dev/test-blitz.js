@@ -433,5 +433,91 @@ eq('action ลงทะเบียนในกลุ่มตัวตน LINE 
 const viaCore = ctx._handleBlitzViewerCore(DIRM, 'getBlitzTeamLocations', {});
 eq('เรียกผ่านตัวจัดเส้นทางผู้ดูแล ได้ผลเดียวกัน', [viaCore.success, viaCore.teams.length], [true, 5]);
 
+// ═══ กราฟสรุปหน้าแรก (blitz_chart) — 30 พ.ย. 2026 ═══
+console.log('\n── กราฟสรุปหน้าแรก (blitz_chart) ──');
+reset();
+const CHART_HEAD = ['record_id','campaign_id','campaign_name','tenant_id','running','start_date','end_date','team_id','code','name','shops','new_shops','visit_shops','sales','bills','updated_at'];
+C.blitz_chart = [];
+ctx.centralSheet = n => n !== 'blitz_chart' ? { __name: n } : {
+  __name: n, getLastColumn: () => CHART_HEAD.length, getLastRow: () => 1 + C.blitz_chart.length, getMaxRows: () => 1000,
+  getRange: (r0, c0, nr) => ({
+    getValues: () => [CHART_HEAD],
+    setValues: vals => vals.forEach((v, i) => { const o = {}; CHART_HEAD.forEach((h, j) => { o[h] = v[j]; }); C.blitz_chart[r0 - 2 + i] = o; }),
+    clearContent: () => { C.blitz_chart.splice(r0 - 2, nr); }
+  })
+};
+ctx.centralInvalidate = () => {};
+const store = {};
+ctx.CacheService = { getScriptCache: () => ({ get: k => (store[k] === undefined ? null : store[k]), put: (k, v) => { store[k] = v; }, remove: k => { delete store[k]; } }) };
+const realNow = () => new Date(Date.now() + 7 * 3600e3).toISOString().replace('T', ' ').substring(0, 19);   // เวลาไทยตอนนี้ — ให้ updated_at "สด" จริง
+ctx.nowStr = realNow;
+C.tenants.push({ tenant_id: 'T2', name: 'ศูนย์สอง', is_active: 'TRUE' }, { tenant_id: 'T3', name: 'ศูนย์สาม', is_active: 'TRUE' });
+let cr = ctx.saveBlitzCampaign(session, { tenantId: 'T1', name: 'แข่ง T1', startDate: '2026-10-01', endDate: '2026-10-05' });
+const cc1 = String(cr.id);
+cr = ctx.saveBlitzCampaign(session, { tenantId: 'T2', name: 'แข่ง T2', startDate: '2026-10-01', endDate: '2026-10-05' });
+const cc2 = String(cr.id);
+const cA = C.blitz_teams.find(t => String(t.campaign_id) === cc1 && t.code === 'A');
+const cOrd = (id, team, ex, cust) => ({ record_id: id, order_code: 'SO-' + id, campaign_id: cc1, team_id: String(team), created_at: '2026-10-02 09:00:00', customer_id: cust, subtotal_ex_vat: ex, status: 'confirmed' });
+T.sales_orders = [cOrd(1, cA.record_id, 100, 7), cOrd(2, cA.record_id, 50, 8), cOrd(3, cA.record_id, 999, 7, ), Object.assign(cOrd(4, cA.record_id, 500, 9), { status: 'cancelled' })];
+T.sales_orders[2].status = 'rejected';
+
+let builds = 0; const origBuild = ctx._bzBuildDashboard;
+ctx._bzBuildDashboard = function() { builds++; return origBuild.apply(this, arguments); };
+const U1 = { lineUserId: 'U-any', tenantId: 'T1' };
+
+let rf = ctx.refreshBlitzChartSummary();
+eq('สรุปได้ 2 แคมเปญ × 5 ทีม = 10 แถว', [rf.success, rf.campaigns, C.blitz_chart.length], [true, 2, 10]);
+eq('ทีม A ของ T1: ร้านที่ซื้อ 2 · ยอด 150 (ก่อนภาษี) · 2 บิล — ไม่นับบิลยกเลิก/ปฏิเสธ', (() => { const a = C.blitz_chart.find(x => x.campaign_id === cc1 && x.code === 'A'); return [a.shops, a.sales, a.bills, a.running]; })(), [2, 150, 2, 1]);
+
+builds = 0;
+let g = ctx.getBlitzChart(U1, {});
+eq('★ ทุกคนในตัวแทนเห็นกราฟ ไม่ต้องเป็นผู้อำนวยการ/ผู้ป้อนบิล', [g.success, g.show, g.campaign.id, g.campaign.running], [true, true, cc1, true]);
+eq('  ทีม A–E ครบ เรียงตามรหัส + ตัวเลขตรงกับสรุป', [g.teams.map(t => t.code).join(''), g.teams[0].shops, g.teams[0].sales, g.teams[0].bills], ['ABCDE', 2, 150, 2]);
+eq('★ ตอนสรุปยังสดอยู่ แอปอ่านตารางสรุปอย่างเดียว ไม่คำนวณแดชบอร์ดใหม่ (นี่คือที่มาของความเร็ว)', builds, 0);
+const g2 = ctx.getBlitzChart({ lineUserId: 'U-x', tenantId: 'T2' }, {});
+eq('★ ตัวแทนอื่นเห็นเฉพาะแคมเปญของตัวเอง ไม่เห็นยอดของ T1', [g2.show, g2.campaign.id, g2.teams.reduce((a, t) => a + t.sales, 0)], [true, cc2, 0]);
+eq('ตัวแทนที่ไม่มีแคมเปญ = show:false (หน้าจอซ่อนกราฟ)', ctx.getBlitzChart({ lineUserId: 'U-y', tenantId: 'T3' }, {}), { success: true, show: false });
+
+// สรุปเก่าเกิน (trigger ตาย) → สรุปสดให้เองในคำขอนั้น
+C.blitz_chart.forEach(x => { x.updated_at = '2000-01-01 00:00:00'; });
+builds = 0;
+g = ctx.getBlitzChart(U1, {});
+ok('★ สรุปเก่าเกิน 12 นาที → สรุปสดให้เอง (ไม่พึ่ง trigger) แล้วได้ข้อมูลใหม่', builds > 0 && g.asOf > '2020', { builds, asOf: g.asOf });
+C.blitz_chart.forEach(x => { x.updated_at = '2000-01-01 00:00:00'; });
+builds = 0;
+g = ctx.getBlitzChart(U1, {});
+eq('  ซ้ำภายในนาทีเดียวไม่สรุปสดซ้ำ (กัน trigger ตายแล้วทุกคำขอสรุปใหม่) · ยังตอบข้อมูลได้', [builds, g.show], [0, true]);
+// ตารางว่างเปล่า (ยังไม่เคยสรุป)
+C.blitz_chart.length = 0; delete store.bzchart_inline;
+g = ctx.getBlitzChart(U1, {});
+eq('ตารางว่างเปล่า → สรุปให้เองครั้งแรก', [g.show, C.blitz_chart.length], [true, 10]);
+
+// แคมเปญที่จบแล้ว
+const camp1 = C.blitz_campaigns.find(c => String(c.record_id) === cc1);
+camp1.end_date = '2026-10-01';
+delete store.bzchart_inline;
+g = ctx.getBlitzChart(U1, {});
+eq('จบเมื่อวาน → ยังโชว์ผลสุดท้าย (running:false)', [g.show, g.campaign.running], [true, false]);
+camp1.end_date = '2026-09-25';
+eq('จบเกิน 3 วัน → ไม่โชว์', ctx.getBlitzChart(U1, {}).show, false);
+camp1.end_date = '2026-10-05'; camp1.status = 'closed';
+eq('แคมเปญที่ปิดแล้ว → ไม่โชว์', ctx.getBlitzChart(U1, {}).show, false);
+rf = ctx.refreshBlitzChartSummary();
+eq('★ สรุปรอบถัดไปล้างแถวของแคมเปญที่ไม่ต้องโชว์แล้ว (ไม่มีแถวค้าง)', [rf.campaigns, C.blitz_chart.length, C.blitz_chart.every(x => x.campaign_id === cc2)], [1, 5, true]);
+
+// trigger ทุก 5 นาที
+let triggers = [{ getHandlerFunction: () => 'scheduledExternalSalesImport' }];
+ctx.ScriptApp = {
+  getProjectTriggers: () => triggers.slice(), deleteTrigger: t => { triggers = triggers.filter(x => x !== t); },
+  newTrigger: h => ({ timeBased: () => ({ everyMinutes: n => ({ create: () => { triggers.push({ getHandlerFunction: () => h, mins: n }); } }) }) })
+};
+ctx.installBlitzChartTrigger(); ctx.installBlitzChartTrigger();
+const mine = triggers.filter(t => t.getHandlerFunction() === 'refreshBlitzChartSummary');
+eq('★ ตั้ง trigger ทุก 5 นาที · รันซ้ำไม่ซ้อน', [mine.length, mine[0].mins], [1, 5]);
+eq('  ไม่แตะ trigger ของงานอื่น', triggers.some(t => t.getHandlerFunction() === 'scheduledExternalSalesImport'), true);
+eq('  เอาออกได้', [ctx.removeBlitzChartTrigger().removed, triggers.length], [1, 1]);
+eq('action ลงทะเบียนใน ACTION_MAP (แอปมือถือของพนักงานที่อนุมัติแล้ว ไม่ใช่กลุ่มผู้อำนวยการ)', /getBlitzChart:\s+getBlitzChart/.test(B('05_router.gs')) && !ctx.BLITZ_VIEWER_ACTION_MAP.getBlitzChart, true);
+
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

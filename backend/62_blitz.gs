@@ -730,6 +730,131 @@ function getBlitzTeamLocations(lineUserId, payload) {
     teams: out, asOf: nowStr(),
     basis: 'ตำแหน่ง = พิกัดตอนเปิดบิลใบล่าสุดของทีม (ไม่ใช่ตำแหน่งสด) — ดูเวลาของบิลกำกับเสมอ' };
 }
+// ───────────────────────── กราฟสรุปหน้าแรก (30 พ.ย. 2026) ─────────────────────────
+/* เจ้าของระบบสั่ง: กราฟรายทีมต้องแสดง "ทันที" และทุกคนเห็น → เตรียมสรุปไว้ในตาราง blitz_chart ล่วงหน้า (trigger ทุก 5 นาที)
+   แอปอ่านตารางเล็กตารางเดียว ไม่เปิดไฟล์ตัวแทน ไม่ไล่บิล (เดิมกราฟเรียก _bzBuildDashboard สดทุกครั้ง = เปิดไฟล์ตัวแทน ~2 วิ + อ่านหลายแท็บ)
+   ★ ใช้ _bzBuildDashboard ตัวเดียวกับแดชบอร์ดผู้อำนวยการ — ตัวเลขจึงตรงกันเสมอ ห้ามเขียนสูตรนับชุดที่สอง
+   ★ ถ้า trigger ยังไม่ได้ติดตั้ง/ตาย: getBlitzChart สรุปให้เองในคำขอนั้น (อย่างมากนาทีละครั้ง) ระบบจึงไม่พึ่ง trigger เพื่อให้ทำงานได้ */
+var BZ_CHART = 'blitz_chart';
+var BZ_CHART_HANDLER = 'refreshBlitzChartSummary';
+var BZ_CHART_STALE_MIN = 12;     // เก่ากว่านี้ = trigger น่าจะไม่ทำงาน → สรุปสดให้เอง
+var BZ_CHART_KEEP_DAYS = 3;      // แคมเปญที่จบแล้วยังโชว์ผลต่ออีกกี่วัน
+
+/** วันที่ (yyyy-MM-dd) ที่ห่างจากวันนี้ n วัน — คิดจากสตริงวันที่ของ _todayStr() ตรงๆ ไม่ผ่านเขตเวลาของเครื่อง */
+function _bzDayShift(n) {
+  var p = _todayStr().split('-');
+  return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]) + n * 86400000).toISOString().substring(0, 10);
+}
+/** แคมเปญที่ควรมีสรุป: เปิดอยู่ · เริ่มแล้ว · ยังไม่จบเกิน BZ_CHART_KEEP_DAYS วัน */
+function _bzChartWanted(c, today, minEnd) {
+  if (String(c.status || 'active') !== 'active') return false;
+  var s = _bzD(c.start_date), e = _bzD(c.end_date);
+  if (s && s > today) return false;
+  if (e && e < minEnd) return false;
+  return true;
+}
+function _bzAgeMin(str) {
+  var t = Date.parse(String(str || '').substring(0, 19).replace(' ', 'T') + '+07:00');
+  return isNaN(t) ? 1e9 : (Date.now() - t) / 60000;
+}
+/** เขียนทับทั้งตาราง (setValues ครั้งเดียว แล้วล้างแถวส่วนเกิน) — ไม่ลบก่อนเขียน คนอ่านจึงไม่เจอช่วงตารางว่าง */
+function _bzChartWrite(rows) {
+  centralEnsureColumns(BZ_CHART);
+  var sh = centralSheet(BZ_CHART);
+  var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var last = sh.getLastRow();
+  if (rows.length) {
+    var vals = rows.map(function(r) { return headers.map(function(h) { return r[h] !== undefined ? r[h] : ''; }); });
+    if (typeof sh.getMaxRows === 'function' && sh.getMaxRows() < rows.length + 1) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 1 - sh.getMaxRows());
+    sh.getRange(2, 1, rows.length, headers.length).setValues(vals);
+  }
+  if (last > rows.length + 1) sh.getRange(rows.length + 2, 1, last - rows.length - 1, headers.length).clearContent();
+  centralInvalidate(BZ_CHART);
+}
+
+/** ตัวที่ trigger เรียกทุก 5 นาที (และ getBlitzChart เรียกเองเมื่อสรุปเก่าเกิน) — คำนวณสรุปรายทีมของทุกแคมเปญที่ควรโชว์แล้วเขียนลง blitz_chart */
+function refreshBlitzChartSummary() {
+  var cache = CacheService.getScriptCache();
+  if (cache.get('bzchart_busy')) return { success: true, skipped: true, message: 'กำลังสรุปอยู่แล้ว' };
+  cache.put('bzchart_busy', '1', 120);
+  try {
+    var today = _todayStr(), minEnd = _bzDayShift(-BZ_CHART_KEEP_DAYS), at = nowStr(), out = [], camps = 0;
+    centralObjects(BZ_CAMPAIGNS).forEach(function(c) {
+      if (!_bzChartWanted(c, today, minEnd)) return;
+      camps++;
+      var d = _bzBuildDashboard(c, true), running = _bzActive(c, today) ? 1 : 0;
+      (d.teams || []).forEach(function(t) {
+        out.push({ record_id: out.length + 1, campaign_id: String(c.record_id), campaign_name: String(c.name || ''), tenant_id: String(c.tenant_id || ''),
+          running: running, start_date: _bzD(c.start_date), end_date: _bzD(c.end_date), team_id: String(t.id), code: String(t.code || ''), name: String(t.name || ''),
+          shops: t.shops || 0, new_shops: t.newShops || 0, visit_shops: t.visitShops || 0, sales: t.sales || 0, bills: t.bills || 0, updated_at: at });
+      });
+    });
+    _bzChartWrite(out);
+    Logger.log('refreshBlitzChartSummary: ' + camps + ' แคมเปญ · ' + out.length + ' ทีม');
+    return { success: true, campaigns: camps, rows: out.length, at: at };
+  } finally { try { cache.remove('bzchart_busy'); } catch (e) {} }
+}
+
+/** ตั้ง trigger ทุก 5 นาที — เปิด Apps Script editor → เลือก installBlitzChartTrigger → Run ครั้งเดียว (ต้องทำทีละ env) · รันซ้ำได้ (ลบของเดิมก่อน) */
+function installBlitzChartTrigger() {
+  var removed = removeBlitzChartTrigger().removed;
+  ScriptApp.newTrigger(BZ_CHART_HANDLER).timeBased().everyMinutes(5).create();
+  Logger.log('ตั้งเวลาสรุปกราฟ BLITZ ทุก 5 นาทีแล้ว (ลบของเดิม ' + removed + ' ตัว)');
+  return { success: true, everyMinutes: 5, removed: removed };
+}
+function removeBlitzChartTrigger() {
+  var old = ScriptApp.getProjectTriggers().filter(function(t) { return t.getHandlerFunction() === BZ_CHART_HANDLER; });
+  old.forEach(function(t) { ScriptApp.deleteTrigger(t); });
+  return { success: true, removed: old.length };
+}
+
+/**
+ * แอปมือถือ (ACTION_MAP — พนักงานที่อนุมัติแล้วทุกคน ไม่ต้องเป็นผู้อำนวยการ) · อ่านตาราง blitz_chart ตารางเดียว
+ * คืน show:false เมื่อตัวแทนของผู้ใช้ไม่มีแคมเปญที่ควรโชว์ (หน้าจอซ่อนกราฟ) · เลือกแคมเปญที่กำลังแข่งก่อน ไม่งั้นอันล่าสุดที่เพิ่งจบ
+ */
+function getBlitzChart(user, payload) {
+  var tenant = String(user.tenantId || ''), today = _todayStr(), minEnd = _bzDayShift(-BZ_CHART_KEEP_DAYS);
+  var wanted = {}, nWanted = 0;
+  centralObjects(BZ_CAMPAIGNS).forEach(function(c) {
+    if (String(c.tenant_id) === tenant && _bzChartWanted(c, today, minEnd)) { wanted[String(c.record_id)] = c; nWanted++; }
+  });
+  if (!nWanted) return { success: true, show: false };
+  var read = function() {
+    var rows = [];
+    try { rows = centralObjects(BZ_CHART); } catch (e) { rows = []; }
+    return rows.filter(function(r) { return String(r.tenant_id) === tenant && wanted[String(r.campaign_id)]; });
+  };
+  var rows = read();
+  var stale = function(rs) {
+    var have = {}, oldest = 0;
+    rs.forEach(function(r) { have[String(r.campaign_id)] = 1; oldest = Math.max(oldest, _bzAgeMin(r.updated_at)); });
+    return Object.keys(wanted).some(function(k) { return !have[k]; }) || oldest > BZ_CHART_STALE_MIN;
+  };
+  if (stale(rows)) {
+    var cache = CacheService.getScriptCache();
+    if (!cache.get('bzchart_inline')) {   // อย่างมากนาทีละครั้ง — กัน trigger ตายแล้วทุกคำขอสรุปสดซ้ำ
+      cache.put('bzchart_inline', '1', 60);
+      try { refreshBlitzChartSummary(); rows = read(); } catch (e) { Logger.log('getBlitzChart: สรุปสดไม่สำเร็จ ' + e.message); }
+    }
+  }
+  var pick = null;
+  rows.forEach(function(r) {
+    var k = String(r.campaign_id), run = _bzActive(wanted[k], today);   // running คิดสดจากวันที่ของแคมเปญ ไม่เชื่อค่าที่เขียนไว้ในแถว (ข้ามเที่ยงคืนแล้วค่านั้นเก่าได้ถึง 5 นาที)
+    if (!pick || (run && !pick.run) || (run === pick.run && (Number(k) || 0) > (Number(pick.id) || 0))) pick = { id: k, run: run };
+  });
+  if (!pick) return { success: true, show: false };
+  var mine = rows.filter(function(r) { return String(r.campaign_id) === pick.id; })
+    .sort(function(a, b) { return String(a.code).localeCompare(String(b.code)); });
+  var asOf = '';
+  mine.forEach(function(r) { if (String(r.updated_at) > asOf) asOf = String(r.updated_at); });
+  var f = mine[0];
+  return { success: true, show: true,
+    campaign: { id: pick.id, name: String(f.campaign_name || ''), startDate: _bzD(f.start_date), endDate: _bzD(f.end_date), running: pick.run },
+    teams: mine.map(function(r) { return { id: String(r.team_id), code: String(r.code || ''), name: String(r.name || ''), shops: Number(r.shops) || 0,
+      newShops: Number(r.new_shops) || 0, visitShops: Number(r.visit_shops) || 0, sales: Number(r.sales) || 0, bills: Number(r.bills) || 0 }; }),
+    asOf: asOf };
+}
+
 var BLITZ_VIEWER_ACTION_MAP = { getBlitzDashboard: 1, getBlitzDirectorHome: 1, getBlitzTeamsMobile: 1, saveBlitzMemberMobile: 1, removeBlitzMemberMobile: 1, getBlitzTeamLocations: 1 };
 function _handleBlitzViewerCore(lineUserId, action, payload) {
   try {

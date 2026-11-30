@@ -44,6 +44,10 @@ var CENTRAL_SHEETS = {
   blitz_teams: ['record_id','campaign_id','code','name','target_sales','target_shops'],
   // role: seller = ผู้ป้อนบิล (1 คน/ทีม) · member = สมาชิกทีม (line_user_id ว่างได้) · director = ผู้อำนวยการโครงการ (team_id ว่าง)
   blitz_members: ['record_id','campaign_id','team_id','line_user_id','name','role','created_at'],
+  /* ★ ตารางสรุปสำหรับ "กราฟหน้าแรกของแอปมือถือ" โดยเฉพาะ (30 พ.ย. 2026) — 1 แถว = 1 ทีมของ 1 แคมเปญ
+     ไม่ใช่ข้อมูลต้นทาง: ถูกเขียนทับทั้งตารางโดย refreshBlitzChartSummary() (trigger ทุก 5 นาที) · ลบทิ้งได้ รอบถัดไปสร้างใหม่เอง
+     แอปอ่านจากตารางนี้ตารางเดียว ไม่ไปเปิดไฟล์ตัวแทน/ไล่บิลเอง จึงเร็วเท่าอ่านชีตเล็กๆ */
+  blitz_chart: ['record_id','campaign_id','campaign_name','tenant_id','running','start_date','end_date','team_id','code','name','shops','new_shops','visit_shops','sales','bills','updated_at'],
   // line_user_id = ตัวตน LINE ที่ผูกกับบัญชีนี้ (กติกา 2026-09-24: ทุกบัญชีของทุกแอปผูกกับ LINE user id เสมอ)
   admin_users: ['record_id','username','password_hash','salt','display_name','role_code','tenant_id','status','created_at','line_user_id'],
   /* ★ ผู้รับผิดชอบตัวแทน (57_user_tenants.gs) — "บัญชีฝั่งบริษัทคนนี้ดูแลตัวแทนรายไหนอยู่"

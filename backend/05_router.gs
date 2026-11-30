@@ -27,7 +27,9 @@ var ACTION_MAP = {
   submitCustomerRequest:   submitCustomerRequest,
   listMyCustomerRequests:  listMyCustomerRequests,
   markCustomerRequestSeen: markCustomerRequestSeen,
-  listShopTypesMobile:     listShopTypesMobile
+  listShopTypesMobile:     listShopTypesMobile,
+  // กราฟสรุปรายทีมของแคมเปญ BLITZ บนหน้าแรก — ทุกคนในตัวแทนที่มีแคมเปญเห็นได้ (62_blitz.gs · อ่านจากตาราง blitz_chart)
+  getBlitzChart:           getBlitzChart
 };
 
 // ── อนุมัติผู้ใช้งานแอปมือถือ (61_staff_approval.gs) ──
