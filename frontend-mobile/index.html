@@ -285,22 +285,28 @@
      ★ ตอนสั่งพิมพ์ใส่คลาส body.print-bz แล้วซ่อนทุกอย่างยกเว้นแผ่นนี้ (ไม่ไปยุ่งกับกติกาพิมพ์ใบสั่งขายด้านบน) */
   .sumov{ position:fixed; inset:0; z-index:90; background:#fff; overflow:auto; -webkit-overflow-scrolling:touch; }
   .sumov.hidden{ display:none; }
-  .sumov-bar{ position:sticky; top:0; z-index:2; display:flex; gap:8px; padding:10px 12px; background:var(--surface); border-bottom:1px solid var(--border); }
+  .sumov-bar{ position:sticky; top:0; z-index:2; display:flex; gap:8px; padding:6px 10px; background:var(--surface); border-bottom:1px solid var(--border); }
   .sumov-bar .btn{ flex:1; }
-  .sumdoc{ padding:16px 14px 28px; max-width:820px; margin:0 auto; color:#111; font-size:13px; }
-  .sumdoc h1{ font-size:18px; margin:0 0 2px; }
-  .sumdoc .sd-sub{ color:#555; font-size:12px; margin-bottom:12px; }
-  .sumdoc table{ width:100%; border-collapse:collapse; margin:6px 0 14px; }
-  .sumdoc th, .sumdoc td{ border:1px solid #999; padding:5px 6px; font-size:12px; }
-  .sumdoc th{ background:#eef1f7; text-align:center; }
+  /* ★ ฉบับย่อ (เจ้าของระบบสั่ง 1 ธ.ค. 2026): ไม่มีชื่อสินค้า (รหัสอย่างเดียว) · จำนวนสินค้ามาก่อนรายทีม · ต้องเห็นครบในหน้าจอมือถือเดียว (~375×812)
+     จึงใช้ตัวเล็ก/ช่องไฟแน่น — งบความสูงรวม ≈ 560px ที่มีสินค้า ~8 รายการ + 5 ทีม · เพิ่มแถว/ข้อความยาวต้องเช็คว่ายังไม่เกินจอ */
+  .sumdoc{ padding:8px 10px 10px; max-width:820px; margin:0 auto; color:#111; font-size:11.5px; line-height:1.3; }
+  .sumdoc h1{ font-size:14.5px; margin:0; }
+  .sumdoc .sd-sub{ color:#555; font-size:10.5px; margin:1px 0 6px; }
+  .sumdoc table{ width:100%; border-collapse:collapse; margin:2px 0 7px; }
+  .sumdoc th, .sumdoc td{ border:1px solid #999; padding:2px 4px; font-size:11px; }
+  .sumdoc th{ background:#eef1f7; text-align:center; font-weight:700; }
   .sumdoc td.n{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .sumdoc td.c{ text-align:center; }
   .sumdoc tfoot td{ font-weight:700; background:#f6f7fa; }
-  .sumdoc h2{ font-size:14px; margin:14px 0 4px; }
-  .sumdoc .sd-money{ border:2px solid #222; border-radius:6px; margin:8px 0 14px; }
-  .sumdoc .sd-money div{ display:flex; justify-content:space-between; padding:8px 12px; font-size:15px; border-top:1px solid #ccc; }
-  .sumdoc .sd-money div:first-child{ border-top:0; }
-  .sumdoc .sd-money div:last-child{ font-size:17px; font-weight:800; background:#f1f3f8; border-radius:0 0 4px 4px; }
-  .sumdoc .sd-note{ color:#555; font-size:11.5px; margin-top:6px; }
+  .sumdoc h2{ font-size:11.5px; margin:5px 0 2px; }
+  .sumdoc .sd-money{ display:grid; grid-template-columns:repeat(3,1fr); border:1.5px solid #222; border-radius:6px; margin:3px 0 7px; overflow:hidden; }
+  .sumdoc .sd-money > div{ padding:5px 6px; text-align:center; border-left:1px solid #bbb; }
+  .sumdoc .sd-money > div:first-child{ border-left:0; }
+  .sumdoc .sd-money span{ display:block; font-size:10px; color:#444; }
+  .sumdoc .sd-money b{ display:block; font-size:13px; font-variant-numeric:tabular-nums; }
+  .sumdoc .sd-money > div:last-child{ background:#f1f3f8; }
+  .sumdoc .sd-money > div:last-child b{ font-size:14px; }
+  .sumdoc .sd-note{ color:#555; font-size:9.5px; margin-top:2px; }
   .sumdoc .sd-wrap{ overflow-x:auto; }
   @media print {
     body.print-bz > *:not(#bz-sum){ display:none !important; }
@@ -1422,22 +1428,20 @@ function bzShowSummary(r, fromBoot, stale){
   if (!stale) $('bz-sum').scrollTop = 0;
 }
 function bzSummaryHtml(r){
+  /* ฉบับย่อ: หัว → ยอดเงินสามช่อง → จำนวนสินค้า (รหัสอย่างเดียว ไม่มีชื่อ) → แยกตามทีม → บรรทัดหมายเหตุเดียว */
   const c = r.campaign, t = r.totals, pt = r.productTotals;
+  const free = p => [p.freeCT ? sumQ(p.freeCT) + ' ลัง' : '', p.freePK ? sumQ(p.freePK) + ' แพ็ค' : '', p.freePC ? sumQ(p.freePC) + ' ชิ้น' : ''].filter(Boolean).join(' ') || '–';
+  const prodRows = (r.products || []).map(p => '<tr><td class="c">' + esc(p.code || p.productId) + '</td><td class="n">' + sumQ(p.CT) + '</td><td class="n">' + sumQ(p.PK) + '</td><td class="n">' + sumQ(p.PC) + '</td><td class="c">' + free(p) + '</td></tr>').join('');
   const teamRows = (r.teams || []).map(x => '<tr><td>' + esc(x.name || x.code) + '</td><td class="n">' + bzN(x.bills) + '</td><td class="n">' + baht(x.exVat) + '</td><td class="n">' + baht(x.vat) + '</td><td class="n">' + baht(x.total) + '</td></tr>').join('');
-  const free = p => [p.freeCT ? sumQ(p.freeCT) + ' ลัง' : '', p.freePK ? sumQ(p.freePK) + ' แพ็ค' : '', p.freePC ? sumQ(p.freePC) + ' ชิ้น' : ''].filter(Boolean).join(' · ') || '–';
-  const prodRows = (r.products || []).map(p => '<tr><td>' + esc(p.code) + '</td><td>' + esc(p.name) + '</td><td class="n">' + sumQ(p.CT) + '</td><td class="n">' + sumQ(p.PK) + '</td><td class="n">' + sumQ(p.PC) + '</td><td class="n">' + sumQ(p.baseQty) + '</td><td>' + free(p) + '</td></tr>').join('');
-  return '<h1>ใบสรุปยอดขายโครงการ ' + esc(c.name) + '</h1>' +
-    '<div class="sd-sub">' + esc(c.tenantName || '') + ' · ช่วงโครงการ ' + esc(c.startDate) + ' ถึง ' + esc(c.endDate) + ' · พิมพ์เมื่อ ' + esc(String(r.printedAt || '').slice(0, 16)) + '</div>' +
-    '<h2>ยอดเงินที่ขายได้ (' + bzN(t.bills) + ' บิล)</h2>' +
-    '<div class="sd-money"><div><span>ยอดขายก่อน VAT</span><b>฿' + baht(t.exVat) + '</b></div><div><span>VAT</span><b>฿' + baht(t.vat) + '</b></div><div><span>รวม VAT</span><b>฿' + baht(t.total) + '</b></div></div>' +
-    (teamRows ? '<h2>แยกตามทีม</h2><div class="sd-wrap"><table><thead><tr><th>ทีม</th><th>บิล</th><th>ก่อน VAT</th><th>VAT</th><th>รวม VAT</th></tr></thead><tbody>' + teamRows + '</tbody>' +
-      '<tfoot><tr><td>รวมทุกทีม</td><td class="n">' + bzN(t.bills) + '</td><td class="n">' + baht(t.exVat) + '</td><td class="n">' + baht(t.vat) + '</td><td class="n">' + baht(t.total) + '</td></tr></tfoot></table></div>' : '') +
-    '<h2>จำนวนสินค้าที่ขายได้</h2>' +
-    (prodRows ? '<div class="sd-wrap"><table><thead><tr><th>รหัส</th><th>สินค้า</th><th>ลัง</th><th>แพ็ค</th><th>ชิ้น</th><th>รวม (ชิ้น)</th><th>ของแถม</th></tr></thead><tbody>' + prodRows + '</tbody>' +
-      '<tfoot><tr><td colspan="2">รวมทุกรายการ</td><td class="n">' + sumQ(pt.CT) + '</td><td class="n">' + sumQ(pt.PK) + '</td><td class="n">' + sumQ(pt.PC) + '</td><td class="n">' + sumQ(pt.baseQty) + '</td><td>' + free(pt) + '</td></tr></tfoot></table></div>'
-      : '<div class="sd-note">ยังไม่มีสินค้าที่ขายในโครงการนี้</div>') +
-    '<div class="sd-note">' + esc(r.basis || '') + ' · จำนวนแยกตามหน่วยที่ขายจริง (ลัง/แพ็ค/ชิ้น) ไม่แปลงรวมกัน ส่วน "รวม (ชิ้น)" แปลงเป็นหน่วยฐานทั้งหมดแล้ว · ของแถมแยกไว้ ไม่นับในจำนวนที่ขาย' +
-      (r.drafts ? ' · มีบิลร่างที่ยังไม่ยืนยัน ' + bzN(r.drafts) + ' ใบ (ไม่นับในใบนี้)' : '') + '</div>';
+  return '<h1>สรุปยอดขาย ' + esc(c.name) + '</h1>' +
+    '<div class="sd-sub">' + esc(c.tenantName || '') + ' · ' + esc(c.startDate) + ' ถึง ' + esc(c.endDate) + ' · ' + bzN(t.bills) + ' บิล · พิมพ์ ' + esc(String(r.printedAt || '').slice(0, 16)) + '</div>' +
+    '<div class="sd-money"><div><span>ก่อน VAT</span><b>' + baht(t.exVat) + '</b></div><div><span>VAT</span><b>' + baht(t.vat) + '</b></div><div><span>รวม VAT</span><b>' + baht(t.total) + '</b></div></div>' +
+    '<h2>จำนวนสินค้าที่ขาย</h2>' +
+    (prodRows ? '<table><thead><tr><th>รหัส</th><th>ลัง</th><th>แพ็ค</th><th>ชิ้น</th><th>แถม</th></tr></thead><tbody>' + prodRows + '</tbody>' +
+      '<tfoot><tr><td class="c">รวม</td><td class="n">' + sumQ(pt.CT) + '</td><td class="n">' + sumQ(pt.PK) + '</td><td class="n">' + sumQ(pt.PC) + '</td><td class="c">' + free(pt) + '</td></tr></tfoot></table>'
+      : '<div class="sd-note">ยังไม่มีสินค้าที่ขาย</div>') +
+    (teamRows ? '<h2>แยกตามทีม</h2><table><thead><tr><th>ทีม</th><th>บิล</th><th>ก่อน VAT</th><th>VAT</th><th>รวม VAT</th></tr></thead><tbody>' + teamRows + '</tbody></table>' : '') +
+    '<div class="sd-note">บิลที่ยืนยันแล้ว ไม่รวมยกเลิก/ปฏิเสธ · จำนวนแยกตามหน่วยที่ขายจริง · ของแถมแยกไว้' + (r.drafts ? ' · บิลร่าง ' + bzN(r.drafts) + ' ใบ ไม่นับ' : '') + '</div>';
 }
 function bzSumClose(){
   $('bz-sum').classList.add('hidden'); document.body.classList.remove('print-bz');
