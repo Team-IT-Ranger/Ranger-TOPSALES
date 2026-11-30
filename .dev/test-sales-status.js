@@ -402,6 +402,14 @@ const resOf = oid => WH.stock_reservations.filter(x => String(x.order_id) === St
 eq('ตั้งต้น: ใบ 40 จองของ 101 ไว้ 24 หน่วยฐาน', resOf(40), [['101', 24]]);
 
 fails('ใบที่ยังไม่อยู่ขั้น "บันทึกรับงานแล้ว" แก้ไม่ได้', ctx.editSalesOrderAdmin(S, { id: 2, items: [{ productId: '101', unitCode: 'CT', qty: 1 }] }), /เฉพาะใบที่/);
+/* ★ ตัวซ่อมราคา BLITZ แก้ใบที่ยังรออนุมัติได้โดยไม่ต้องกดอนุมัติก่อน (opts.allowConfirmed) — ปุ่มแก้ของศูนย์ยังจำกัดที่ขั้นอนุมัติเหมือนเดิม */
+t.sales_orders.push({ record_id: 42, order_code: 'SO-ED-3', customer_id: 1, total: 800, payment_method: 'credit_term',
+  fulfillment_type: 'office_delivery', status: 'confirmed', payment_status: 'unpaid', paid_amount: 0, created_at: '2026-10-01 09:10:00' });
+t.order_items.push({ record_id: 420, order_id: 42, product_id: '101', qty: 2, unit_code: 'CT', base_qty: 24, is_free: 0 });
+fails('ใบรออนุมัติ: ปุ่มแก้ปกติของศูนย์ยังแก้ไม่ได้ (กติกาเดิมไม่เปลี่ยน)', ctx.editSalesOrderAdmin(S, { id: 42, items: [{ productId: '101', unitCode: 'CT', qty: 1 }] }), /เฉพาะใบที่/);
+let ec = ctx._editSalesOrderCore(S, { id: 42, items: [{ productId: '101', unitCode: 'CT', qty: 1 }] }, 'T1', { allowConfirmed: true });
+eq('★ ตัวซ่อม (allowConfirmed) แก้ใบรออนุมัติได้ · สถานะยังเป็นรออนุมัติ ไม่ถูกขยับ', [ec.success, t.sales_orders.find(o => o.record_id === 42).status], [true, 'confirmed']);
+fails('allowConfirmed ไม่ได้เปิดทางให้ขั้นอื่น (ใบที่ส่งเสร็จแล้วยังแก้ไม่ได้)', ctx._editSalesOrderCore(S, { id: 2, items: [{ productId: '101', unitCode: 'CT', qty: 1 }] }, 'T1', { allowConfirmed: true }), /เฉพาะใบที่/);
 fails('ใบที่รับชำระแล้วแก้ไม่ได้', ctx.editSalesOrderAdmin(S, { id: 41, items: [{ productId: '101', unitCode: 'CT', qty: 1 }] }), /รับชำระเงินแล้ว/);
 fails('ไม่มีรายการ → ปฏิเสธ', ctx.editSalesOrderAdmin(S, { id: 40, items: [] }), /อย่างน้อย 1/);
 fails('วันนัดส่งรูปแบบผิด → ปฏิเสธ', ctx.editSalesOrderAdmin(S, { id: 40, items: [{ productId: '101', unitCode: 'CT', qty: 1 }], requestedDeliveryDate: '5/10/2026' }), /yyyy-MM-dd/);

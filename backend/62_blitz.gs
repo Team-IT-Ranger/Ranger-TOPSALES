@@ -908,9 +908,9 @@ function getBlitzChart(user, payload) {
  *  เกิดจากบั๊กที่ผู้ป้อนบิลเลือก "ลูกค้าทั่วไป" แล้วตกไปราคาตั้งต่อหน่วย (ดู getPricingContextForBlitzFallback)
  *  ★ คิดซ้ำผ่าน `_priceSaleCart` ตัวเดียวกับตอนขาย (forceCash + tenantId) จึงตัดสินด้วยกติกาเดียวกันเป๊ะ ไม่ใช่เขียนสูตรเทียบชุดที่สอง
  *  ★ ของแถมไม่ส่งเข้าไปคิด (ระบบคิดของแถมให้เองจากรายการที่ซื้อ) · บิลที่ยังเป็นร่าง/ยกเลิก/ปฏิเสธไม่ตรวจ
- *  fixPath บอกว่าซ่อมทางไหนได้: 'edit' = อยู่ขั้น "อนุมัติ/เตรียมจัดส่ง" และยังไม่รับเงิน/ไม่มีใบกำกับ แก้รายการคิดราคาใหม่ได้เลย ·
- *  'accept' = ยังอยู่ขั้น "รออนุมัติ" (ยังไม่ออกเอกสารอะไร) → ให้ศูนย์กด "รับงาน" ก่อน แล้วค่อยซ่อมเป็น 'edit' (ระบบแก้รายการได้เฉพาะขั้นรับงานแล้ว ไม่ข้ามขั้นให้เอง) ·
- *  'note' = ออกใบกำกับ/รับเงิน/เลยขั้นไปแล้ว ต้องใช้ใบลดหนี้/เพิ่มหนี้ */
+ *  fixPath บอกว่าซ่อมทางไหนได้: 'edit' = ยังอยู่ขั้น "รออนุมัติ/อนุมัติ" และยังไม่รับเงิน/ไม่มีใบกำกับ → แก้รายการคิดราคาใหม่ได้เลย โดยไม่ขยับสถานะ
+ *  (ตัวซ่อมส่ง allowConfirmed ให้ _editSalesOrderCore · ไม่ต้องให้ศูนย์กดอนุมัติก่อน — การอนุมัติคือการตัดสินใจจะส่งของ ไม่ใช่ขั้นตอนของการแก้ราคา) ·
+ *  'note' = ออกใบกำกับ/รับเงิน/เลยขั้นอนุมัติไปแล้ว ต้องใช้ใบลดหนี้/เพิ่มหนี้ */
 function auditBlitzBillPrices(session, payload) {
   var err = _requirePermission(session, 'staff', 'view'); if (err) return err;
   payload = payload || {};
@@ -945,12 +945,12 @@ function _bzAuditCore(camp, tol) {
     sumGap += gap;
     out.push({ id: String(o.record_id), code: String(o.order_code || ''), createdAt: safeDateStr(o.created_at), status: st, customerId: cu, noShop: noShop,
       noGroup: !noShop && !custGroup[cu], paid: Number(o.paid_amount) || 0, taxInvoiceNo: String(o.tax_invoice_no || ''), stored: stored, expected: expected, gap: gap,
-      fixPath: (Number(o.paid_amount) > 0 || String(o.tax_invoice_no || '')) ? 'note' : (st === 'accepted' ? 'edit' : ((st === 'confirmed' || st === 'pending_delivery') ? 'accept' : 'note')),
+      fixPath: (Number(o.paid_amount) > 0 || String(o.tax_invoice_no || '')) ? 'note' : ((st === 'accepted' || st === 'confirmed' || st === 'pending_delivery') ? 'edit' : 'note'),
       teamId: String(o.team_id || '') });
   });
   out.sort(function(a, b) { return String(a.createdAt || '').localeCompare(String(b.createdAt || '')); });
   return { success: true, campaign: { id: cid, name: String(camp.name || '') }, checked: checked, wrong: out.length, totalGap: Math.round(sumGap * 100) / 100,
-    editable: out.filter(function(x) { return x.fixPath === 'edit'; }).length, needAccept: out.filter(function(x) { return x.fixPath === 'accept'; }).length, bills: out,
+    editable: out.filter(function(x) { return x.fixPath === 'edit'; }).length, bills: out,
     basis: 'ยอดที่บันทึก (รวมภาษี) เทียบกับยอดที่คิดใหม่ด้วยกติกา BLITZ (ชุดราคาเงินสด) · gap บวก = เก็บเกินกว่าที่ควร' };
 }
 
@@ -959,7 +959,7 @@ function _bzAuditCore(camp, tol) {
    · runAuditBlitzBillPrices   = ดูอย่างเดียว ไม่แก้อะไร
    · runRepairBlitzBillPrices  = ซ่อมใบที่แก้ได้ — **ไม่เขียนอะไรจนกว่าจะแก้ BZ_FIX.commit เป็น true** (ค่าเริ่มต้นแสดงว่าจะซ่อมอะไรบ้าง)
    editor รันโค้ดที่ HEAD ของโปรเจกต์ (หลัง clasp push) จึงไม่ต้อง Deploy → New version
-   ★ ซ่อมได้เฉพาะ fixPath='edit' (ยังอยู่ขั้นอนุมัติ/เตรียมจัดส่ง ยังไม่รับเงิน ไม่มีใบกำกับ) ผ่าน _editSalesOrderCore ตัวเดียวกับที่ศูนย์ใช้
+   ★ ซ่อมได้เฉพาะ fixPath='edit' (ยังอยู่ขั้นรออนุมัติ/อนุมัติ ยังไม่รับเงิน ไม่มีใบกำกับ) ผ่าน _editSalesOrderCore ตัวเดียวกับที่ศูนย์ใช้ (ไม่ต้องกดอนุมัติก่อน)
    ใบที่ออกใบกำกับ/รับเงินแล้วไม่แตะ — ต้องออกใบลดหนี้ที่เมนู 1.1.3 */
 var BZ_FIX = {
   campaignId: '',   // ว่าง = แคมเปญที่กำลังแข่ง ไม่มี = แคมเปญล่าสุด
@@ -977,7 +977,7 @@ function _bzPickCampaignForFix() {
 function _bzFmt(n) { return n == null ? '-' : (Math.round(Number(n) * 100) / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
 function _bzLogAudit(r) {
   Logger.log('แคมเปญ ' + r.campaign.name + ' · ตรวจ ' + r.checked + ' บิล · ราคาไม่ตรง ' + r.wrong + ' บิล · ส่วนต่างรวม ' + _bzFmt(r.totalGap) + ' บาท (บวก = เก็บเกิน)');
-  Logger.log('แก้ได้เลย (edit) ' + r.editable + ' · รอศูนย์กด "รับงาน" ก่อนแล้วซ่อมได้ (accept) ' + r.needAccept + ' · ต้องใช้ใบลดหนี้/เพิ่มหนี้ (note) ' + (r.wrong - r.editable - r.needAccept));
+  Logger.log('ซ่อมด้วยการแก้รายการได้เลย (edit) ' + r.editable + ' · ต้องใช้ใบลดหนี้/เพิ่มหนี้ (note) ' + (r.wrong - r.editable));
   r.bills.forEach(function(b) {
     Logger.log([b.code, String(b.createdAt || '').substring(0, 16), b.status, b.noShop ? 'ลูกค้าทั่วไป' : (b.noGroup ? 'ร้านไม่มีกลุ่ม #' + b.customerId : '#' + b.customerId),
       'บันทึก ' + _bzFmt(b.stored), 'ควรได้ ' + _bzFmt(b.expected), 'ต่าง ' + _bzFmt(b.gap), b.reason ? 'คิดไม่ได้: ' + b.reason : b.fixPath].join(' | '));
@@ -1004,7 +1004,7 @@ function runRepairBlitzBillPrices() {
   todo.forEach(function(b) {
     var items = tenantRowsWhere(tenantId, 'order_items', 'order_id', b.id).filter(function(it) { return !(isFlagOn(it.is_free) || Number(it.is_free) === 1); })
       .map(function(it) { return { productId: String(it.product_id), unitCode: it.unit_code, qty: parseInt(it.qty) || 0 }; });
-    var res = _withDocLock(function() { return _editSalesOrderCore(sess, { id: b.id, items: items }, tenantId); });
+    var res = _withDocLock(function() { return _editSalesOrderCore(sess, { id: b.id, items: items }, tenantId, { allowConfirmed: true }); });
     if (res && res.success) { ok++; Logger.log('  ✓ ' + b.code + ' ' + _bzFmt(b.stored) + ' → ' + _bzFmt(res.total)); }
     else { bad++; Logger.log('  ✗ ' + b.code + ' ' + ((res && res.message) || 'ไม่สำเร็จ')); }
   });

@@ -731,12 +731,14 @@ function editSalesOrderAdmin(session, payload) {
   return _withDocLock(function() { return _editSalesOrderCore(session, payload, tenantId); });
 }
 
-function _editSalesOrderCore(session, payload, tenantId) {
+/** opts.allowConfirmed = ยอมให้แก้ใบที่ยังอยู่ขั้น "รออนุมัติ" ด้วย (ใช้เฉพาะตัวซ่อมราคา BLITZ ใน 62_blitz.gs — ปุ่มแก้ของศูนย์ยังจำกัดที่ขั้นอนุมัติแล้วเหมือนเดิม)
+ *  สถานะไม่ถูกขยับ ยอดจองคิดใหม่ตามขั้นเดิม จึงไม่มีผลข้างเคียงต่อสต็อก/เอกสาร */
+function _editSalesOrderCore(session, payload, tenantId, opts) {
   var order = null;
   order = tenantRowById(tenantId, 'sales_orders', payload.id);
   if (!order) return { success: false, message: 'ไม่พบบิลขายนี้' };
   var from = _soStatusOf(order);
-  if (from !== SO_ACCEPTED) {
+  if (from !== SO_ACCEPTED && !(opts && opts.allowConfirmed && from === SO_CONFIRMED)) {
     return { success: false, message: 'แก้ไขรายการได้เฉพาะใบที่ "' + SO_STATUS_LABELS[SO_ACCEPTED] + '" — ตอนนี้ใบนี้อยู่ขั้น "' + SO_STATUS_LABELS[from] + '"' };
   }
   if ((parseFloat(order.paid_amount) || 0) > 0) {

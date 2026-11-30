@@ -627,11 +627,10 @@ reset();
   eq('ตรวจเฉพาะบิลแคมเปญที่ไม่ใช่ร่าง/ยกเลิก (4 ใบ)', r.checked, 4);
   eq('★ เจอ 3 ใบที่ราคาไม่ตรง (ลูกค้าทั่วไป + ร้านไม่มีกลุ่ม) ไม่นับใบที่ถูกแล้ว', r.bills.map(b => b.code), ['SO-2', 'SO-3', 'SO-7']);
   eq('ผลต่างเป็นบวก = เก็บเกิน · รวมยอด', [r.bills[0].gap, r.bills[1].gap, r.totalGap], [100, 100, 300]);
-  eq('★ อนุมัติแล้ว → edit · ที่ออกใบ/รับเงินแล้ว → note · ยังรออนุมัติ → accept (กดรับงานก่อน)', r.bills.map(b => b.fixPath), ['edit', 'note', 'accept']);
-  eq('นับใบที่ต้องรับงานก่อน', r.needAccept, 1);
+  eq('★ อนุมัติแล้ว/ยังรออนุมัติ (ไม่มีเอกสาร ไม่มีเงิน) → edit ทั้งคู่ · ที่ออกใบ/รับเงินแล้ว → note', r.bills.map(b => b.fixPath), ['edit', 'note', 'edit']);
   eq('ระบุว่าเป็นลูกค้าทั่วไป / ร้านไม่มีกลุ่ม', [r.bills[0].noShop, r.bills[1].noGroup], [true, true]);
   eq('ของแถมไม่ถูกส่งไปคิดราคาซ้ำ', sawFree, false);
-  eq('นับใบที่แก้ได้', r.editable, 1);
+  eq('นับใบที่แก้ได้', r.editable, 2);
   eq('อ่านอย่างเดียว ไม่แก้ยอดบิลเดิม', T.sales_orders.map(o => o.total).join(), '1100,1200,1200,1200,1200,1200,1200');
   eq('router ลงทะเบียน action', /auditBlitzBillPrices:\s*auditBlitzBillPrices/.test(B('05_router.gs')), true);
   ctx._priceSaleCart = (cust, raw) => ({ success: false, message: 'ไม่มีราคาสำหรับสินค้านี้' });
@@ -658,10 +657,11 @@ reset();
   ctx.ensureTenantSheetsCurrent = () => {};
   ctx.tenantRowsWhere = (tid, tab, col, val) => (T[tab] || []).filter(r => String(r[col]) === String(val));
   ctx._withDocLock = fn => fn();
-  ctx._editSalesOrderCore = (sess, payload, tid) => { edits.push({ sess, payload, tid }); return { success: true, total: 1100 }; };
+  ctx._editSalesOrderCore = (sess, payload, tid, opts) => { edits.push({ sess, payload, tid, opts }); return { success: true, total: 1100 }; };
 
   let r = ctx.runAuditBlitzBillPrices();
   eq('ตรวจจาก editor: เจอ 3 ใบ แก้ได้ 2 · ไม่ต้องมี session', [r.wrong, r.editable], [3, 2]);
+  T.sales_orders[1].status = 'confirmed';   // ใบที่ 2 ยังรออนุมัติ → ซ่อมได้โดยไม่ต้องอนุมัติก่อน
   eq('ออก log เป็นตาราง (ลูกค้าทั่วไป / ซ่อมทาง)', [logs.some(l => /SO-1 .*ลูกค้าทั่วไป.*edit/.test(l)), logs.some(l => /SO-3 .*note/.test(l))], [true, true]);
   eq('ตรวจอย่างเดียว ไม่เรียกตัวแก้บิล', edits.length, 0);
 
@@ -673,6 +673,7 @@ reset();
   r = ctx.runRepairBlitzBillPrices();
   eq('★ commit=true + onlyCode → ซ่อมเฉพาะใบเดียว', [r.committed, r.repaired, edits.map(e => e.payload.id)], [true, 1, ['2']]);
   eq('ส่งไปแก้ด้วยตัวแก้ตัวเดียวกับศูนย์ · ไม่ส่งของแถม · ระบุว่าเป็นระบบแก้', [edits[0].tid, edits[0].payload.items, edits[0].sess.adminUserId], ['T1', [{ productId: '101', unitCode: 'CT', qty: 2 }], 'system:blitz-price-fix']);
+  eq('★ ซ่อมใบที่ยังรออนุมัติได้เลย (ส่ง allowConfirmed) ไม่ต้องให้ศูนย์กดอนุมัติก่อน', edits[0].opts, { allowConfirmed: true });
 
   edits.length = 0; ctx.BZ_FIX.onlyCode = '';
   r = ctx.runRepairBlitzBillPrices();
