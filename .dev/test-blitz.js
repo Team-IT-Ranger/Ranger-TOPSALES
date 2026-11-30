@@ -437,15 +437,17 @@ eq('เรียกผ่านตัวจัดเส้นทางผู้�
 console.log('\n── กราฟสรุปหน้าแรก (blitz_chart) ──');
 reset();
 const CHART_HEAD = ['record_id','campaign_id','campaign_name','tenant_id','running','start_date','end_date','team_id','code','name','shops','new_shops','visit_shops','sales','bills','updated_at'];
-C.blitz_chart = [];
-ctx.centralSheet = n => n !== 'blitz_chart' ? { __name: n } : {
-  __name: n, getLastColumn: () => CHART_HEAD.length, getLastRow: () => 1 + C.blitz_chart.length, getMaxRows: () => 1000,
+C.blitz_chart = []; C.blitz_dash = [];
+const DASH_HEAD = ['record_id','campaign_id','updated_at','payload'];
+const sheetOf = (n, head) => ({
+  __name: n, getLastColumn: () => head.length, getLastRow: () => 1 + C[n].length, getMaxRows: () => 1000,
   getRange: (r0, c0, nr) => ({
-    getValues: () => [CHART_HEAD],
-    setValues: vals => vals.forEach((v, i) => { const o = {}; CHART_HEAD.forEach((h, j) => { o[h] = v[j]; }); C.blitz_chart[r0 - 2 + i] = o; }),
-    clearContent: () => { C.blitz_chart.splice(r0 - 2, nr); }
+    getValues: () => [head],
+    setValues: vals => vals.forEach((v, i) => { const o = {}; head.forEach((h, j) => { o[h] = v[j]; }); C[n][r0 - 2 + i] = o; }),
+    clearContent: () => { C[n].splice(r0 - 2, nr); }
   })
-};
+});
+ctx.centralSheet = n => n === 'blitz_chart' ? sheetOf(n, CHART_HEAD) : n === 'blitz_dash' ? sheetOf(n, DASH_HEAD) : { __name: n };
 ctx.centralInvalidate = () => {};
 const store = {};
 ctx.CacheService = { getScriptCache: () => ({ get: k => (store[k] === undefined ? null : store[k]), put: (k, v) => { store[k] = v; }, remove: k => { delete store[k]; } }) };
@@ -526,6 +528,73 @@ eq('  ไม่แตะ trigger ของงานอื่น', triggers.some(
 eq('  เอาออกได้', [ctx.removeBlitzChartTrigger().removed, triggers.length], [1, 1]);
 eq('action ลงทะเบียนใน ACTION_MAP (แอปมือถือของพนักงานที่อนุมัติแล้ว ไม่ใช่กลุ่มผู้อำนวยการ)', /getBlitzChart:\s+getBlitzChart/.test(B('05_router.gs')) && !ctx.BLITZ_VIEWER_ACTION_MAP.getBlitzChart, true);
 
+
+// ═══ แดชบอร์ดอ่านจากตารางสรุป (blitz_dash) — 30 พ.ย. 2026 ═══
+console.log('\n── แดชบอร์ดอ่านจากตารางสรุป (blitz_dash) ──');
+camp1.end_date = '2026-10-05'; camp1.status = 'active';
+delete store.bzchart_inline; Object.keys(store).forEach(k => { if (/^bzdash/.test(k)) delete store[k]; });
+rf = ctx.refreshBlitzChartSummary();
+eq('★ รอบสรุปเขียนแดชบอร์ดเต็มรูปด้วย: 1 แถวต่อแคมเปญ', [C.blitz_dash.length, C.blitz_dash.map(r => r.campaign_id).sort().join()], [2, [cc1, cc2].sort().join()]);
+eq('  payload เป็น JSON แดชบอร์ดเต็ม (5 ทีม · มียอดรวม)', (() => { const o = JSON.parse(C.blitz_dash.find(r => r.campaign_id === cc1).payload); return [o.teams.length, o.totals.sales]; })(), [5, 150]);
+
+builds = 0;
+let dd = ctx.getBlitzDashboardAdmin(session, { campaignId: cc1 });
+eq('★ เปิดแดชบอร์ดปกติ อ่านจากตารางสรุป ไม่คำนวณสด (นี่คือที่มาของความเร็ว)', [dd.success, dd.fromSummary, builds], [true, true, 0]);
+eq('  ตัวเลขเท่ากับที่คำนวณสดเป๊ะ (ทีม A ยอด 150 · 2 ร้าน · 2 บิล)', (() => { const a = dd.teams.find(t => t.code === 'A'); return [a.sales, a.shops, a.bills, dd.totals.sales]; })(), [150, 2, 2, 150]);
+eq('  ผู้อำนวยการก็ได้จากสรุปเหมือนกัน (getBlitzDashboard)', (() => {
+  C.blitz_members.push({ record_id: 9001, campaign_id: cc1, team_id: '', line_user_id: 'U-dir9', name: 'ผอ.', role: 'director' });
+  builds = 0; const r = ctx.getBlitzDashboard('U-dir9', {}); return [r.success, r.fromSummary, builds, r.campaigns.length];
+})(), [true, true, 0, 1]);
+
+builds = 0;
+dd = ctx.getBlitzDashboardAdmin(session, { campaignId: cc1, refresh: true });
+eq('ปุ่มรีเฟรช (refresh:true) = คำนวณสดเสมอ ไม่ใช้สรุป', [dd.success, !!dd.fromSummary, builds > 0], [true, false, true]);
+
+// แก้ทีม → สรุปเก่าถูกเมิน จนกว่ารอบสรุปถัดไป
+const sleep = ms => { const t = Date.now() + ms; while (Date.now() < t); };
+sleep(1100);
+const sv = ctx.saveBlitzTeam(session, { id: cA.record_id, targetSales: 777 });
+builds = 0;
+dd = ctx.getBlitzDashboardAdmin(session, { campaignId: cc1 });
+eq('★ แก้เป้าทีมแล้ว แดชบอร์ดไม่โชว์ของเดิมจากสรุป — คิดสดและเห็นเป้าใหม่ทันที', [sv.success, !!dd.fromSummary, builds > 0, dd.teams.find(t => t.code === 'A').targetSales], [true, false, true, 777]);
+sleep(1100);
+delete store.bzdash_dirty_x;
+ctx.refreshBlitzChartSummary();
+builds = 0;
+dd = ctx.getBlitzDashboardAdmin(session, { campaignId: cc1 });
+eq('  รอบสรุปถัดไปเขียนใหม่แล้ว → กลับมาอ่านจากสรุปได้ และมีเป้าใหม่', [dd.fromSummary, builds, dd.teams.find(t => t.code === 'A').targetSales], [true, 0, 777]);
+
+// ถอด/เพิ่มสมาชิกก็ทำให้สรุปเก่าเช่นกัน
+sleep(1100);
+ctx.saveBlitzMember(session, { campaignId: cc1, teamId: String(cA.record_id), role: 'member', name: 'สมาชิกใหม่' });
+builds = 0;
+dd = ctx.getBlitzDashboardAdmin(session, { campaignId: cc1 });
+eq('เพิ่มสมาชิกทีม → คิดสด เห็นชื่อใหม่ทันที', [!!dd.fromSummary, dd.teams.find(t => t.code === 'A').members.indexOf('สมาชิกใหม่') >= 0], [false, true]);
+
+// สรุปเก่าเกิน → คิดสด
+sleep(1100);
+ctx.refreshBlitzChartSummary();
+C.blitz_dash.forEach(r => { r.updated_at = '2000-01-01 00:00:00'; });
+builds = 0;
+dd = ctx.getBlitzDashboardAdmin(session, { campaignId: cc1 });
+eq('สรุปเก่าเกิน 12 นาที (trigger ตาย) → คิดสดเอง ไม่โชว์ของเก่า', [!!dd.fromSummary, builds > 0, dd.success], [false, true, true]);
+// ตารางว่าง/ไม่มีแถวของแคมเปญนี้
+C.blitz_dash.length = 0;
+dd = ctx.getBlitzDashboardAdmin(session, { campaignId: cc1 });
+eq('ตารางสรุปว่าง → คิดสดเหมือนเดิม ไม่พัง', [dd.success, !!dd.fromSummary, dd.teams.length], [true, false, 5]);
+// ใหญ่เกินเซลล์ → ไม่เก็บ payload (ว่าง) แล้วคิดสด
+sleep(1100);
+const maxWas = ctx.BZ_DASH_MAX; ctx.BZ_DASH_MAX = 50;
+ctx.refreshBlitzChartSummary();
+ctx.BZ_DASH_MAX = maxWas;
+eq('★ ใหญ่เกินเซลล์ 50,000 ตัวอักษร → ไม่เขียนแดชบอร์ดลงเซลล์ (ไม่ให้ชีตตัดทิ้งครึ่งๆ) · กราฟยังได้ครบ', [C.blitz_dash.every(r => r.payload === ''), C.blitz_chart.length > 0], [true, true]);
+builds = 0;
+dd = ctx.getBlitzDashboardAdmin(session, { campaignId: cc1 });
+eq('  แล้วผู้ใช้ยังเห็นแดชบอร์ด (คิดสด)', [dd.success, !!dd.fromSummary, builds > 0], [true, false, true]);
+eq('การเขียน blitz_dash ล้มเหลวต้องไม่ทำให้กราฟเสีย', (() => {
+  const orig = ctx.centralSheet; ctx.centralSheet = n => { if (n === 'blitz_dash') throw new Error('boom'); return orig(n); };
+  sleep(1100); const r = ctx.refreshBlitzChartSummary(); ctx.centralSheet = orig; return [r.success, C.blitz_chart.length > 0];
+})(), [true, true]);
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

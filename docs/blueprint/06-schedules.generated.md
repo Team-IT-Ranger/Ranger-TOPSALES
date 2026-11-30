@@ -2,7 +2,7 @@
      เพิ่ม action / ตาราง / โมดูล / เอกสารใหม่แล้ว รันตัวนี้ซ้ำ แบบจะตามเอง -->
 # แผ่น 06 — รายการประกอบแบบ (สร้างจากโค้ด)
 
-> สร้างเมื่อ 2026-11-28 จากโค้ดใน repo นี้ · `node .dev/gen-blueprint.js` เพื่อสร้างใหม่
+> สร้างเมื่อ 2026-11-30 จากโค้ดใน repo นี้ · `node .dev/gen-blueprint.js` เพื่อสร้างใหม่
 > · `node .dev/gen-blueprint.js --check` เพื่อเช็คว่าแบบยังตรงกับโค้ดอยู่
 
 แผ่นนี้ตอบคำถาม **"มีอะไรอยู่บ้าง"** · ส่วน **"ทำไมและห้ามแตะอะไร"** อยู่ในแผ่น
@@ -12,11 +12,11 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,101 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,762 |
-| แอปมือถือ (LIFF) | `frontend-mobile/` | 2,733 |
-| ตารางข้อมูล | 72 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
-| Action | 18 มือถือ + 231 แอดมิน |  |
+| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,322 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,767 |
+| แอปมือถือ (LIFF) | `frontend-mobile/` | 2,893 |
+| ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
+| Action | 19 มือถือ + 231 แอดมิน |  |
 
 ## B. ไฟล์ backend — ผังพื้นแบบละเอียด
 
@@ -24,12 +24,12 @@
 
 | ไฟล์ | บรรทัด | หัวเรื่องในไฟล์ |
 |---|---|---|
-| `00_setup_sheets.gs` | 589 | SETUP: CENTRAL SHEET |
+| `00_setup_sheets.gs` | 594 | SETUP: CENTRAL SHEET |
 | `01_config.gs` | 26 | CONFIG |
 | `02_helpers.gs` | 533 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 260 | AUTH |
-| `05_router.gs` | 358 | ROUTER |
+| `05_router.gs` | 360 | ROUTER |
 | `06_bootstrap.gs` | 351 | BOOTSTRAP / DASHBOARD (Mobile App) |
 | `07_sales.gs` | 437 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
@@ -86,7 +86,7 @@
 | `59_dashboard_export.gs` | 434 | ส่งยอดขายออกเป็นไฟล์กลางของ Dashboard บริษัท (CSV ต่อตัวแทน) |
 | `60_sales_facts.gs` | 245 | ยอดขายรายบรรทัด — แหล่งความจริงชุดเดียวของทั้งระบบ |
 | `61_staff_approval.gs` | 564 | อนุมัติผู้ใช้งานแอปมือถือผ่าน LINE (25 พ.ย. 2026) |
-| `62_blitz.gs` | 707 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
+| `62_blitz.gs` | 921 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -105,6 +105,7 @@
 | `cancelMySalesOrder` | `34_sales_status.gs` | — |  |
 | `checkInVisit` | `09_visits.gs` | — |  |
 | `confirmSalesOrder` | `34_sales_status.gs` | — |  |
+| `getBlitzChart` | `62_blitz.gs` | — |  |
 | `getBootstrap` | `06_bootstrap.gs` | — |  |
 | `getDashboard` | `06_bootstrap.gs` | — |  |
 | `getRecentSales` | `06_bootstrap.gs` | — |  |
@@ -388,6 +389,8 @@
 | `billing_note_items` | 7 |  | `record_id` `note_id` `invoice_id` `invoice_no` `invoice_date` `due_date` `amount` |
 | `billing_notes` | 12 |  | `record_id` `tenant_id` `note_no` `customer_id` `note_date` `due_date` `invoice_count` `total` `status` `note` `created_by` `created_at` |
 | `blitz_campaigns` | 10 | ✓ | `record_id` `code` `name` `tenant_id` `start_date` `end_date` `status` `cash_price` `created_at` `created_by` |
+| `blitz_chart` | 16 | ✓ | `record_id` `campaign_id` `campaign_name` `tenant_id` `running` `start_date` `end_date` `team_id` `code` `name` `shops` `new_shops` `visit_shops` `sales` `bills` `updated_at` |
+| `blitz_dash` | 4 | ✓ | `record_id` `campaign_id` `updated_at` `payload` |
 | `blitz_members` | 7 | ✓ | `record_id` `campaign_id` `team_id` `line_user_id` `name` `role` `created_at` |
 | `blitz_teams` | 6 | ✓ | `record_id` `campaign_id` `code` `name` `target_sales` `target_shops` |
 | `central_doc_counters` | 3 |  | `doc_type` `period_key` `last_number` |
@@ -595,7 +598,7 @@
 |---|---|---|
 | `.dev/test-address-refs.js` | หน่วย (ไม่ยิงเน็ต) | 116 |
 | `.dev/test-barcode.js` | หน่วย (ไม่ยิงเน็ต) | 111 |
-| `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 407 |
+| `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 601 |
 | `.dev/test-bot-line.js` | หน่วย (ไม่ยิงเน็ต) | 698 |
 | `.dev/test-cancel-guard.js` | หน่วย (ไม่ยิงเน็ต) | 144 |
 | `.dev/test-customer-bulk.js` | หน่วย (ไม่ยิงเน็ต) | 191 |

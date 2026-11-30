@@ -214,6 +214,7 @@ function saveBlitzCampaign(session, payload) {
       var cur = _bzCampaignOf(id);
       if (!cur || String(cur.tenant_id) !== T.tenantId) return { success: false, message: 'ไม่พบแคมเปญนี้' };
       centralUpdate(BZ_CAMPAIGNS, id, row);
+      _bzDashDrop(id);
       // ผู้ป้อนบิลของแคมเปญนี้ต้องเห็นสถานะใหม่ทันที (เปิด/ปิดแคมเปญเปลี่ยนราคาและสต็อกที่ใช้)
       centralObjects(BZ_MEMBERS).forEach(function(m) { if (String(m.campaign_id) === id) _bzClearMember(String(m.line_user_id || '')); });
       return { success: true, id: id, message: 'บันทึกแคมเปญแล้ว' };
@@ -242,6 +243,7 @@ function saveBlitzTeam(session, payload) {
   if (payload.targetShops !== undefined) row.target_shops = Math.max(0, Math.floor(Number(payload.targetShops) || 0));
   return _withDocLock(function() {
     centralUpdate(BZ_TEAMS, t.record_id, row);
+    _bzDashDrop(t.campaign_id);
     centralObjects(BZ_MEMBERS).forEach(function(m) { if (String(m.team_id) === String(t.record_id)) _bzClearMember(String(m.line_user_id || '')); });
     return { success: true, message: 'บันทึกทีมแล้ว' };
   });
@@ -310,6 +312,7 @@ function _bzSaveMemberCore(camp, payload) {
     if (existing) centralUpdate(BZ_MEMBERS, existing.record_id, row);
     else { row.record_id = centralNextId(BZ_MEMBERS); row.created_at = nowStr(); centralAppend(BZ_MEMBERS, row); }
     _bzClearMember(lid);
+    _bzDashDrop(camp.record_id);
     return { success: true, message: 'บันทึก ' + name + ' เป็น' + BZ_ROLES[role] + (team ? ' ทีม ' + team.code : '') + ' แล้ว' };
   });
 }
@@ -327,6 +330,7 @@ function _bzRemoveMemberCore(m) {
   return _withDocLock(function() {
     deleteRowsWhere(centralSheet(BZ_MEMBERS), 'record_id', m.record_id);
     _bzClearMember(String(m.line_user_id || ''));
+    _bzDashDrop(m.campaign_id);
     return { success: true, message: 'ถอด ' + (m.name || '') + ' ออกแล้ว' };
   });
 }
@@ -446,7 +450,38 @@ function _bzTail(tenantId, tab, startN, enough) {
   try { return _tailUntil(tenantId, tab, startN, enough); }
   catch (e) { return tenantObjectsIfExists(tenantId, tab); }
 }
-function _bzDashDrop(campId) { try { CacheService.getScriptCache().remove('bzdash_' + campId); } catch (e) {} }
+/** ล้างแดชบอร์ดของแคมเปญนี้ — ใช้ทุกครั้งที่แก้ทีม/สมาชิก/แคมเปญ (ชื่อ เป้า คนในทีมอยู่ในแดชบอร์ด)
+ *  ★ นอกจากแคช 45 วิแล้วต้องทำให้ "ตารางสรุป blitz_dash" ถือว่าเก่าด้วย — ไม่งั้นแก้เป้าทีมแล้วแดชบอร์ดยังโชว์ของเดิมได้ถึง 5 นาที
+ *  วิธี: จดเวลาที่แก้ไว้ใน cache · สรุปที่ถูกเขียนก่อนเวลานั้นไม่ถูกใช้ (ดู _bzDashFast) จนกว่ารอบสรุปถัดไปจะเขียนใหม่ */
+function _bzDashDrop(campId) {
+  try {
+    var cache = CacheService.getScriptCache();
+    cache.remove('bzdash_' + campId);
+    cache.put('bzdash_dirty_' + campId, String(Date.now()), 1800);   // 30 นาที > BZ_CHART_STALE_MIN — พ้นช่วงนั้นสรุปที่เก่าเกินถูกปฏิเสธด้วยอายุอยู่แล้ว
+  } catch (e) {}
+}
+/** แดชบอร์ดจากตารางสรุป (blitz_dash) — ไม่เปิดไฟล์ตัวแทน ไม่ไล่บิล · คืน null = ใช้ไม่ได้ (ไม่มีแถว/เก่าเกิน/มีการแก้หลังสรุป/ใหญ่เกินเซลล์) ให้ผู้เรียกคิดสดแทน */
+function _bzDashFast(camp) {
+  try {
+    var cid = String(camp.record_id), row = null;
+    centralObjects(BZ_DASH).forEach(function(r) { if (String(r.campaign_id) === cid) row = r; });
+    if (!row || !String(row.payload || '')) return null;
+    var ts = Date.parse(String(row.updated_at || '').substring(0, 19).replace(' ', 'T') + '+07:00');
+    if (isNaN(ts) || _bzAgeMin(row.updated_at) > BZ_CHART_STALE_MIN) return null;
+    var dirty = Number(CacheService.getScriptCache().get('bzdash_dirty_' + cid)) || 0;
+    if (ts <= dirty) return null;
+    var o = JSON.parse(String(row.payload));
+    if (!o || !o.teams) return null;
+    o.cached = true; o.fromSummary = true;
+    if (o.campaign) o.campaign.running = _bzActive(camp, _todayStr());   // คิดสดจากวันที่ ไม่เชื่อค่าที่เขียนไว้ (ข้ามเที่ยงคืนแล้วค่านั้นเก่าได้ถึง 5 นาที)
+    return o;
+  } catch (e) { return null; }
+}
+/** แดชบอร์ดของแคมเปญ: fresh = คิดสดเดี๋ยวนี้ (ปุ่มรีเฟรช) · ไม่งั้นอ่านตารางสรุปก่อน ใช้ไม่ได้ค่อยคิดสด (มีแคช 45 วิของมันเอง) */
+function _bzDashGet(camp, fresh) {
+  if (fresh) return _bzBuildDashboard(camp, true);
+  return _bzDashFast(camp) || _bzBuildDashboard(camp, false);
+}
 
 function _bzBuildDashboard(camp, fresh) {
   var cache = CacheService.getScriptCache(), ck = 'bzdash_' + camp.record_id;
@@ -567,7 +602,7 @@ function getBlitzDashboardAdmin(session, payload) {
   var err = _requirePermission(session, 'staff', 'view'); if (err) return err;
   payload = payload || {};
   var G = _bzCampaignForSession(session, payload.campaignId); if (G.err) return G.err;
-  return _bzBuildDashboard(G.camp, !!payload.refresh);
+  return _bzDashGet(G.camp, !!payload.refresh);
 }
 
 // ───────────────────────── ผู้อำนวยการโครงการ (แอปมือถือ — ตัวตน LINE ที่ยืนยันแล้ว ไม่ต้องเป็นพนักงานที่อนุมัติแล้ว) ─────────────────────────
@@ -595,7 +630,7 @@ function getBlitzDashboard(lineUserId, payload) {
   camps.forEach(function(c) { if (String(c.record_id) === String(payload.campaignId || '')) pick = c; });
   if (!pick) camps.forEach(function(c) { if (!pick && _bzActive(c, today)) pick = c; });
   if (!pick) pick = camps[0];
-  var out = _bzBuildDashboard(pick, !!payload.refresh);
+  var out = _bzDashGet(pick, !!payload.refresh);
   out.campaigns = camps.map(function(c) { return { id: String(c.record_id), name: String(c.name || '') }; });
   return out;
 }
@@ -736,6 +771,8 @@ function getBlitzTeamLocations(lineUserId, payload) {
    ★ ใช้ _bzBuildDashboard ตัวเดียวกับแดชบอร์ดผู้อำนวยการ — ตัวเลขจึงตรงกันเสมอ ห้ามเขียนสูตรนับชุดที่สอง
    ★ ถ้า trigger ยังไม่ได้ติดตั้ง/ตาย: getBlitzChart สรุปให้เองในคำขอนั้น (อย่างมากนาทีละครั้ง) ระบบจึงไม่พึ่ง trigger เพื่อให้ทำงานได้ */
 var BZ_CHART = 'blitz_chart';
+var BZ_DASH = 'blitz_dash';          // แดชบอร์ดเต็มรูปต่อแคมเปญ (JSON ในเซลล์เดียว) — เตรียมพร้อมกับ blitz_chart ในรอบเดียวกัน
+var BZ_DASH_MAX = 45000;             // เซลล์ของ Google Sheets จุได้ 50,000 ตัวอักษร · เกินนี้ไม่เก็บ (ผู้เรียกคิดสดแทน)
 var BZ_CHART_HANDLER = 'refreshBlitzChartSummary';
 var BZ_CHART_STALE_MIN = 12;     // เก่ากว่านี้ = trigger น่าจะไม่ทำงาน → สรุปสดให้เอง
 var BZ_CHART_KEEP_DAYS = 3;      // แคมเปญที่จบแล้วยังโชว์ผลต่ออีกกี่วัน
@@ -758,9 +795,10 @@ function _bzAgeMin(str) {
   return isNaN(t) ? 1e9 : (Date.now() - t) / 60000;
 }
 /** เขียนทับทั้งตาราง (setValues ครั้งเดียว แล้วล้างแถวส่วนเกิน) — ไม่ลบก่อนเขียน คนอ่านจึงไม่เจอช่วงตารางว่าง */
-function _bzChartWrite(rows) {
-  centralEnsureColumns(BZ_CHART);
-  var sh = centralSheet(BZ_CHART);
+function _bzChartWrite(rows) { _bzTableWrite(BZ_CHART, rows); }
+function _bzTableWrite(table, rows) {
+  centralEnsureColumns(table);
+  var sh = centralSheet(table);
   var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   var last = sh.getLastRow();
   if (rows.length) {
@@ -769,7 +807,7 @@ function _bzChartWrite(rows) {
     sh.getRange(2, 1, rows.length, headers.length).setValues(vals);
   }
   if (last > rows.length + 1) sh.getRange(rows.length + 2, 1, last - rows.length - 1, headers.length).clearContent();
-  centralInvalidate(BZ_CHART);
+  centralInvalidate(table);
 }
 
 /** ตัวที่ trigger เรียกทุก 5 นาที (และ getBlitzChart เรียกเองเมื่อสรุปเก่าเกิน) — คำนวณสรุปรายทีมของทุกแคมเปญที่ควรโชว์แล้วเขียนลง blitz_chart */
@@ -778,11 +816,14 @@ function refreshBlitzChartSummary() {
   if (cache.get('bzchart_busy')) return { success: true, skipped: true, message: 'กำลังสรุปอยู่แล้ว' };
   cache.put('bzchart_busy', '1', 120);
   try {
-    var today = _todayStr(), minEnd = _bzDayShift(-BZ_CHART_KEEP_DAYS), at = nowStr(), out = [], camps = 0;
+    var today = _todayStr(), minEnd = _bzDayShift(-BZ_CHART_KEEP_DAYS), at = nowStr(), out = [], dash = [], camps = 0;
     centralObjects(BZ_CAMPAIGNS).forEach(function(c) {
       if (!_bzChartWanted(c, today, minEnd)) return;
       camps++;
       var d = _bzBuildDashboard(c, true), running = _bzActive(c, today) ? 1 : 0;
+      var pj = JSON.stringify(d);
+      if (pj.length > BZ_DASH_MAX) { Logger.log('refreshBlitzChartSummary: แดชบอร์ดแคมเปญ ' + c.record_id + ' ใหญ่เกินเซลล์ (' + pj.length + ') — ไม่เก็บสรุป ให้คิดสดแทน'); pj = ''; }
+      dash.push({ record_id: dash.length + 1, campaign_id: String(c.record_id), updated_at: at, payload: pj });
       (d.teams || []).forEach(function(t) {
         out.push({ record_id: out.length + 1, campaign_id: String(c.record_id), campaign_name: String(c.name || ''), tenant_id: String(c.tenant_id || ''),
           running: running, start_date: _bzD(c.start_date), end_date: _bzD(c.end_date), team_id: String(t.id), code: String(t.code || ''), name: String(t.name || ''),
@@ -790,6 +831,8 @@ function refreshBlitzChartSummary() {
       });
     });
     _bzChartWrite(out);
+    // แดชบอร์ดเต็มรูปเขียนต่อท้าย — ล้มเหลวต้องไม่ทำให้กราฟที่เขียนไปแล้วเสีย (กราฟกับแดชบอร์ดเป็นของคนละหน้า)
+    try { _bzTableWrite(BZ_DASH, dash); } catch (e) { Logger.log('refreshBlitzChartSummary: เขียน blitz_dash ไม่สำเร็จ ' + e.message); }
     Logger.log('refreshBlitzChartSummary: ' + camps + ' แคมเปญ · ' + out.length + ' ทีม');
     return { success: true, campaigns: camps, rows: out.length, at: at };
   } finally { try { cache.remove('bzchart_busy'); } catch (e) {} }
