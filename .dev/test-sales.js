@@ -223,5 +223,43 @@ console.log('\n── BLITZ: บังคับราคาเงินสด �
   ctx.getPricingContextForCustomer = savedCtx; ctx.priceCart = savedPrice;
 }
 
+
+/* ══ BLITZ: ขายให้ "ลูกค้าทั่วไป"/ร้านไม่มีกลุ่ม → ต้องได้ชุดราคาเงินสดของตัวแทน ไม่ตกไปราคาตั้งต่อหน่วย (1 ธ.ค. 2026) ══ */
+console.log('\n── BLITZ: ลูกค้าทั่วไป/ร้านไม่มีกลุ่ม ใช้ชุดราคาของกลุ่มหลักตัวแทน ──');
+{
+  const saved = { c: ctx.getPricingContextForCustomer, f: ctx.getPricingContextForBlitzFallback, p: ctx.priceCart, a: ctx.applyPromotions };
+  let usedCtx = null, promoCalled = false;
+  ctx.getPricingContextForCustomer = () => null;                       // ลูกค้าทั่วไป = หาชุดราคาไม่เจอ
+  ctx.priceCart = (c) => { usedCtx = c; throw new Error('stop'); };
+  ctx.applyPromotions = (...a) => { promoCalled = true; return saved.a(...a); };
+  const asked = [];
+  ctx.getPricingContextForBlitzFallback = t => { asked.push(t); return t === 'BDC' ? { list: { name: 'ชุดหลัก BDC' } } : null; };
+  const run = opts => { usedCtx = null; promoCalled = false; try { ctx._priceSaleCart(0, [{ productId: 1, qty: 1, unitCode: 'CT' }], 'cash', true, opts); } catch (e) {} return { usedCtx, promoCalled }; };
+
+  let o = run({ forceCash: true, tenantId: 'BDC' });
+  eq('★ ทีม BLITZ + ลูกค้าทั่วไป → คิดด้วยชุดราคาของตัวแทน (ไม่ตกไปราคาตั้งต่อหน่วย)', [o.usedCtx && o.usedCtx.list.name, o.promoCalled], ['ชุดหลัก BDC', false]);
+  o = run({ forceCash: false, tenantId: 'BDC' });
+  eq('พนักงานปกติ (ไม่ใช่ BLITZ) ลูกค้าทั่วไป → ไม่แตะ ใช้ทางสำรองเดิม', [o.usedCtx, o.promoCalled], [null, true]);
+  o = run({ forceCash: true });
+  eq('ไม่ส่งรหัสตัวแทนมา → ไม่เดา ใช้ทางสำรองเดิม', [o.usedCtx, o.promoCalled], [null, true]);
+  o = run({ forceCash: true, tenantId: 'XXX' });
+  eq('ตัวแทนที่ไม่มีกลุ่มที่ขายได้ → ไม่พัง ตกไปทางสำรองเดิม (ไม่แย่กว่าเดิม)', [o.usedCtx, o.promoCalled], [null, true]);
+  ctx.getPricingContextForCustomer = saved.c; ctx.getPricingContextForBlitzFallback = saved.f; ctx.priceCart = saved.p; ctx.applyPromotions = saved.a;
+}
+{
+  /* ตัวจริงของ getPricingContextForBlitzFallback: ต้องผ่านกฎสิทธิ์ตัวเดียวกับร้านจริง โดยสมมติร้านอยู่ "กลุ่มหลักของตัวแทน" */
+  const saved = { g: ctx._crProvisionalGroup, r: ctx.resolvePriceListForCustomer, l: ctx._pricingContextForList, p: ctx.promosForCustomer, f: ctx.freeGoodsSetsForCustomer, u: ctx._fgUnitBaseFn };
+  let seenCust = null;
+  ctx._crProvisionalGroup = t => t === 'BDC' ? 8 : null;
+  ctx.resolvePriceListForCustomer = c => { seenCust = c; return { list: { record_id: 5 }, rule: null, reason: 'x', priority: 0 }; };
+  ctx._pricingContextForList = l => ({ list: l });
+  ctx.promosForCustomer = () => []; ctx.freeGoodsSetsForCustomer = () => []; ctx._fgUnitBaseFn = () => null;
+  const c = ctx.getPricingContextForBlitzFallback('BDC');
+  eq('★ ร้านสมมติถูกตั้งเป็นตัวแทนนั้น + กลุ่มหลัก (เทียบชั้น A/กฎสิทธิ์เหมือนร้านจริง)', [seenCust && seenCust.tenant_id, seenCust && seenCust.group_id, !!c && c.list.record_id], ['BDC', '8', 5]);
+  eq('ตัวแทนไม่มีกลุ่มที่ขายได้ → null', ctx.getPricingContextForBlitzFallback('NOPE'), null);
+  eq('ไม่ส่งรหัสตัวแทน → null', ctx.getPricingContextForBlitzFallback(''), null);
+  ctx._crProvisionalGroup = saved.g; ctx.resolvePriceListForCustomer = saved.r; ctx._pricingContextForList = saved.l; ctx.promosForCustomer = saved.p; ctx.freeGoodsSetsForCustomer = saved.f; ctx._fgUnitBaseFn = saved.u;
+}
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

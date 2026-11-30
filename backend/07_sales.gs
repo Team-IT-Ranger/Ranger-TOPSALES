@@ -109,6 +109,9 @@ function _priceSaleCart(customerId, rawItems, paymentType, isVan, opts) {
   // โปรท้ายบิล) ห้ามซ้อนกับ discount_rules แบบเดิม (ส่วนลดจะเบิ้ล) และสินค้าที่ไม่อยู่ในชุดราคา = ขายไม่ได้ (ดีกว่าขายผิดราคา)
   // ไม่มีชุดราคาที่ใช้ได้ → ทำงานแบบเดิมทุกอย่าง
   var pricingCtx = getPricingContextForCustomer(customerId);   // ผ่านกฎสิทธิ์ (36_price_rules.gs)
+  /* ★ ทีม BLITZ + ไม่มีชุดราคาของร้านนี้ (ลูกค้าทั่วไป/ร้านไม่มีกลุ่ม) → ใช้ชุดราคาเงินสดของกลุ่มหลักตัวแทน แทนราคาตั้งต่อหน่วย
+     (เจอจริงช่วงแข่ง 29-30 พ.ย. 2026 — ดู getPricingContextForBlitzFallback) · เฉพาะ forceCash เท่านั้น พนักงานปกติไม่เปลี่ยน */
+  if (!pricingCtx && opts && opts.forceCash && opts.tenantId) pricingCtx = getPricingContextForBlitzFallback(opts.tenantId);
   var priceListUsed = null;
   var calc;
   if (pricingCtx) {
@@ -199,7 +202,7 @@ function recordSale(user, payload) {
   var stockHolder = String(user.lineUserId);
   /* ★ ทีม BLITZ ถือเป็นหน่วยรถ (isVan) — ขายหน้างานเหมือนรถ role ไม่จำเป็นต้องเป็น van_sales
      ตอนนี้ isVan มีผลกับ "ขายแบบชิ้น" เท่านั้น (แพ็คขายได้ทุกประเภทการขายแล้ว 28 พ.ย. 2026) */
-  var priced = _priceSaleCart(payload.customerId, payload.items || [], payload.paymentType, user.role === 'van_sales' || !!bz, { forceCash: !!(bz && bz.forceCash) });
+  var priced = _priceSaleCart(payload.customerId, payload.items || [], payload.paymentType, user.role === 'van_sales' || !!bz, { forceCash: !!(bz && bz.forceCash), tenantId: user.tenantId });
   if (!priced.success) return priced;
   var items = priced.items, calc = priced.calc, priceListUsed = priced.priceListUsed;
 
@@ -417,7 +420,7 @@ function _cutVanStock(tenantId, lineUserId, need, orderId, movementType) {
 // recordSale จริง — แอปจึงตกไปใช้ราคาตั้งต้นจากเครื่อง (estimate()) ซึ่งอาจต่างจากยอดที่จะออกบิลจริง
 function quoteSale(user, payload) {
   var bz = blitzContextFor(user.lineUserId, user.tenantId);   // ราคาที่เห็นก่อนกดต้องเป็นชุดเดียวกับที่ recordSale จะบันทึก
-  var priced = _priceSaleCart(payload.customerId, payload.items || [], payload.paymentType, user.role === 'van_sales' || !!bz, { forceCash: !!(bz && bz.forceCash) });
+  var priced = _priceSaleCart(payload.customerId, payload.items || [], payload.paymentType, user.role === 'van_sales' || !!bz, { forceCash: !!(bz && bz.forceCash), tenantId: user.tenantId });
   if (!priced.success) return priced;
   var calc = priced.calc, vat = calc.vat;
   return {

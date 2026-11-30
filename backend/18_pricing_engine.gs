@@ -289,7 +289,24 @@ function findActivePriceList(customerGroupId, dateStr) {
  * ที่ผู้ใช้เลือกกลุ่มลูกค้าเองโดยไม่ได้อ้างอิงร้านจริง
  */
 function getPricingContextForCustomer(customerId, dateStr) {
-  var cust = plrCustomerRow(customerId);
+  return _pricingContextForCustRow(plrCustomerRow(customerId), dateStr);
+}
+/**
+ * ★ ทีม BLITZ ขายให้ "ลูกค้าทั่วไป" / ร้านที่ยังไม่มีกลุ่ม (1 ธ.ค. 2026) — ผู้ป้อนบิลเลือกลูกค้าทั่วไปแล้วบิลได้ราคาตั้งต่อหน่วย
+ * ไม่ใช่ราคาเงินสดขั้นลัง เพราะร้านที่ไม่มีกลุ่ม = หาชุดราคาไม่เจอ → ตกไปทางสำรอง (base_price · ไม่มีขั้นบันได)
+ * แคมเปญนี้ให้ "ราคาเงินสดเสมอ" จึงต้องมีชุดราคาให้คิดเสมอ → ใช้ร้านสมมติของตัวแทนในกลุ่มเดียวกับที่ร้านเปิดสดใช้
+ * (_crProvisionalGroup = กลุ่มที่ร้านเดิมของตัวแทนใช้มากสุดในบรรดากลุ่มที่มีชุดราคาใช้งานอยู่จริง · ขายได้จริงแน่ๆ)
+ * ผ่านกฎสิทธิ์/ชั้น A ตัวเดียวกับร้านจริง — ไม่ได้ข้ามกติกา แค่สมมติว่าร้านนี้อยู่กลุ่มหลักของตัวแทน
+ * คืน null ถ้าตัวแทนไม่มีกลุ่มที่ขายได้ (ผู้เรียกตกไปทางสำรองเดิม ไม่แย่กว่าเดิม)
+ */
+function getPricingContextForBlitzFallback(tenantId, dateStr) {
+  tenantId = String(tenantId || '');
+  if (!tenantId) return null;
+  var groupId = _crProvisionalGroup(tenantId);
+  if (!groupId) return null;
+  return _pricingContextForCustRow({ record_id: '', tenant_id: tenantId, group_id: String(groupId), status: 'active', is_active: 'TRUE' }, dateStr);
+}
+function _pricingContextForCustRow(cust, dateStr) {
   if (!cust) return null;
   var hit = resolvePriceListForCustomer(cust, dateStr);
   if (!hit) return null;

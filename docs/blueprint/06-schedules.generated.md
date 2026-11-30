@@ -12,9 +12,9 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,322 |
+| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,342 |
 | แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,767 |
-| แอปมือถือ (LIFF) | `frontend-mobile/` | 2,893 |
+| แอปมือถือ (LIFF) | `frontend-mobile/` | 2,902 |
 | ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
 | Action | 19 มือถือ + 231 แอดมิน |  |
 
@@ -31,7 +31,7 @@
 | `04_auth.gs` | 260 | AUTH |
 | `05_router.gs` | 360 | ROUTER |
 | `06_bootstrap.gs` | 351 | BOOTSTRAP / DASHBOARD (Mobile App) |
-| `07_sales.gs` | 437 | SALES (Mobile App — Cash Van) |
+| `07_sales.gs` | 440 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
 | `09_visits.gs` | 31 | VISITS (Mobile App) |
 | `10_master_data.gs` | 449 | MASTER DATA |
@@ -42,7 +42,7 @@
 | `15_import_export_express.gs` | 229 | เชื่อมโปรแกรม EXPRESS (Export/Import ไฟล์) |
 | `16_admin_users.gs` | 149 | จัดการบัญชีแอดมิน (Admin App) |
 | `17_pricing.gs` | 554 | ชุดราคาและส่วนลด (ใบรายการขายตามกลุ่มลูกค้า × ช่วงเวลา) |
-| `18_pricing_engine.gs` | 508 | เครื่องยนต์คิดราคา (ใช้ทั้งตอนขายจริง recordSale และหน้า "ทดลองคิดราคา |
+| `18_pricing_engine.gs` | 525 | เครื่องยนต์คิดราคา (ใช้ทั้งตอนขายจริง recordSale และหน้า "ทดลองคิดราคา |
 | `19_sales_admin.gs` | 505 | SALES (Admin App) |
 | `20_purchasing_master.gs` | 439 | งานซื้อ: ข้อมูลตั้งต้น (ผู้ขาย / คลัง / สายอนุมัติ) |
 | `21_purchase_requisition.gs` | 252 | ใบขอซื้อ (Purchase Requisition) |
@@ -629,7 +629,7 @@
 | `.dev/test-roles.js` | หน่วย (ไม่ยิงเน็ต) | 239 |
 | `.dev/test-sale-by-label.js` | หน่วย (ไม่ยิงเน็ต) | 76 |
 | `.dev/test-sales-status.js` | หน่วย (ไม่ยิงเน็ต) | 889 |
-| `.dev/test-sales.js` | หน่วย (ไม่ยิงเน็ต) | 228 |
+| `.dev/test-sales.js` | หน่วย (ไม่ยิงเน็ต) | 266 |
 | `.dev/test-sheet-cache.js` | หน่วย (ไม่ยิงเน็ต) | 114 |
 | `.dev/test-sheet-write-perf.js` | หน่วย (ไม่ยิงเน็ต) | 76 |
 | `.dev/test-staff-approval.js` | หน่วย (ไม่ยิงเน็ต) | 365 |
