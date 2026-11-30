@@ -612,9 +612,10 @@ reset();
     mkO(2, 0, 'accepted', 1200),
     mkO(3, 11, 'completed', 1200, { paid_amount: 1200, tax_invoice_no: 'TAX-1' }),
     mkO(4, 0, 'cancelled', 1200), mkO(5, 0, 'draft', 1200),
-    Object.assign(mkO(6, 0, 'accepted', 1200), { campaign_id: '' })
+    Object.assign(mkO(6, 0, 'accepted', 1200), { campaign_id: '' }),
+    mkO(7, 0, 'confirmed', 1200)                    // รออนุมัติ ยังไม่ออกเอกสาร → ให้ศูนย์กดรับงานก่อน
   ];
-  T.order_items = [1, 2, 3, 4, 5, 6].map(i => ({ order_id: i, product_id: 101, qty: 1, unit_code: 'CT', is_free: 0 }))
+  T.order_items = [1, 2, 3, 4, 5, 6, 7].map(i => ({ order_id: i, product_id: 101, qty: 1, unit_code: 'CT', is_free: 0 }))
     .concat([{ order_id: 2, product_id: 999, qty: 5, unit_code: 'PK', is_free: 1 }]);
   let sawFree = false;
   ctx._priceSaleCart = (cust, raw, pay, isVan, opts) => {
@@ -623,18 +624,19 @@ reset();
     return { success: true, calc: { total: 1100 } };
   };
   const r = ctx.auditBlitzBillPrices(session, { campaignId: cid });
-  eq('ตรวจเฉพาะบิลแคมเปญที่ไม่ใช่ร่าง/ยกเลิก (3 ใบ)', r.checked, 3);
-  eq('★ เจอ 2 ใบที่ราคาไม่ตรง (ลูกค้าทั่วไป + ร้านไม่มีกลุ่ม) ไม่นับใบที่ถูกแล้ว', r.bills.map(b => b.code), ['SO-2', 'SO-3']);
-  eq('ผลต่างเป็นบวก = เก็บเกิน · รวมยอด', [r.bills[0].gap, r.bills[1].gap, r.totalGap], [100, 100, 200]);
-  eq('★ ใบที่ยังแก้ได้ (อนุมัติแล้ว ยังไม่รับเงิน/ไม่มีใบกำกับ) → edit · ที่ออกใบแล้ว → note', r.bills.map(b => b.fixPath), ['edit', 'note']);
+  eq('ตรวจเฉพาะบิลแคมเปญที่ไม่ใช่ร่าง/ยกเลิก (4 ใบ)', r.checked, 4);
+  eq('★ เจอ 3 ใบที่ราคาไม่ตรง (ลูกค้าทั่วไป + ร้านไม่มีกลุ่ม) ไม่นับใบที่ถูกแล้ว', r.bills.map(b => b.code), ['SO-2', 'SO-3', 'SO-7']);
+  eq('ผลต่างเป็นบวก = เก็บเกิน · รวมยอด', [r.bills[0].gap, r.bills[1].gap, r.totalGap], [100, 100, 300]);
+  eq('★ อนุมัติแล้ว → edit · ที่ออกใบ/รับเงินแล้ว → note · ยังรออนุมัติ → accept (กดรับงานก่อน)', r.bills.map(b => b.fixPath), ['edit', 'note', 'accept']);
+  eq('นับใบที่ต้องรับงานก่อน', r.needAccept, 1);
   eq('ระบุว่าเป็นลูกค้าทั่วไป / ร้านไม่มีกลุ่ม', [r.bills[0].noShop, r.bills[1].noGroup], [true, true]);
   eq('ของแถมไม่ถูกส่งไปคิดราคาซ้ำ', sawFree, false);
   eq('นับใบที่แก้ได้', r.editable, 1);
-  eq('อ่านอย่างเดียว ไม่แก้ยอดบิลเดิม', T.sales_orders.map(o => o.total).join(), '1100,1200,1200,1200,1200,1200');
+  eq('อ่านอย่างเดียว ไม่แก้ยอดบิลเดิม', T.sales_orders.map(o => o.total).join(), '1100,1200,1200,1200,1200,1200,1200');
   eq('router ลงทะเบียน action', /auditBlitzBillPrices:\s*auditBlitzBillPrices/.test(B('05_router.gs')), true);
   ctx._priceSaleCart = (cust, raw) => ({ success: false, message: 'ไม่มีราคาสำหรับสินค้านี้' });
   const r2 = ctx.auditBlitzBillPrices(session, { campaignId: cid });
-  eq('คิดราคาใหม่ไม่ได้ = รายงานไว้ ไม่ข้ามเงียบ', [r2.wrong, r2.bills[0].expected, !!r2.bills[0].reason], [3, null, true]);
+  eq('คิดราคาใหม่ไม่ได้ = รายงานไว้ ไม่ข้ามเงียบ', [r2.wrong, r2.bills[0].expected, !!r2.bills[0].reason], [4, null, true]);
 }
 
 
