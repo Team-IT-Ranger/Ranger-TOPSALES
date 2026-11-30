@@ -1021,6 +1021,8 @@ function runRepairBlitzBillPrices() {
    ผูกแล้วยอดบิลไม่เปลี่ยน (ราคาถูกคิดไว้แล้ว) ต่างแค่ว่าบิลเป็นของร้านไหน · ใบกำกับที่ออกไปแล้วไม่ถูกแก้ (ผูกไม่ได้ถ้าออกใบกำกับแล้ว) */
 var BZ_SHOP = {
   windowMin: 240,   // ร้านที่สร้างห่างจากเวลาบิลไม่เกินกี่นาที (ก่อนหรือหลัง)
+  radiusM: 150,     // พิกัดบิลอยู่ห่างพิกัดร้านไม่เกินกี่เมตรถึงนับว่าใกล้
+  visitWindowMin: 90,   // เช็คอินร้านห่างจากเวลาบิลไม่เกินกี่นาที
   codes: [],        // จำกัดเฉพาะเลขบิลเหล่านี้ (ว่าง = ทุกบิลแคมเปญที่เป็นลูกค้าทั่วไป)
   commit: false,    // true = ผูกจริง
   map: {}           // { 'SO-202611-0068': 123, ... }  เลขบิล → record_id ของร้าน (ได้จากผล runMatchBlitzBillShops)
@@ -1036,43 +1038,68 @@ function _bzNoShopBills(camp) {
     return !(BZ_SHOP.codes && BZ_SHOP.codes.length) || want[String(o.order_code)];
   }).sort(function(a, b) { return String(a.created_at || '').localeCompare(String(b.created_at || '')); });
 }
-/** ร้านที่น่าจะเป็นร้านของบิลนี้ — เรียงคนเปิดร้านเป็นคนเดียวกับคนขายก่อน แล้วค่อยเรียงตามเวลาที่ห่างน้อยสุด */
+/** ระยะทางเป็นเมตร (haversine) */
+function _bzDistM(a, b) {
+  var R = 6371000, rad = Math.PI / 180, dLa = (b.lat - a.lat) * rad, dLn = (b.lng - a.lng) * rad;
+  var x = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLn / 2) * Math.sin(dLn / 2);
+  return Math.round(2 * R * Math.asin(Math.min(1, Math.sqrt(x))));
+}
+/** ร้านที่น่าจะเป็นร้านของบิลนี้ — ใช้สามสัญญาณ (อย่างน้อยหนึ่งอย่างถึงจะเป็นตัวเลือก):
+ *   เวลา = ร้านถูกสร้างใกล้เวลาบิล (ร้านเปิดสด) · พิกัด = พิกัดบิลอยู่ใกล้พิกัดร้าน (ร้านเก่าที่เซลส์ลืมเลือก) · เช็คอิน = คนขายคนเดียวกันเช็คอินร้านนี้ใกล้เวลาบิล
+ *  คะแนน: พิกัดใกล้ +2 · เช็คอิน +2 · คนเปิดร้านเป็นคนขาย +1 · เวลาสร้างใกล้ +1 — เรียงคะแนนมากก่อน แล้วค่อยดูระยะ/เวลา */
 function _bzShopCandidates(camp, order, ctx) {
-  var bt = _bzTs(order.created_at), win = (Number(BZ_SHOP.windowMin) || 240) * 60000, out = [];
-  if (bt === null) return out;
+  var bt = _bzTs(order.created_at), win = (Number(BZ_SHOP.windowMin) || 240) * 60000, vwin = (Number(BZ_SHOP.visitWindowMin) || 90) * 60000, rad = Number(BZ_SHOP.radiusM) || 150;
+  var og = _bzGeo(order), seller = String(order.sale_by || ''), by = {};
+  var add = function(c) { var k = String(c.record_id); return by[k] || (by[k] = { id: k, code: String(c.customer_code || ''), name: String(c.name || ''), createdAt: String(c.created_at || ''),
+    gapMin: null, timeNear: false, distM: null, visitGapMin: null, sameSeller: false, openedBy: '', used: ctx.usedBy[k] || 0, score: 0 }); };
   ctx.customers.forEach(function(c) {
     if (String(c.tenant_id) !== String(camp.tenant_id)) return;
-    var ct = _bzTs(c.created_at);
-    if (ct === null || Math.abs(ct - bt) > win) return;
-    var by = ctx.openedBy[String(c.record_id)] || String(c.salesman_line_user_id || '');
-    out.push({ id: String(c.record_id), code: String(c.customer_code || ''), name: String(c.name || ''), createdAt: String(c.created_at || ''),
-      gapMin: Math.round((ct - bt) / 60000), sameSeller: !!by && by === String(order.sale_by || ''), openedBy: by, used: ctx.usedBy[String(c.record_id)] || 0 });
+    var hit = null, ct = _bzTs(c.created_at), opened = ctx.openedBy[String(c.record_id)] || String(c.salesman_line_user_id || '');
+    if (bt !== null && ct !== null && Math.abs(ct - bt) <= win) { hit = add(c); hit.timeNear = true; hit.gapMin = Math.round((ct - bt) / 60000); hit.score += 1; }
+    var cg = og ? _bzGeo(c) : null;
+    if (cg) { var d = _bzDistM(og, cg); if (d <= rad) { hit = hit || add(c); hit.distM = d; hit.score += 2; } }
+    if (hit) { hit.openedBy = opened; hit.sameSeller = !!opened && opened === seller; if (hit.sameSeller && hit.timeNear) hit.score += 1; }
   });
-  out.sort(function(a, b) { return (b.sameSeller - a.sameSeller) || (Math.abs(a.gapMin) - Math.abs(b.gapMin)); });
+  if (bt !== null && seller) (ctx.visitsBy[seller] || []).forEach(function(v) {
+    var vt = _bzTs(v.check_in_at), cu = String(v.customer_id || '');
+    if (vt === null || Math.abs(vt - bt) > vwin || !cu || cu === '0' || !ctx.byId[cu] || String(ctx.byId[cu].tenant_id) !== String(camp.tenant_id)) return;
+    var h = add(ctx.byId[cu]), g = Math.round((vt - bt) / 60000);
+    if (h.visitGapMin === null || Math.abs(g) < Math.abs(h.visitGapMin)) { if (h.visitGapMin === null) h.score += 2; h.visitGapMin = g; }
+  });
+  var out = Object.keys(by).map(function(k) { return by[k]; });
+  out.sort(function(a, b) {
+    return (b.score - a.score) || ((a.distM === null ? 1e9 : a.distM) - (b.distM === null ? 1e9 : b.distM)) || (Math.abs(a.gapMin === null ? 1e9 : a.gapMin) - Math.abs(b.gapMin === null ? 1e9 : b.gapMin));
+  });
   return out;
 }
 function _bzShopCtx(camp) {
-  var openedBy = {}, usedBy = {};
+  var openedBy = {}, usedBy = {}, byId = {}, visitsBy = {};
+  var customers = centralObjects('customers');
+  customers.forEach(function(c) { byId[String(c.record_id)] = c; });
   centralObjects('customer_requests').forEach(function(r) { if (r.customer_id && String(r.customer_id) !== '0') openedBy[String(r.customer_id)] = String(r.requested_by || ''); });
   tenantObjectsIfExists(String(camp.tenant_id), 'sales_orders').forEach(function(o) {
     if (String(o.campaign_id || '') === String(camp.record_id) && !_bzNoShop(o) && String(o.status || '') !== 'cancelled') usedBy[String(o.customer_id)] = (usedBy[String(o.customer_id)] || 0) + 1;
   });
-  return { customers: centralObjects('customers'), openedBy: openedBy, usedBy: usedBy };
+  tenantObjectsIfExists(String(camp.tenant_id), 'visits').forEach(function(v) { var l = String(v.line_user_id || ''); if (l) (visitsBy[l] = visitsBy[l] || []).push(v); });
+  return { customers: customers, byId: byId, openedBy: openedBy, usedBy: usedBy, visitsBy: visitsBy };
 }
 function runMatchBlitzBillShops() {
   var camp = _bzPickCampaignForFix();
   if (!camp) { Logger.log('ไม่พบแคมเปญ'); return { success: false, message: 'ไม่พบแคมเปญ' }; }
   var bills = _bzNoShopBills(camp), ctx = _bzShopCtx(camp), res = [];
-  Logger.log('แคมเปญ ' + camp.name + ' · บิลที่ยังเป็น "ลูกค้าทั่วไป" ' + bills.length + ' ใบ · ดูร้านที่สร้างห่างจากเวลาบิลไม่เกิน ' + BZ_SHOP.windowMin + ' นาที');
+  Logger.log('แคมเปญ ' + camp.name + ' · บิลที่ยังเป็น "ลูกค้าทั่วไป" ' + bills.length + ' ใบ · สัญญาณ: ร้านสร้างใกล้เวลาบิล ≤' + BZ_SHOP.windowMin + ' นาที · พิกัดบิลใกล้ร้าน ≤' + BZ_SHOP.radiusM + ' ม. · คนขายเช็คอินร้านใกล้เวลาบิล ≤' + BZ_SHOP.visitWindowMin + ' นาที');
   bills.forEach(function(o) {
-    var cands = _bzShopCandidates(camp, o, ctx);
-    Logger.log('▶ ' + o.order_code + ' | ' + String(o.created_at || '').substring(0, 16) + ' | ผู้ขาย ' + (_bzNameOfLine(String(o.sale_by || '')) || o.sale_by || '-') + ' | ยอด ' + _bzFmt(o.total) + ' | ' + o.status);
-    if (!cands.length) Logger.log('    (ไม่พบร้านที่สร้างใกล้เวลานี้)');
+    var cands = _bzShopCandidates(camp, o, ctx), hasGeo = !!_bzGeo(o);
+    Logger.log('▶ ' + o.order_code + ' | ' + String(o.created_at || '').substring(0, 16) + ' | ผู้ขาย ' + (_bzNameOfLine(String(o.sale_by || '')) || o.sale_by || '-') + ' | ยอด ' + _bzFmt(o.total) + ' | ' + o.status + ' | ' + (hasGeo ? 'บิลมีพิกัด' : 'บิลไม่มีพิกัด'));
+    if (!cands.length) Logger.log('    (ไม่พบร้านที่ตรงสัญญาณใดเลย)');
     cands.slice(0, 5).forEach(function(c) {
-      Logger.log('    id ' + c.id + ' | ' + c.code + ' ' + c.name + ' | สร้าง ' + c.createdAt.substring(0, 16) + ' (' + (c.gapMin >= 0 ? '+' : '') + c.gapMin + ' นาทีจากบิล)'
-        + ' | ' + (c.sameSeller ? 'คนเปิดร้าน = คนขายบิล ✓' : 'คนเปิดร้าน: ' + (_bzNameOfLine(c.openedBy) || c.openedBy || 'ไม่ทราบ')) + (c.used ? ' | มีบิลแคมเปญแล้ว ' + c.used + ' ใบ' : ''));
+      var sig = [];
+      if (c.distM !== null) sig.push('พิกัดห่าง ' + c.distM + ' ม.');
+      if (c.visitGapMin !== null) sig.push('คนขายเช็คอินร้านนี้ ' + (c.visitGapMin >= 0 ? '+' : '') + c.visitGapMin + ' นาที');
+      if (c.timeNear) sig.push('ร้านสร้าง ' + c.createdAt.substring(0, 16) + ' (' + (c.gapMin >= 0 ? '+' : '') + c.gapMin + ' นาที)' + (c.sameSeller ? ' คนเปิดร้าน=คนขาย' : ''));
+      Logger.log('    id ' + c.id + ' | ' + c.code + ' ' + c.name + ' | คะแนน ' + c.score + ' | ' + sig.join(' · ') + (c.used ? ' | มีบิลแคมเปญแล้ว ' + c.used + ' ใบ' : ''));
     });
-    res.push({ code: String(o.order_code), candidates: cands.slice(0, 5) });
+    res.push({ code: String(o.order_code), hasGeo: hasGeo, candidates: cands.slice(0, 5) });
   });
   Logger.log('ยืนยันคู่ที่ถูกแล้วใส่ใน BZ_SHOP.map เช่น { \'' + (bills[0] ? bills[0].order_code : 'SO-…') + '\': <id ร้าน> } แล้วรัน runAssignBlitzBillShops');
   return { success: true, bills: res.length, matches: res };

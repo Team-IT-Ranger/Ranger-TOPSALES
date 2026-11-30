@@ -733,5 +733,46 @@ reset();
   ctx.BZ_SHOP.commit = false; ctx.BZ_SHOP.map = {}; ctx.Logger = { log: () => {} };
 }
 
+
+// ═══ จับคู่ด้วยพิกัด + เช็คอิน (นอกเหนือจากเวลาสร้างร้าน) — 1 ธ.ค. 2026 ═══
+console.log('\n── จับคู่ร้านด้วยพิกัด/เช็คอิน ──');
+reset();
+{
+  C.tenants.push({ tenant_id: 'T1', name: 'ศูนย์หนึ่ง', is_active: 'TRUE' });
+  const cr = ctx.saveBlitzCampaign(session, { tenantId: 'T1', name: 'แข่ง', startDate: '2026-11-29', endDate: '2026-11-30' });
+  const cid = String(cr.id), tm = C.blitz_teams.find(t => String(t.campaign_id) === cid && t.code === 'A');
+  // ร้านเก่า (สร้างหลายเดือนก่อน — เวลาสร้างจับคู่ไม่ได้) · พิกัดห่างกันต่างๆ จากจุดบิล (13.7500, 100.5000)
+  C.customers = [
+    { record_id: 20, customer_code: 'C20', name: 'ร้านเก่าใกล้ 50ม.', tenant_id: 'T1', created_at: '2026-05-01 09:00:00', lat: 13.75045, lng: 100.5000 },
+    { record_id: 21, customer_code: 'C21', name: 'ร้านเก่าห่าง 1กม.', tenant_id: 'T1', created_at: '2026-05-01 09:00:00', lat: 13.7590, lng: 100.5000 },
+    { record_id: 22, customer_code: 'C22', name: 'ร้านเก่าไม่มีพิกัด (เช็คอินเจอ)', tenant_id: 'T1', created_at: '2026-05-01 09:00:00', lat: '', lng: '' },
+    { record_id: 23, customer_code: 'C23', name: 'ร้านตัวแทนอื่นใกล้ 10ม.', tenant_id: 'T9', created_at: '2026-05-01 09:00:00', lat: 13.75009, lng: 100.5000 },
+    { record_id: 24, customer_code: 'C24', name: 'ร้านเช็คอินคนอื่น', tenant_id: 'T1', created_at: '2026-05-01 09:00:00', lat: '', lng: '' }
+  ];
+  C.customer_requests = [];
+  T.visits = [
+    { customer_id: 22, line_user_id: 'U1', check_in_at: '2026-11-30 10:15:00' },       // คนขายคนเดียวกัน ก่อนบิล 14 นาที
+    { customer_id: 24, line_user_id: 'U2', check_in_at: '2026-11-30 10:28:00' },       // คนอื่นเช็คอิน → ไม่นับ
+    { customer_id: 21, line_user_id: 'U1', check_in_at: '2026-11-30 03:00:00' }        // ไกลเวลา → ไม่นับ
+  ];
+  const mkO = (id, extra) => Object.assign({ record_id: id, order_code: 'SO-' + id, campaign_id: cid, team_id: String(tm.record_id), customer_id: 0, status: 'confirmed',
+    total: 1100, sale_by: 'U1', payment_method: 'cash', created_at: '2026-11-30 10:29:00', lat: 13.7500, lng: 100.5000 }, extra || {});
+  T.sales_orders = [mkO(1), mkO(2, { lat: '', lng: '' }), mkO(3, { lat: 0, lng: 0 })];
+  const logs = []; ctx.Logger = { log: s => logs.push(String(s)) };
+  ctx.BZ_SHOP.codes = []; ctx.BZ_SHOP.map = {}; ctx.BZ_SHOP.commit = false;
+  const r = ctx.runMatchBlitzBillShops();
+  const c1 = r.matches.find(m => m.code === 'SO-1').candidates;
+  eq('★ ร้านเก่าที่พิกัดใกล้ (≤150ม.) ขึ้นเป็นตัวเลือก ทั้งที่เวลาสร้างร้านจับคู่ไม่ได้', c1.some(c => c.id === '20' && c.distM <= 60), true);
+  eq('ร้านที่ห่าง 1 กม. · ร้านตัวแทนอื่น ไม่เป็นตัวเลือก', c1.some(c => c.id === '21' || c.id === '23'), false);
+  eq('★ ร้านที่ไม่มีพิกัดแต่คนขายคนเดียวกันเช็คอินใกล้เวลาบิล → เป็นตัวเลือก (บอกกี่นาที)', c1.find(c => c.id === '22').visitGapMin, -14);
+  eq('เช็คอินของคนอื่น/ไกลเวลา ไม่นับ', c1.some(c => c.id === '24'), false);
+  eq('เรียงตามคะแนน (พิกัดใกล้ / เช็คอิน +2 เท่ากัน → ใกล้กว่าก่อน)', c1.map(c => c.id), ['20', '22']);
+  eq('บิลไม่มีพิกัด → เหลือแต่เช็คอิน · พิกัด 0,0 ถือว่าไม่มีพิกัด', [r.matches.find(m => m.code === 'SO-2').hasGeo, r.matches.find(m => m.code === 'SO-2').candidates.map(c => c.id), r.matches.find(m => m.code === 'SO-3').hasGeo], [false, ['22'], false]);
+  eq('ในล็อกมีระยะ/นาทีให้ดู', [logs.some(l => /พิกัดห่าง \d+ ม\./.test(l)), logs.some(l => /คนขายเช็คอินร้านนี้ -14 นาที/.test(l)), logs.some(l => /บิลไม่มีพิกัด/.test(l))], [true, true, true]);
+  ctx.BZ_SHOP.radiusM = 5000; const wide = ctx.runMatchBlitzBillShops().matches.find(m => m.code === 'SO-1').candidates.map(c => c.id);
+  eq('ขยายรัศมีแล้วร้านที่ห่าง 1 กม. เข้ามา (แต่ไม่รวมตัวแทนอื่น)', [wide.indexOf('21') >= 0, wide.indexOf('23') >= 0], [true, false]);
+  ctx.BZ_SHOP.radiusM = 150; ctx.Logger = { log: () => {} };
+}
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);
