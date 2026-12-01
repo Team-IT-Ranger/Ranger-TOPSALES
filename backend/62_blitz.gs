@@ -1176,16 +1176,20 @@ function _bzBuildSalesSummary(camp) {
 
   var prodMeta = {};
   centralObjects('products').forEach(function(p) { prodMeta[String(p.record_id)] = p; });
-  /* ★ ขนาดลังต่อสินค้า (หน่วยฐานต่อ 1 ลัง) — สูตรเดียวกับ "ลังที่ขาย" บนแดชบอร์ด (_bzBuildDashboard) · ไม่มีขนาดลัง = แปลงไม่ได้ (ไม่เดา) */
-  var ctF = {};
-  centralObjects('product_units').forEach(function(u) { if (isCaseUnit(u.unit_code)) ctF[String(u.product_id)] = parseFloat(u.unit_factor) || 0; });
+  /* ★ ขนาดลัง/แพ็คต่อสินค้า (หน่วยฐานต่อ 1 หน่วย) — ใช้แปลงยอดขายทุกหน่วยเป็น "ลัง (เต็ม) + เศษเป็นแพ็ค + เศษชิ้น" ไม่ใช้ทศนิยม (เคลียร์ของหลังบ้านไม่ได้)
+     ไม่มีขนาดลัง = แปลงไม่ได้ ไม่เดา (แสดงตามหน่วยที่ขายจริง) */
+  var ctF = {}, pkF = {};
+  centralObjects('product_units').forEach(function(u) {
+    var f = parseFloat(u.unit_factor) || 0; if (f <= 0) return;
+    if (isCaseUnit(u.unit_code)) ctF[String(u.product_id)] = f; else if (isPackUnit(u.unit_code)) pkF[String(u.product_id)] = f;
+  });
   var P = {};
   if (tot.bills) {
     _bzTail(tenantId, 'order_items', 600, function(rows) { return rows.length > 0 && (parseInt(rows[0].order_id) || 0) < minId; }).forEach(function(it) {
       if (!okIds[String(it.order_id)]) return;
       var pid = String(it.product_id), free = isFlagOn(it.is_free) || Number(it.is_free) === 1;
       var p = P[pid] || (P[pid] = { productId: pid, code: String((prodMeta[pid] || {}).product_code || ''), name: String((prodMeta[pid] || {}).name || '(สินค้าถูกลบ)'),
-        CT: 0, PK: 0, PC: 0, freeCT: 0, freePK: 0, freePC: 0, baseQty: 0, freeBase: 0, ctFactor: ctF[pid] || 0 });
+        CT: 0, PK: 0, PC: 0, freeCT: 0, freePK: 0, freePC: 0, baseQty: 0, freeBase: 0, ctFactor: ctF[pid] || 0, pkFactor: pkF[pid] || 0 });
       var u = normUnitCode(it.unit_code), q = parseFloat(it.qty) || 0, b = parseFloat(it.base_qty) || 0;
       var key = (u === 'CT' || u === 'PK') ? u : 'PC';
       if (free) { p['free' + key] += q; p.freeBase += b; } else { p[key] += q; p.baseQty += b; }
@@ -1193,14 +1197,17 @@ function _bzBuildSalesSummary(camp) {
   }
   var r2 = function(n) { return Math.round(n * 100) / 100; };
   var products = Object.keys(P).map(function(k) { return P[k]; }).sort(function(a, b) { return String(a.code).localeCompare(String(b.code), undefined, { numeric: true }) || String(a.name).localeCompare(String(b.name), 'th'); });
-  var ptot = { CT: 0, PK: 0, PC: 0, freeCT: 0, freePK: 0, freePC: 0, baseQty: 0, freeBase: 0 }, cartonSum = 0, noFactor = 0;
+  var ptot = { CT: 0, PK: 0, PC: 0, freeCT: 0, freePK: 0, freePC: 0, baseQty: 0, freeBase: 0, ctn: 0, pack: 0, pcs: 0, noFactor: 0 };
   products.forEach(function(p) {
-    Object.keys(ptot).forEach(function(k) { ptot[k] += p[k]; });
-    /* รวมลัง = จำนวนที่ขายทุกหน่วยแปลงเป็นหน่วยฐานแล้วหารขนาดลัง (ไม่นับของแถม) · ผลรวมคิดจากค่าก่อนปัด ไม่ใช่รวมค่าที่ปัดแล้ว */
-    if (p.ctFactor > 0) { cartonSum += p.baseQty / p.ctFactor; p.cartons = Math.round(p.baseQty / p.ctFactor * 100) / 100; }
-    else { p.cartons = null; if (p.baseQty > 0) noFactor++; }
+    ['CT', 'PK', 'PC', 'freeCT', 'freePK', 'freePC', 'baseQty', 'freeBase'].forEach(function(k) { ptot[k] += p[k]; });
+    /* ลัง = จำนวนเต็มลังจากยอดรวมหน่วยฐาน · แพ็ค = เศษที่เหลือหารขนาดแพ็ค (ปัดลง) · ชิ้น = เศษสุดท้าย (หน้าจอต่อท้ายในช่องแพ็ค) · ไม่นับของแถม */
+    var n = Math.round(p.baseQty * 1e6) / 1e6;
+    if (p.ctFactor > 0) {
+      p.ctn = Math.floor(n / p.ctFactor); var rem = Math.round((n - p.ctn * p.ctFactor) * 1e6) / 1e6;
+      if (p.pkFactor > 0) { p.pack = Math.floor(rem / p.pkFactor); p.pcs = Math.round((rem - p.pack * p.pkFactor) * 1e6) / 1e6; } else { p.pack = 0; p.pcs = rem; }
+    } else { p.ctn = p.CT; p.pack = p.PK; p.pcs = p.PC; if (n > 0) ptot.noFactor++; }
+    ptot.ctn += p.ctn; ptot.pack += p.pack; ptot.pcs += p.pcs;
   });
-  ptot.cartons = Math.round(cartonSum * 100) / 100; ptot.noFactor = noFactor;
   var money = function(x) { var ex = r2(x.exVat), vat = r2(x.vat); return { bills: x.bills, exVat: ex, vat: vat, total: r2(ex + vat) }; };
   return { success: true, campaign: { id: cid, name: String(camp.name || ''), startDate: s, endDate: _bzD(camp.end_date), tenantName: _bzTenantName(tenantId) },
     totals: money(tot), drafts: tot.drafts, teams: order.filter(function(t) { return t.bills; }).map(function(t) { var m = money(t); m.code = t.code; m.name = t.name; return m; }),
