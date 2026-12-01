@@ -304,6 +304,7 @@
   .sumdoc th{ background:#eef1f7; text-align:center; font-weight:700; }
   .sumdoc td.n{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .sumdoc td.c{ text-align:center; }
+  .sumdoc td.k{ font-weight:700; background:#f6f7fa; }
   .sumdoc tfoot td{ font-weight:700; background:#f6f7fa; }
   .sumdoc h2{ font-size:11.5px; margin:5px 0 2px; }
   .sumdoc .sd-money{ display:grid; grid-template-columns:repeat(3,1fr); border:1.5px solid #222; border-radius:6px; margin:3px 0 7px; overflow:hidden; }
@@ -1422,17 +1423,17 @@ function bzShowSummary(r, fromBoot, stale){
 function bzSummaryHtml(r){
   /* ฉบับย่อ: หัว → ยอดเงินสามช่อง → จำนวนสินค้า (รหัสอย่างเดียว ไม่มีชื่อ) → แยกตามทีม → บรรทัดหมายเหตุเดียว */
   const c = r.campaign, t = r.totals, pt = r.productTotals;
-  const prodRows = (r.products || []).map(p => '<tr><td class="c">' + esc(p.code || p.productId) + '</td><td class="n">' + sumQ(p.CT) + '</td><td class="n">' + sumQ(p.PK) + '</td><td class="n">' + sumQ(p.PC) + '</td></tr>').join('');
+  const prodRows = (r.products || []).map(p => '<tr><td class="c">' + esc(p.code || p.productId) + '</td><td class="n">' + sumQ(p.CT) + '</td><td class="n">' + sumQ(p.PK) + '</td><td class="n">' + sumQ(p.PC) + '</td><td class="n k">' + (p.cartons == null ? '–' : sumQ(p.cartons)) + '</td></tr>').join('');
   const teamRows = (r.teams || []).map(x => '<tr><td>' + esc(x.name || x.code) + '</td><td class="n">' + bzN(x.bills) + '</td><td class="n">' + baht(x.exVat) + '</td><td class="n">' + baht(x.vat) + '</td><td class="n">' + baht(x.total) + '</td></tr>').join('');
   return '<h1>สรุปยอดขาย ' + esc(c.name) + '</h1>' +
     '<div class="sd-sub">' + esc(c.tenantName || '') + ' · ' + esc(c.startDate) + ' ถึง ' + esc(c.endDate) + ' · ' + bzN(t.bills) + ' บิล · พิมพ์ ' + esc(String(r.printedAt || '').slice(0, 16)) + '</div>' +
     '<div class="sd-money"><div><span>ก่อน VAT</span><b>' + baht(t.exVat) + '</b></div><div><span>VAT</span><b>' + baht(t.vat) + '</b></div><div><span>รวม VAT</span><b>' + baht(t.total) + '</b></div></div>' +
     '<h2>จำนวนสินค้าที่ขาย</h2>' +
-    (prodRows ? '<table><thead><tr><th>รหัส</th><th>ลัง</th><th>แพ็ค</th><th>ชิ้น</th></tr></thead><tbody>' + prodRows + '</tbody>' +
-      '<tfoot><tr><td class="c">รวม</td><td class="n">' + sumQ(pt.CT) + '</td><td class="n">' + sumQ(pt.PK) + '</td><td class="n">' + sumQ(pt.PC) + '</td></tr></tfoot></table>'
+    (prodRows ? '<table><thead><tr><th>รหัส</th><th>ลัง</th><th>แพ็ค</th><th>ชิ้น</th><th>รวมลัง</th></tr></thead><tbody>' + prodRows + '</tbody>' +
+      '<tfoot><tr><td class="c">รวม</td><td class="n">' + sumQ(pt.CT) + '</td><td class="n">' + sumQ(pt.PK) + '</td><td class="n">' + sumQ(pt.PC) + '</td><td class="n k">' + sumQ(pt.cartons) + '</td></tr></tfoot></table>'
       : '<div class="sd-note">ยังไม่มีสินค้าที่ขาย</div>') +
     (teamRows ? '<h2>แยกตามทีม</h2><table><thead><tr><th>ทีม</th><th>บิล</th><th>ก่อน VAT</th><th>VAT</th><th>รวม VAT</th></tr></thead><tbody>' + teamRows + '</tbody></table>' : '') +
-    '<div class="sd-note">บิลที่ยืนยันแล้ว ไม่รวมยกเลิก/ปฏิเสธ · จำนวนแยกตามหน่วยที่ขายจริง (ไม่รวมของแถม)' + (r.drafts ? ' · บิลร่าง ' + bzN(r.drafts) + ' ใบ ไม่นับ' : '') + '</div>';
+    '<div class="sd-note">บิลที่ยืนยันแล้ว ไม่รวมยกเลิก/ปฏิเสธ · จำนวนแยกตามหน่วยที่ขายจริง · รวมลัง = แปลงแพ็ค/ชิ้นเป็นลังตามขนาดบรรจุ (ไม่รวมของแถม)' + (pt.noFactor ? ' · ' + bzN(pt.noFactor) + ' รายการไม่มีขนาดลังจึงไม่นับในรวมลัง' : '') + (r.drafts ? ' · บิลร่าง ' + bzN(r.drafts) + ' ใบ ไม่นับ' : '') + '</div>';
 }
 function bzSumClose(){ $('bz-sum').classList.add('hidden'); }
 /* ── บันทึกเป็นภาพ (เจ้าของระบบสั่ง 1 ธ.ค. 2026 แทน "พิมพ์/PDF" ซึ่งสั่งพิมพ์ในเบราว์เซอร์ของแอป LINE ไม่ได้) ──
