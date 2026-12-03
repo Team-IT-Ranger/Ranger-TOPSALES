@@ -292,11 +292,17 @@
   .repov{ overflow:hidden; }
   .rep-head{ padding:8px 10px 6px; border-bottom:1px solid var(--border); }
   .rep-head b{ display:block; font-size:14px; }
-  .rep-head .inp{ margin-top:6px; }
+  .rep-filters{ display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; margin-top:6px; }
+  .rep-filters.hidden{ display:none; }
+  .rep-filters label{ display:flex; flex-direction:column; gap:1px; font-size:11px; color:var(--ink-soft); min-width:0; }
+  .rep-filters .inp{ width:100%; min-width:0; box-sizing:border-box; padding:5px 8px; font-size:13px; }
+  .rep-filters .btn{ align-self:end; }
   .rep-scroll{ flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; color:#111; }
   .rep-scroll table{ width:100%; border-collapse:separate; border-spacing:0; font-size:11px; white-space:nowrap; }
   .rep-scroll th, .rep-scroll td{ border-right:1px solid #ddd; border-bottom:1px solid #ddd; padding:3px 6px; text-align:left; }
-  .rep-scroll th{ position:sticky; top:0; background:#eef1f7; font-weight:700; }
+  .rep-scroll th{ position:sticky; top:0; background:#eef1f7; font-weight:700; cursor:pointer; user-select:none; white-space:nowrap; }
+  .rep-scroll th.on{ background:#dbe6fb; }
+  .rep-scroll th .sa{ margin-left:3px; color:#2B63D9; font-size:10px; }
   .rep-scroll td.n{ text-align:right; font-variant-numeric:tabular-nums; }
   .repov .sumov-bar{ position:static; margin-top:0; }
   /* ★ รายงานนี้ดูบนคอมพิวเตอร์เป็นหลัก (เจ้าของระบบ 3 ธ.ค. 2026): กว้างตามจอ ไม่ติดเพดาน 560px ของแอปมือถือ · ชื่อร้าน/ชื่อสินค้า/ที่อยู่ ตกบรรทัดได้และกินที่ว่างที่เหลือ
@@ -304,7 +310,11 @@
   @media (min-width:900px){
     .rep-head{ padding:10px 16px 8px; display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; }
     .rep-head b{ font-size:16px; }
-    .rep-head .inp{ width:auto; min-width:200px; margin:0 0 0 auto; }
+    .rep-filters{ flex-basis:100%; display:flex; flex-wrap:wrap; align-items:flex-end; gap:6px 12px; }
+    .rep-filters .inp{ width:auto; min-width:130px; }
+    .rep-filters .grow{ flex:1; min-width:160px; }
+    .rep-filters .grow .inp{ width:100%; }
+    .rep-filters select#rep-product{ max-width:260px; }
     .rep-head .note{ flex-basis:100%; }
     .rep-scroll table{ font-size:12.5px; }
     .rep-scroll th, .rep-scroll td{ padding:4px 8px; vertical-align:top; }
@@ -545,7 +555,15 @@
 </div>
 <div class="sumov repov hidden" id="bz-rep">
   <div class="rep-head"><b id="rep-title">รายงานรายละเอียดการขาย</b><span class="muted" id="rep-sub"></span>
-    <select class="inp hidden" id="rep-team" onchange="repRender()"></select>
+    <div class="rep-filters hidden" id="rep-filters">
+      <label>ทีม<select class="inp" id="rep-team" onchange="repRender()"></select></label>
+      <label>สินค้า<select class="inp" id="rep-product" onchange="repRender()"></select></label>
+      <label>ตั้งแต่วันที่<input class="inp" type="date" id="rep-from" onchange="repRender()"></label>
+      <label>ถึงวันที่<input class="inp" type="date" id="rep-to" onchange="repRender()"></label>
+      <label>อำเภอ<select class="inp" id="rep-district" onchange="repRender()"></select></label>
+      <label class="grow">ค้นหา<input class="inp" type="search" id="rep-q" placeholder="ร้าน · รหัส · เลขเอกสาร" oninput="repRender()"></label>
+      <button type="button" class="btn btn-sm" onclick="repReset()">ล้างตัวกรอง/การเรียง</button>
+    </div>
     <div class="note hidden" id="rep-note" style="margin-top:6px"></div></div>
   <div class="rep-scroll" id="rep-body"></div>
   <div class="sumov-bar">
@@ -1478,18 +1496,75 @@ function bzSummaryHtml(r){
 }
 /* ══════════════ รายงานรายละเอียดการขาย + ส่งออก CSV (getBlitzSalesDetail) — เจ้าของระบบสั่ง 3 ธ.ค. 2026 ══════════════
    ★ ในเบราว์เซอร์ของแอป LINE ดาวน์โหลดไฟล์ไม่ได้ (เจอมาแล้วตอนทำใบสรุป) จึงซ่อนปุ่มดาวน์โหลดและบอกตรงๆ — เหลือ "คัดลอก" (วางใน Excel ได้) กับ "แชร์ไฟล์" ถ้าเครื่องรองรับ
-     ไม่พาออกเบราว์เซอร์ภายนอกให้เอง (เจ้าของระบบไม่เอา) · ไฟล์ส่งออกตามตัวกรองทีมที่เลือกอยู่ */
-const REP = { r: null, tok: 0 };
+     ไม่พาออกเบราว์เซอร์ภายนอกให้เอง (เจ้าของระบบไม่เอา) · ไฟล์ส่งออก/คัดลอกตามตัวกรองและการเรียงที่เห็นบนจอ */
+const REP = { r: null, tok: 0, sort: [] };   // sort = [{ i: ลำดับคอลัมน์ใน REP_COLS, dir: 1|-1 }] ตัวแรกคือการเรียงหลัก ตัวถัดไปคือรองลงมา
 const REP_COLS = [
   ['ทีม', x => x.team], ['เลขเอกสาร', x => x.docNo], ['วันที่', x => x.date], ['ชื่อร้าน', x => x.shopName, 'w'], ['รหัสร้าน', x => x.shopCode],
   ['อำเภอ', x => x.district], ['จังหวัด', x => x.province], ['รหัสสินค้า', x => x.productCode], ['ชื่อสินค้า', x => x.productName, 'w'],
   ['จำนวนขาย', x => x.qty, 'n'], ['หน่วยนับ', x => x.unit], ['ราคาขายสุทธิ (ก่อนภาษี)', x => Number(x.net || 0).toFixed(2), 'm'],
   ['ของแถม', x => x.free ? 'ของแถม' : ''], ['ที่อยู่ร้าน', x => x.address, 'w']
 ];
+function repFilters(){
+  const v = id => String(($(id) || {}).value || '');
+  return { team: v('rep-team'), product: v('rep-product'), from: v('rep-from'), to: v('rep-to'), district: v('rep-district'), q: v('rep-q').trim().toLowerCase() };
+}
+const repProductKey = x => x.productCode || x.productName;
+/* ค่าที่ใช้เรียง: จำนวนกับเงินเรียงแบบตัวเลข ที่เหลือเรียงตามตัวอักษร (ไทย + ตัวเลขในข้อความเรียงตามค่า) */
+const repSortValue = (c, x) => c[2] === 'm' ? Number(x.net) || 0 : c[2] === 'n' ? Number(x.qty) || 0 : String(c[1](x) == null ? '' : c[1](x));
+/* ★ การเรียงซ้อนชั้น: คอลัมน์ที่กดล่าสุดเป็นหลัก คอลัมน์ที่เคยกดก่อนหน้าเป็นอันดับรองตามลำดับ · ช่องว่างอยู่ท้ายเสมอไม่ว่าเรียงขึ้นหรือลง
+   เท่ากันทุกชั้น = คงลำดับเดิมจากเซิร์ฟเวอร์ (ทีม → วันที่ → บิล) */
+function repFilterSort(rows, f, sort){
+  const out = rows.filter(x =>
+    (!f.team || x.teamId === f.team) &&
+    (!f.product || repProductKey(x) === f.product) &&
+    (!f.from || x.date >= f.from) && (!f.to || x.date <= f.to) &&
+    (!f.district || (f.district === '__none' ? !x.district : x.district === f.district)) &&
+    (!f.q || [x.shopName, x.shopCode, x.docNo, x.productName, x.productCode, x.address].join(' ').toLowerCase().indexOf(f.q) !== -1));
+  if (!sort || !sort.length) return out;
+  return out.sort((a, b) => {
+    for (const s of sort) {
+      const c = REP_COLS[s.i], va = repSortValue(c, a), vb = repSortValue(c, b);
+      if (va === vb) continue;
+      if (va === '') return 1;
+      if (vb === '') return -1;
+      const d = typeof va === 'number' ? va - vb : va.localeCompare(vb, 'th', { numeric: true });
+      if (d) return d * s.dir;
+    }
+    return 0;
+  });
+}
 function repRows(){
-  const r = REP.r; if (!r) return [];
-  const t = $('rep-team').value;
-  return t ? r.rows.filter(x => x.teamId === t) : r.rows;
+  return REP.r ? repFilterSort(REP.r.rows, repFilters(), REP.sort) : [];
+}
+/* กดคอลัมน์เดิมที่เป็นหลักอยู่ = สลับขึ้น/ลง · กดคอลัมน์อื่น = ขึ้นเป็นหลัก (เริ่มจากน้อยไปมาก) ของเดิมเลื่อนลงเป็นรอง */
+function repSort(i){
+  const cur = REP.sort || [];
+  if (cur.length && cur[0].i === i) cur[0].dir *= -1;
+  else REP.sort = [{ i: i, dir: 1 }].concat(cur.filter(s => s.i !== i));
+  repRender();
+}
+function repReset(){
+  ['rep-team', 'rep-product', 'rep-from', 'rep-to', 'rep-district', 'rep-q'].forEach(id => { $(id).value = ''; });
+  REP.sort = [];
+  repRender();
+}
+/* ตัวเลือกในแถบกรองสร้างจากข้อมูลทั้งชุด (ไม่ใช่จากผลที่กรองแล้ว) — เลือกค่าหนึ่งแล้วยังเปลี่ยนไปค่าอื่นได้ */
+function repFillFilters(rows){
+  const opts = (id, all, list) => { $(id).innerHTML = '<option value="">' + all + '</option>' + list.map(o => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>').join(''); };
+  const byText = (a, b) => a[1].localeCompare(b[1], 'th', { numeric: true });
+  const teams = new Map(), prods = new Map(), dists = new Map();
+  let noDistrict = false;
+  rows.forEach(x => {
+    teams.set(x.teamId, x.team);
+    prods.set(repProductKey(x), (x.productCode ? x.productCode + ' · ' : '') + x.productName);
+    if (x.district) dists.set(x.district, x.district); else noDistrict = true;
+  });
+  opts('rep-team', 'ทุกทีม', [...teams].sort(byText));
+  opts('rep-product', 'ทุกสินค้า', [...prods].sort(byText));
+  opts('rep-district', 'ทุกอำเภอ', [...dists].sort(byText).concat(noDistrict ? [['__none', '(ไม่ระบุอำเภอ)']] : []));
+  const dates = rows.map(x => x.date).filter(Boolean).sort();
+  ['rep-from', 'rep-to'].forEach(id => { $(id).min = dates[0] || ''; $(id).max = dates[dates.length - 1] || ''; });
+  ['rep-from', 'rep-to', 'rep-q'].forEach(id => { $(id).value = ''; });
 }
 function repCanShare(){
   try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['a'], 'a.csv', { type: 'text/csv' })] })); } catch (e) { return false; }
@@ -1504,7 +1579,8 @@ async function repOpen(campaignId){
   const tok = ++REP.tok;
   REP.r = null;
   $('bz-rep').classList.remove('hidden');
-  $('rep-sub').textContent = ''; $('rep-team').classList.add('hidden'); $('rep-note').classList.add('hidden');
+  $('rep-sub').textContent = ''; $('rep-filters').classList.add('hidden'); $('rep-note').classList.add('hidden');
+  REP.sort = [];
   $('rep-body').innerHTML = tnkWait(200, 'กำลังรวบรวมรายการขาย…', 56);
   repButtons(false);
   try {
@@ -1512,11 +1588,8 @@ async function repOpen(campaignId){
     if (tok !== REP.tok || $('bz-rep').classList.contains('hidden')) return;
     if (!r || !r.success) { toast((r && r.message) || 'โหลดรายงานไม่สำเร็จ', 'err'); repClose(); return; }
     REP.r = r;
-    const teams = {};
-    r.rows.forEach(x => { teams[x.teamId] = x.team; });
-    const sel = $('rep-team');
-    sel.innerHTML = '<option value="">ทุกทีม</option>' + Object.keys(teams).map(k => '<option value="' + esc(k) + '">' + esc(teams[k]) + '</option>').join('');
-    sel.value = ''; sel.classList.remove('hidden');
+    repFillFilters(r.rows);
+    $('rep-filters').classList.remove('hidden');
     repRender();
   } catch (e) {
     if (tok !== REP.tok) return;
@@ -1529,17 +1602,25 @@ function repRender(){
   const total = rows.reduce((a, x) => a + Math.round((Number(x.net) || 0) * 100), 0) / 100;
   const bills = new Set(rows.map(x => x.docNo)).size;
   $('rep-title').textContent = 'รายละเอียดการขาย ' + r.campaign.name;
-  $('rep-sub').textContent = bills + ' บิล · ' + rows.length + ' รายการ · ก่อนภาษี ฿' + baht(total) + ' · ข้อมูล ' + String(r.asOf || '').slice(0, 16);
+  $('rep-sub').textContent = bills + ' บิล · ' + rows.length + ' รายการ' + (rows.length !== r.rows.length ? ' (กรองจาก ' + r.rows.length + ')' : '') +
+    ' · ก่อนภาษี ฿' + baht(total) + ' · ข้อมูล ' + String(r.asOf || '').slice(0, 16);
   const notes = [];
   if (r.mismatchBills) notes.push('⚠ มี ' + r.mismatchBills + ' บิลที่ยอดรายการไม่ตรงกับยอดบิล — แจ้งผู้ดูแลระบบ');
   if (LINE_UA) notes.push('ในแอป LINE ดาวน์โหลดไฟล์ไม่ได้ — ใช้ "คัดลอก" แล้ววางใน Excel หรือปิดแล้วเปิดแอปใหม่ เลือก "เบราว์เซอร์ภายนอก"');
   $('rep-note').innerHTML = notes.map(esc).join('<br>');
   $('rep-note').classList.toggle('hidden', !notes.length);
-  $('rep-body').innerHTML = rows.length
-    ? '<table><thead><tr>' + REP_COLS.map(c => '<th>' + esc(c[0]) + '</th>').join('') + '</tr></thead><tbody>' +
-      rows.map(x => '<tr>' + REP_COLS.map(c => '<td' + (c[2] ? ' class="' + (c[2] === 'w' ? 'w' : 'n') + '"' : '') + '>' + esc(c[2] === 'm' ? baht(x.net) : c[1](x)) + '</td>').join('') + '</tr>').join('') +
-      '</tbody></table>'
-    : '<div class="note" style="padding:16px">ยังไม่มีรายการขาย</div>';
+  const sort = REP.sort || [];
+  const th = (c, i) => {
+    const k = sort.findIndex(s => s.i === i);
+    return '<th' + (k === 0 ? ' class="on"' : '') + ' onclick="repSort(' + i + ')">' + esc(c[0]) +
+      (k >= 0 ? '<span class="sa">' + (sort[k].dir > 0 ? '▲' : '▼') + (sort.length > 1 ? k + 1 : '') + '</span>' : '') + '</th>';
+  };
+  const box = $('rep-body'), left = box.scrollLeft;   // วาดใหม่แล้วคงตำแหน่งเลื่อนแนวนอน — กดเรียงคอลัมน์ขวาสุดแล้วไม่เด้งกลับซ้าย
+  box.innerHTML = '<table><thead><tr>' + REP_COLS.map(th).join('') + '</tr></thead><tbody>' +
+    rows.map(x => '<tr>' + REP_COLS.map(c => '<td' + (c[2] ? ' class="' + (c[2] === 'w' ? 'w' : 'n') + '"' : '') + '>' + esc(c[2] === 'm' ? baht(x.net) : c[1](x)) + '</td>').join('') + '</tr>').join('') +
+    '</tbody></table>' +
+    (rows.length ? '' : '<div class="note" style="padding:16px">' + (r.rows.length ? 'ไม่พบรายการตามตัวกรอง' : 'ยังไม่มีรายการขาย') + '</div>');
+  box.scrollLeft = left; box.scrollTop = 0;
   repButtons(rows.length > 0);
 }
 /* ช่องข้อความที่ขึ้นต้นด้วย = + @ จะถูก Excel อ่านเป็นสูตร (ชื่อร้านพิมพ์เองได้จากมือถือ) → นำหน้าด้วย ' */
@@ -1556,7 +1637,8 @@ function repCsvText(){
 function repFileName(){
   const d = new Date(), pad = n => String(n).padStart(2, '0'), sel = $('rep-team');
   const team = sel.value ? '-' + sel.options[sel.selectedIndex].text.replace(/[\\/:*?"<>|\s]+/g, '') : '';
-  return 'BLITZ-รายละเอียดการขาย' + team + '-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
+  const f = repFilters(), more = f.product || f.from || f.to || f.district || f.q ? '-กรอง' : '';
+  return 'BLITZ-รายละเอียดการขาย' + team + more + '-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
 }
 function repDownload(){
   if (!REP.r) return;

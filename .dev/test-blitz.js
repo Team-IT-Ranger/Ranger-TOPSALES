@@ -543,6 +543,34 @@ console.log('\n── รายงานรายละเอียดการ�
   eq('CSV มี BOM + หัวคอลัมน์ตามลำดับที่ขอ', [csv.charCodeAt(0), lines[0].slice(1).split(',').slice(0, 12).join('|')],
     [0xFEFF, 'ทีม|เลขเอกสาร|วันที่|ชื่อร้าน|รหัสร้าน|อำเภอ|จังหวัด|รหัสสินค้า|ชื่อสินค้า|จำนวนขาย|หน่วยนับ|ราคาขายสุทธิ (ก่อนภาษี)']);
   eq('★ ครอบเครื่องหมายคำพูด/จุลภาค + กันสูตร Excel · ตัวเลขไม่คั่นหลักพัน', [lines[1].includes('"\'=ร้าน ""ก"", ข"'), lines[1].includes(',100.00,')], [true, true]);
+  // เรียงซ้อนชั้น + ตัวกรอง — รันโค้ดจริงของหน้าจอ
+  const els = {}, el = id => els[id] || (els[id] = { value: '' });
+  const ui = { REP: { r: null, sort: [] }, $: el, repRender: () => {} };
+  vm.createContext(ui);
+  vm.runInContext(code + '; this.F = repFilterSort; this.S = repSort; this.X = repReset; this.R = repRows;', ui);
+  const mkr = (team, date, doc, pcode, qty, net, district) => ({ teamId: team, team: 'Team ' + team, docNo: doc, date: date, shopName: 'ร้าน' + doc, shopCode: '', district: district || '', province: '', address: '', productCode: pcode, productName: 'p' + pcode, qty: qty, unit: 'ลัง', net: net, free: false });
+  const data = [mkr('A', '2026-11-29', 'SO-9', '10', 2, 100, 'ก'), mkr('B', '2026-11-30', 'SO-10', '9', 10, 50), mkr('A', '2026-11-30', 'SO-2', '9', 1, 300, 'ข'), mkr('B', '2026-11-29', 'SO-1', '10', 3, 200, 'ก')];
+  ui.REP.r = { rows: data };
+  const docs = () => ui.R().map(r => r.docNo);
+  eq('ไม่เรียง/ไม่กรอง = ลำดับเดิม', docs(), ['SO-9', 'SO-10', 'SO-2', 'SO-1']);
+  ui.S(1); eq('เรียงเลขเอกสารตามค่าตัวเลข (SO-2 ก่อน SO-10)', docs(), ['SO-1', 'SO-2', 'SO-9', 'SO-10']);
+  ui.S(1); eq('กดซ้ำ = สลับทิศ', docs(), ['SO-10', 'SO-9', 'SO-2', 'SO-1']);
+  ui.S(0); eq('★ กดคอลัมน์ใหม่ (ทีม) → การเรียงก่อนหน้า (เลขเอกสารมากไปน้อย) เป็นอันดับรอง', docs(), ['SO-9', 'SO-2', 'SO-10', 'SO-1']);
+  ui.S(2); eq('★ ซ้อนสามชั้น: วันที่ → ทีม → เลขเอกสาร', docs(), ['SO-9', 'SO-1', 'SO-2', 'SO-10']);
+  eq('ลำดับชั้นการเรียง', ui.REP.sort.map(s => [s.i, s.dir]), [[2, 1], [0, 1], [1, -1]]);
+  ui.REP.sort = []; ui.S(9); eq('จำนวนเรียงแบบตัวเลข (2 < 10)', ui.R().map(r => r.qty), [1, 2, 3, 10]);
+  ui.REP.sort = []; ui.S(11); eq('ราคาเรียงแบบตัวเลข', ui.R().map(r => r.net), [50, 100, 200, 300]);
+  ui.REP.sort = []; ui.S(5); const up = ui.R().map(r => r.district); ui.S(5);
+  eq('ช่องว่างอยู่ท้ายทั้งขาขึ้นและขาลง', [up, ui.R().map(r => r.district)], [['ก', 'ก', 'ข', ''], ['ข', 'ก', 'ก', '']]);
+  ui.REP.sort = [];
+  el('rep-team').value = 'A'; eq('กรองทีม', docs(), ['SO-9', 'SO-2']);
+  el('rep-product').value = '9'; eq('กรองทีม + รหัสสินค้า', docs(), ['SO-2']);
+  el('rep-team').value = ''; el('rep-product').value = ''; el('rep-from').value = '2026-11-30'; el('rep-to').value = '2026-11-30';
+  eq('กรองช่วงวันที่', docs(), ['SO-10', 'SO-2']);
+  el('rep-from').value = ''; el('rep-to').value = ''; el('rep-district').value = '__none'; eq('กรองร้านไม่ระบุอำเภอ', docs(), ['SO-10']);
+  el('rep-district').value = ''; el('rep-q').value = 'so-1'; eq('ค้นหาเลขเอกสาร (ไม่สนตัวพิมพ์)', docs(), ['SO-10', 'SO-1']);
+  ui.S(1); eq('★ CSV ได้ตามที่กรองและเรียงบนจอ', vm.runInContext('repCsvText()', ui).split('\r\n').slice(1, -1).map(l => l.split(',')[1]), ['SO-1', 'SO-10']);
+  ui.X(); eq('ล้าง = กลับมาครบและลำดับเดิม', docs(), ['SO-9', 'SO-10', 'SO-2', 'SO-1']);
   eq('เมนูผู้อำนวยการมีปุ่มเปิดรายงาน', /repOpen\('" \+ esc\(c\.id\)/.test(mob), true);
 }
 
