@@ -1215,7 +1215,92 @@ function _bzBuildSalesSummary(camp) {
     basis: 'บิลที่ยืนยันแล้วของแคมเปญ ไม่รวมบิลร่าง/ยกเลิก/ปฏิเสธ · ก่อน VAT + VAT = รวม VAT · VAT ตามอัตราที่บิลเก็บไว้ตอนขาย' };
 }
 
-var BLITZ_VIEWER_ACTION_MAP = { getBlitzSalesSummary: 1, getBlitzDashboard: 1, getBlitzDirectorHome: 1, getBlitzTeamsMobile: 1, saveBlitzMemberMobile: 1, removeBlitzMemberMobile: 1, getBlitzTeamLocations: 1 };
+/** ═══ รายงานรายละเอียดการขายของโครงการ (ส่งออก CSV) — ผู้อำนวยการเปิดจากแอปมือถือ (เจ้าของระบบสั่ง 3 ธ.ค. 2026) ═══
+ *  1 แถว = 1 บรรทัดสินค้าในบิล · นับบิลชุดเดียวกับใบสรุป/แดชบอร์ด (ไม่ร่าง/ยกเลิก/ปฏิเสธ) · สิทธิ์เดียวกัน (_bzMobileCamp)
+ *  ★ ราคาขายสุทธิ = "ยอดของบรรทัด" หลังหักส่วนลดทุกชั้น ก่อนภาษี — ใช้ soldNetByItem + lineExVat ตัวเดียวกับรายงานยอดขาย ไม่คิดสูตรเอง
+ *    เศษสตางค์จากการถอดภาษีรายบรรทัดไปลงบรรทัดสุดท้ายที่มีเงิน → ผลรวมของใบ = ยอดก่อนภาษีบนบิลเป๊ะ (ตรงกับใบสรุป)
+ *    ต่างกันเกินกว่าเศษปัด = ข้อมูลบรรทัดไม่ครบ ไม่กลบ — นับใน mismatchBills ให้หน้าจอเตือน
+ *  ★ ของแถมออกเป็นแถวด้วย (ยอด 0 · free:true) · ร้านที่ไม่มีอำเภอ/จังหวัดในทะเบียน (เช่นร้านที่เซลส์เปิดสดระหว่างงาน) ปล่อยว่าง ไม่เดาจากข้อความที่อยู่
+ *  payload: { campaignId? } */
+function getBlitzSalesDetail(lineUserId, payload) {
+  payload = payload || {};
+  var G = _bzMobileCamp(lineUserId, payload.campaignId, false); if (G.err) return G.err;
+  var camp = G.camp, tenantId = String(camp.tenant_id), cid = String(camp.record_id), s = _bzD(camp.start_date);
+  var r2 = function(n) { return Math.round(n * 100) / 100; };
+
+  var teamName = {}, teamCode = {};
+  centralObjects(BZ_TEAMS).forEach(function(t) {
+    if (String(t.campaign_id) !== cid) return;
+    teamName[String(t.record_id)] = String(t.name || t.code || ''); teamCode[String(t.record_id)] = String(t.code || '');
+  });
+
+  var olderThanStart = function(rows) { return !s || (rows.length > 0 && _bzD(rows[0].created_at) < s); };
+  var orders = [], byId = {}, minId = 0;
+  _bzTail(tenantId, 'sales_orders', 300, olderThanStart).forEach(function(o) {
+    if (String(o.campaign_id || '') !== cid) return;
+    var st = String(o.status || '');
+    if (st === 'cancelled' || st === 'rejected' || st === 'draft') return;
+    orders.push(o); byId[String(o.record_id)] = o;
+    var id = parseInt(o.record_id) || 0; if (!minId || id < minId) minId = id;
+  });
+
+  var items = {};
+  if (orders.length) {
+    _bzTail(tenantId, 'order_items', 600, function(rows) { return rows.length > 0 && (parseInt(rows[0].order_id) || 0) < minId; }).forEach(function(it) {
+      var k = String(it.order_id);
+      if (byId[k]) (items[k] = items[k] || []).push(it);
+    });
+  }
+
+  var prod = {}, cust = {}, prov = {}, dist = {};
+  centralObjects('products').forEach(function(p) { prod[String(p.record_id)] = p; });
+  centralObjects('customers').forEach(function(c) { cust[String(c.record_id)] = c; });
+  centralObjects('provinces').forEach(function(p) { prov[String(p.id)] = String(p.name || ''); });
+  centralObjects('districts').forEach(function(d) { dist[String(d.id)] = String(d.name || ''); });
+
+  orders.sort(function(a, b) {
+    return String(teamCode[String(a.team_id)] || '').localeCompare(String(teamCode[String(b.team_id)] || '')) ||
+      String(safeDateStr(a.created_at)).localeCompare(String(safeDateStr(b.created_at))) || (Number(a.record_id) || 0) - (Number(b.record_id) || 0);
+  });
+
+  var rows = [], mismatch = 0, total = 0;
+  orders.forEach(function(o) {
+    var list = items[String(o.record_id)] || [];
+    var net = list.length ? soldNetByItem(o, list) : {};
+    var c = cust[String(o.customer_id)] || null;
+    var noShop = !o.customer_id || String(o.customer_id) === '0';
+    var sum = 0, lastPaid = -1;
+    var lines = list.map(function(it) {
+      var free = isFlagOn(it.is_free) || Number(it.is_free) === 1;
+      var amt = free ? 0 : lineExVat(o, { line_total: net[String(it.record_id)] || 0, tax_status: it.tax_status });
+      sum = r2(sum + amt);
+      var p = prod[String(it.product_id)] || {};
+      return {
+        teamId: String(o.team_id || ''), team: teamName[String(o.team_id)] || '(ไม่ระบุทีม)',
+        docNo: String(o.order_code || ''), date: _bzD(o.created_at),
+        shopName: c ? customerFullName(c) : (noShop ? 'ลูกค้าทั่วไป' : '(ไม่พบร้านในทะเบียน)'),
+        shopCode: c ? String(c.customer_code || '') : '',
+        district: c ? (dist[String(c.district_id)] || '') : '', province: c ? (prov[String(c.province_id)] || '') : '',
+        address: c ? String(c.address || '') : '',
+        productCode: String(p.product_code || ''), productName: String(p.name || '(สินค้าถูกลบ)'),
+        qty: parseFloat(it.qty) || 0, unit: unitLabelOf(it.unit_code), net: amt, free: free
+      };
+    });
+    lines.forEach(function(l, i) { if (!l.free && l.net > 0) lastPaid = i; });
+    var target = orderExVat(o), diff = r2(target - sum);
+    if (diff !== 0) {
+      if (lastPaid >= 0 && Math.abs(diff) <= 0.02 * lines.length + 0.02) lines[lastPaid].net = r2(lines[lastPaid].net + diff);
+      else mismatch++;
+    }
+    lines.forEach(function(l) { total = r2(total + l.net); rows.push(l); });
+    if (!lines.length) mismatch++;
+  });
+
+  return { success: true, campaign: { id: cid, name: String(camp.name || ''), startDate: s, endDate: _bzD(camp.end_date), tenantName: _bzTenantName(tenantId) },
+    rows: rows, bills: orders.length, total: total, mismatchBills: mismatch, asOf: nowStr() };
+}
+
+var BLITZ_VIEWER_ACTION_MAP = { getBlitzSalesDetail: 1, getBlitzSalesSummary: 1, getBlitzDashboard: 1, getBlitzDirectorHome: 1, getBlitzTeamsMobile: 1, saveBlitzMemberMobile: 1, removeBlitzMemberMobile: 1, getBlitzTeamLocations: 1 };
 function _handleBlitzViewerCore(lineUserId, action, payload) {
   try {
     if (action === 'getBlitzDashboard') return getBlitzDashboard(lineUserId, payload || {});
@@ -1225,6 +1310,7 @@ function _handleBlitzViewerCore(lineUserId, action, payload) {
     if (action === 'removeBlitzMemberMobile') return removeBlitzMemberMobile(lineUserId, payload || {});
     if (action === 'getBlitzTeamLocations') return getBlitzTeamLocations(lineUserId, payload || {});
     if (action === 'getBlitzSalesSummary') return getBlitzSalesSummary(lineUserId, payload || {});
+    if (action === 'getBlitzSalesDetail') return getBlitzSalesDetail(lineUserId, payload || {});
     return { success: false, message: 'ไม่พบ action: ' + action };
   } catch (e) {
     Logger.log('ERROR [' + action + ']: ' + (e.stack || e.message));

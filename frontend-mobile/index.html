@@ -288,6 +288,17 @@
   /* ปุ่ม ปิด/พิมพ์ อยู่ล่างสุดของจอ (เจ้าของระบบสั่ง 1 ธ.ค. 2026) — เนื้อหายืดเต็มที่ว่าง ปุ่มจึงติดขอบล่างแม้ใบสั้น · เผื่อแถบล่างของเครื่อง (safe-area) */
   .sumov-bar{ position:sticky; bottom:0; z-index:2; display:flex; gap:8px; padding:8px 10px calc(8px + env(safe-area-inset-bottom)); background:var(--surface); border-top:1px solid var(--border); margin-top:auto; }
   .sumov-bar .btn{ flex:1; }
+  /* รายงานรายละเอียด (ส่งออก CSV): ตารางกว้างกว่าจอ เลื่อนได้สองแกน · หัวตารางตรึง · หัวเรื่องกับปุ่มอยู่กับที่ */
+  .repov{ overflow:hidden; }
+  .rep-head{ padding:8px 10px 6px; border-bottom:1px solid var(--border); }
+  .rep-head b{ display:block; font-size:14px; }
+  .rep-head .inp{ margin-top:6px; }
+  .rep-scroll{ flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; color:#111; }
+  .rep-scroll table{ border-collapse:separate; border-spacing:0; font-size:11px; white-space:nowrap; }
+  .rep-scroll th, .rep-scroll td{ border-right:1px solid #ddd; border-bottom:1px solid #ddd; padding:3px 6px; text-align:left; }
+  .rep-scroll th{ position:sticky; top:0; background:#eef1f7; font-weight:700; }
+  .rep-scroll td.n{ text-align:right; font-variant-numeric:tabular-nums; }
+  .repov .sumov-bar{ position:static; margin-top:0; }
   .imgov{ position:fixed; inset:0; z-index:95; background:#111; display:flex; flex-direction:column; }
   .imgov .hint{ color:#fff; font-size:12.5px; text-align:center; padding:10px 12px; background:#222; }
   .imgov .pic{ flex:1; overflow:auto; display:flex; justify-content:center; align-items:flex-start; padding:10px; }
@@ -518,6 +529,18 @@
   <div class="hint">แตะ "แชร์/บันทึก" หรือ <b>กดค้างที่รูป</b> แล้วเลือกบันทึกรูปภาพ</div>
   <div class="pic"><img id="bz-img-el" alt="สรุปยอดขาย"></div>
   <div class="bar"><button class="btn" onclick="bzImgClose()">‹ ปิด</button><button class="btn btn-primary" id="bz-img-share" onclick="bzImgShare()">แชร์ / บันทึก</button></div>
+</div>
+<div class="sumov repov hidden" id="bz-rep">
+  <div class="rep-head"><b id="rep-title">รายงานรายละเอียดการขาย</b><span class="muted" id="rep-sub"></span>
+    <select class="inp hidden" id="rep-team" onchange="repRender()"></select>
+    <div class="note hidden" id="rep-note" style="margin-top:6px"></div></div>
+  <div class="rep-scroll" id="rep-body"></div>
+  <div class="sumov-bar">
+    <button class="btn" onclick="repClose()">‹ ปิด</button>
+    <button class="btn" id="rep-copy" onclick="repCopy()">คัดลอก</button>
+    <button class="btn hidden" id="rep-share" onclick="repShare()">แชร์ไฟล์</button>
+    <button class="btn btn-primary" id="rep-csv" onclick="repDownload()">ส่งออก CSV</button>
+  </div>
 </div>
 <div class="sumov hidden" id="bz-sum">
   <div class="note no-print hidden" id="bz-sum-stale" style="margin:8px 14px 0">กำลังอัปเดตตัวเลขล่าสุด… (ตัวเลขด้านล่างเป็นของครั้งก่อน — บันทึกภาพได้เมื่ออัปเดตเสร็จ)</div>
@@ -1440,6 +1463,117 @@ function bzSummaryHtml(r){
     (teamRows ? '<h2>แยกตามทีม</h2><table><thead><tr><th>ทีม</th><th>บิล</th><th>ก่อน VAT</th><th>VAT</th><th>รวม VAT</th></tr></thead><tbody>' + teamRows + '</tbody></table>' : '') +
     '<div class="sd-note">บิลที่ยืนยันแล้ว ไม่รวมยกเลิก/ปฏิเสธ · ลัง = เต็มลัง (แปลงแพ็ค/ชิ้นรวมให้แล้ว) · แพ็ค = เศษลัง (ไม่รวมของแถม)' + (pt.noFactor ? ' · ' + bzN(pt.noFactor) +  ' รายการไม่มีขนาดลัง แสดงตามหน่วยที่ขายจริง' : '') + (r.drafts ? ' · บิลร่าง ' + bzN(r.drafts) + ' ใบ ไม่นับ' : '') + '</div>';
 }
+/* ══════════════ รายงานรายละเอียดการขาย + ส่งออก CSV (getBlitzSalesDetail) — เจ้าของระบบสั่ง 3 ธ.ค. 2026 ══════════════
+   ★ ในเบราว์เซอร์ของแอป LINE ดาวน์โหลดไฟล์ไม่ได้ (เจอมาแล้วตอนทำใบสรุป) จึงซ่อนปุ่มดาวน์โหลดและบอกตรงๆ — เหลือ "คัดลอก" (วางใน Excel ได้) กับ "แชร์ไฟล์" ถ้าเครื่องรองรับ
+     ไม่พาออกเบราว์เซอร์ภายนอกให้เอง (เจ้าของระบบไม่เอา) · ไฟล์ส่งออกตามตัวกรองทีมที่เลือกอยู่ */
+const REP = { r: null, tok: 0 };
+const REP_COLS = [
+  ['ทีม', x => x.team], ['เลขเอกสาร', x => x.docNo], ['วันที่', x => x.date], ['ชื่อร้าน', x => x.shopName], ['รหัสร้าน', x => x.shopCode],
+  ['อำเภอ', x => x.district], ['จังหวัด', x => x.province], ['รหัสสินค้า', x => x.productCode], ['ชื่อสินค้า', x => x.productName],
+  ['จำนวนขาย', x => x.qty, 'n'], ['หน่วยนับ', x => x.unit], ['ราคาขายสุทธิ (ก่อนภาษี)', x => Number(x.net || 0).toFixed(2), 'm'],
+  ['ของแถม', x => x.free ? 'ของแถม' : ''], ['ที่อยู่ร้าน', x => x.address]
+];
+function repRows(){
+  const r = REP.r; if (!r) return [];
+  const t = $('rep-team').value;
+  return t ? r.rows.filter(x => x.teamId === t) : r.rows;
+}
+function repCanShare(){
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['a'], 'a.csv', { type: 'text/csv' })] })); } catch (e) { return false; }
+}
+function repButtons(ready){
+  const inLine = LINE_UA;
+  $('rep-csv').classList.toggle('hidden', inLine);
+  $('rep-share').classList.toggle('hidden', !repCanShare());
+  ['rep-csv', 'rep-share', 'rep-copy'].forEach(id => { $(id).disabled = !ready; });
+}
+async function repOpen(campaignId){
+  const tok = ++REP.tok;
+  REP.r = null;
+  $('bz-rep').classList.remove('hidden');
+  $('rep-sub').textContent = ''; $('rep-team').classList.add('hidden'); $('rep-note').classList.add('hidden');
+  $('rep-body').innerHTML = tnkWait(200, 'กำลังรวบรวมรายการขาย…', 56);
+  repButtons(false);
+  try {
+    const r = await api('getBlitzSalesDetail', { campaignId: campaignId || '' }, 60000);
+    if (tok !== REP.tok || $('bz-rep').classList.contains('hidden')) return;
+    if (!r || !r.success) { toast((r && r.message) || 'โหลดรายงานไม่สำเร็จ', 'err'); repClose(); return; }
+    REP.r = r;
+    const teams = {};
+    r.rows.forEach(x => { teams[x.teamId] = x.team; });
+    const sel = $('rep-team');
+    sel.innerHTML = '<option value="">ทุกทีม</option>' + Object.keys(teams).map(k => '<option value="' + esc(k) + '">' + esc(teams[k]) + '</option>').join('');
+    sel.value = ''; sel.classList.remove('hidden');
+    repRender();
+  } catch (e) {
+    if (tok !== REP.tok) return;
+    toast('โหลดรายงานไม่ได้: ' + e.message, 'err'); repClose();
+  }
+}
+function repRender(){
+  const r = REP.r; if (!r) return;
+  const rows = repRows();
+  const total = rows.reduce((a, x) => a + Math.round((Number(x.net) || 0) * 100), 0) / 100;
+  const bills = new Set(rows.map(x => x.docNo)).size;
+  $('rep-title').textContent = 'รายละเอียดการขาย ' + r.campaign.name;
+  $('rep-sub').textContent = bills + ' บิล · ' + rows.length + ' รายการ · ก่อนภาษี ฿' + baht(total) + ' · ข้อมูล ' + String(r.asOf || '').slice(0, 16);
+  const notes = [];
+  if (r.mismatchBills) notes.push('⚠ มี ' + r.mismatchBills + ' บิลที่ยอดรายการไม่ตรงกับยอดบิล — แจ้งผู้ดูแลระบบ');
+  if (LINE_UA) notes.push('ในแอป LINE ดาวน์โหลดไฟล์ไม่ได้ — ใช้ "คัดลอก" แล้ววางใน Excel หรือปิดแล้วเปิดแอปใหม่ เลือก "เบราว์เซอร์ภายนอก"');
+  $('rep-note').innerHTML = notes.map(esc).join('<br>');
+  $('rep-note').classList.toggle('hidden', !notes.length);
+  $('rep-body').innerHTML = rows.length
+    ? '<table><thead><tr>' + REP_COLS.map(c => '<th>' + esc(c[0]) + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map(x => '<tr>' + REP_COLS.map(c => '<td' + (c[2] ? ' class="n"' : '') + '>' + esc(c[2] === 'm' ? baht(x.net) : c[1](x)) + '</td>').join('') + '</tr>').join('') +
+      '</tbody></table>'
+    : '<div class="note" style="padding:16px">ยังไม่มีรายการขาย</div>';
+  repButtons(rows.length > 0);
+}
+/* ช่องข้อความที่ขึ้นต้นด้วย = + @ จะถูก Excel อ่านเป็นสูตร (ชื่อร้านพิมพ์เองได้จากมือถือ) → นำหน้าด้วย ' */
+function repCell(v){
+  let s = String(v == null ? '' : v);
+  if (/^[=+@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function repCsvText(){
+  // BOM นำหน้า ไม่งั้น Excel บน Windows อ่านภาษาไทยเพี้ยน
+  return '\uFEFF' + [REP_COLS.map(c => repCell(c[0])).join(',')]
+    .concat(repRows().map(x => REP_COLS.map(c => repCell(c[1](x))).join(','))).join('\r\n') + '\r\n';
+}
+function repFileName(){
+  const d = new Date(), pad = n => String(n).padStart(2, '0'), sel = $('rep-team');
+  const team = sel.value ? '-' + sel.options[sel.selectedIndex].text.replace(/[\\/:*?"<>|\s]+/g, '') : '';
+  return 'BLITZ-รายละเอียดการขาย' + team + '-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
+}
+function repDownload(){
+  if (!REP.r) return;
+  const url = URL.createObjectURL(new Blob([repCsvText()], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = repFileName();
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  toast('ส่งออกไฟล์แล้ว — ดูในโฟลเดอร์ดาวน์โหลด', 'ok');
+}
+async function repShare(){
+  if (!REP.r) return;
+  try { await navigator.share({ files: [new File([repCsvText()], repFileName(), { type: 'text/csv' })], title: 'รายละเอียดการขาย BLITZ RANGER' }); }
+  catch (e) { if (e && e.name !== 'AbortError') toast('แชร์ไฟล์ไม่ได้ — ใช้ "คัดลอก" แทน', 'err'); }
+}
+/* คัดลอกแบบคั่นด้วย tab — วางในช่อง A1 ของ Excel/Google Sheets ได้เลย แยกคอลัมน์ให้เอง */
+async function repCopy(){
+  if (!REP.r) return;
+  const clean = v => { let s = String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); return /^[=+@]/.test(s) ? "'" + s : s; };
+  const text = [REP_COLS.map(c => c[0]).join('\t')].concat(repRows().map(x => REP_COLS.map(c => clean(c[1](x))).join('\t'))).join('\n');
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) {}
+    ta.remove();
+    if (!ok) { toast('คัดลอกไม่ได้ในเบราว์เซอร์นี้', 'err'); return; }
+  }
+  toast('คัดลอกแล้ว ' + repRows().length + ' รายการ — วางใน Excel ได้เลย', 'ok');
+}
+function repClose(){ REP.tok++; $('bz-rep').classList.add('hidden'); }
+
 function bzSumClose(){ $('bz-sum').classList.add('hidden'); }
 /* ── บันทึกเป็นภาพ (เจ้าของระบบสั่ง 1 ธ.ค. 2026 แทน "พิมพ์/PDF" ซึ่งสั่งพิมพ์ในเบราว์เซอร์ของแอป LINE ไม่ได้) ──
    วาดแผ่นใบสรุป (#bz-sum-body) เป็น PNG ด้วย html2canvas (โหลดตอนกดครั้งแรก ~200 KB) · scale 3 ให้ตัวเลขคมเมื่อซูม/ส่งต่อ
@@ -1638,6 +1772,7 @@ function drRenderMenu(){
     html += '<div class="bz-head"><b>' + esc(c.name) + '</b><br><span class="muted">' + esc(c.tenantName) + ' · ' + esc(c.startDate) + ' → ' + esc(c.endDate) + ' · ' +
       (c.running ? '🟢 กำลังแข่งขัน' : c.status === 'closed' ? 'ปิดแล้ว' : 'อยู่นอกช่วงวันที่') + '</span></div>';
     html += drMenuBtn('📊', 'แดชบอร์ด', 'ยอดขาย · จำนวนร้าน · อันดับทีม', "openBlitz({ from: 'director', campaignId: '" + esc(c.id) + "' })");
+    html += drMenuBtn('📄', 'รายงานรายละเอียดการขาย', 'ตารางรายบิลรายสินค้า · ส่งออก CSV', "repOpen('" + esc(c.id) + "')");
     html += drMenuBtn('📍', 'ติดตามทีม (แผนที่)', 'ตำแหน่งล่าสุดของแต่ละทีม · กดนำทางต่อใน Google Maps', 'drOpenTrack()');
     html += drMenuBtn('👥', 'จัดทีม', 'ตั้งผู้ป้อนบิล · สมาชิกของแต่ละทีม A–E', 'drOpenTeams()');
   }

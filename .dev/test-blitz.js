@@ -498,6 +498,54 @@ reset();
   ctx.CacheService = keepCache;
 }
 
+// ═══ รายงานรายละเอียดการขาย (ส่งออก CSV) — 3 ธ.ค. 2026 ═══
+console.log('\n── รายงานรายละเอียดการขาย ──');
+{
+  // ใช้ฟังก์ชันคิดเงินตัวจริงของระบบ (18_pricing_engine.gs · 33_customers.gs) ไม่เขียนเลียนแบบ
+  const grab = (file, name) => { const src = B(file); const i = src.indexOf('function ' + name + '('); const j = src.indexOf('\n}', i); return src.slice(i, j + 2); };
+  vm.runInContext(['_round2', 'splitVat', 'soldNetByItem', 'lineExVat'].map(n => grab('18_pricing_engine.gs', n)).join('\n') + '\n' + grab('33_customers.gs', 'customerFullName'), ctx);
+  const keepVat = ctx._orderVat;
+  ctx._orderVat = o => ({ exVat: Number(o.subtotal_ex_vat) || 0, vat: Number(o.vat_amount) || 0, rate: 0.07, applyVat: true });
+  const DIRD = 'Uowner';
+  C.blitz_campaigns = [{ record_id: 1, tenant_id: 'T1', name: 'BLITZ', start_date: '2026-11-29', end_date: '2026-11-30', status: 'active' }];
+  C.blitz_teams = [{ record_id: 11, campaign_id: 1, code: 'A', name: 'Team A' }, { record_id: 12, campaign_id: 1, code: 'B', name: 'Team B' }];
+  C.blitz_members = [];
+  C.customers = [{ record_id: 5, name: 'ร้านทดสอบ', customer_code: 'C0005', district_id: '2001', province_id: '20', address: '1 ม.2' },
+                 { record_id: 6, name: 'ร้านเปิดสด', customer_code: 'C0006', address: 'หน้าตลาด' }];
+  C.provinces = [{ id: '20', name: 'ชลบุรี' }]; C.districts = [{ id: '2001', name: 'เมืองชลบุรี' }];
+  const o = (id, team, cust, st, ex, total) => ({ record_id: id, order_code: 'SO-' + id, campaign_id: '1', team_id: team, customer_id: cust, status: st, subtotal_ex_vat: ex, vat_amount: total - ex, discount: 0, created_at: '2026-11-29 10:00:00' });
+  // บิล 1: สามบรรทัดบรรทัดละ 100 รวม VAT → ถอดรายบรรทัด 93.46×3 = 280.38 แต่หัวบิล 280.37 (เศษปัด)
+  T.sales_orders = [o(1, '12', 6, 'confirmed', 280.37, 300), o(2, '11', 5, 'completed', 100, 107), o(3, '11', 5, 'cancelled', 100, 107), o(4, '11', 5, 'draft', 100, 107), o(5, '11', 0, 'confirmed', 500, 535)];
+  const it = (id, order, pid, qty, unit, lt, free) => ({ record_id: id, order_id: order, product_id: pid, qty: qty, unit_code: unit, base_qty: qty, line_total: lt, line_discount: 0, is_free: free || 0 });
+  T.order_items = [it(1, 1, 101, 1, 'PK', 100), it(2, 1, 101, 1, 'PK', 100), it(3, 1, 102, 1, 'CT', 100),
+                   it(4, 2, 101, 2, 'CT', 107), it(5, 2, 102, 1, 'PC', 0, 1), it(6, 3, 101, 9, 'CT', 107), it(7, 4, 101, 9, 'CT', 107),
+                   it(8, 5, 101, 1, 'CT', 107)];   // บิล 5: บรรทัดหาย (หัวบิล 500 แต่บรรทัดรวม 100)
+  const d = ctx.getBlitzSalesDetail(DIRD, {});
+  eq('ผู้อำนวยการเปิดได้ · นับ 3 บิล (ไม่รวมยกเลิก/ร่าง) · 6 แถว', [d.success, d.bills, d.rows.length], [true, 3, 6]);
+  eq('เรียงตามทีม A ก่อน B', d.rows.map(r => r.docNo), ['SO-2', 'SO-2', 'SO-5', 'SO-1', 'SO-1', 'SO-1']);
+  const r0 = d.rows[0];
+  eq('ครบทุกคอลัมน์ที่ขอ', [r0.team, r0.docNo, r0.date, r0.shopName, r0.shopCode, r0.district, r0.province, r0.productCode, r0.productName, r0.qty, r0.unit, r0.net],
+    ['Team A', 'SO-2', '2026-11-29', 'ร้านทดสอบ', 'C0005', 'เมืองชลบุรี', 'ชลบุรี', '10101', 'สินค้า A', 2, 'ลัง', 100]);
+  eq('ของแถมเป็นแถวยอด 0', [d.rows[1].free, d.rows[1].net], [true, 0]);
+  eq('ไม่ระบุร้าน = ลูกค้าทั่วไป · ร้านไม่มีอำเภอ = ว่าง ไม่เดา', [d.rows[2].shopName, d.rows[3].district, d.rows[3].province, d.rows[3].address], ['ลูกค้าทั่วไป', '', '', 'หน้าตลาด']);
+  eq('★ เศษปัดลงบรรทัดสุดท้าย — ผลรวมใบ = ยอดก่อนภาษีบนบิลเป๊ะ', d.rows.slice(3).map(r => r.net), [93.46, 93.46, 93.45]);
+  eq('★ ต่างเกินเศษปัด = ไม่กลบ นับเป็นบิลผิดปกติ', [d.mismatchBills, d.rows[2].net], [1, 100]);
+  eq('ผลรวมท้าย = ผลรวมรายแถว', d.total, Math.round(d.rows.reduce((a, r) => a + r.net, 0) * 100) / 100);
+  eq('★ คนที่ไม่ใช่ผู้อำนวยการดูไม่ได้', ctx.getBlitzSalesDetail('U2', {}).notViewer, true);
+  eq('action อยู่ในกลุ่มตัวตน LINE ที่ยืนยันแล้ว + ผ่านตัวจัดเส้นทาง', [ctx.BLITZ_VIEWER_ACTION_MAP.getBlitzSalesDetail, ctx._handleBlitzViewerCore(DIRD, 'getBlitzSalesDetail', {}).success], [1, true]);
+  ctx._orderVat = keepVat;
+
+  // ตัวสร้าง CSV ฝั่งหน้าจอ — ดึงโค้ดจริงมารัน
+  const mob = fs.readFileSync(path.join(__dirname, '..', 'frontend-mobile', 'index.html'), 'utf8');
+  const code = mob.slice(mob.indexOf('const REP_COLS'), mob.indexOf('function repCanShare')) + mob.slice(mob.indexOf('function repCell'), mob.indexOf('function repFileName'));
+  const csv = vm.runInNewContext(code + '; repCsvText();', { REP: { r: { rows: [Object.assign({}, r0, { shopName: '=ร้าน "ก", ข' })] } }, $: () => ({ value: '' }) });
+  const lines = csv.split('\r\n');
+  eq('CSV มี BOM + หัวคอลัมน์ตามลำดับที่ขอ', [csv.charCodeAt(0), lines[0].slice(1).split(',').slice(0, 12).join('|')],
+    [0xFEFF, 'ทีม|เลขเอกสาร|วันที่|ชื่อร้าน|รหัสร้าน|อำเภอ|จังหวัด|รหัสสินค้า|ชื่อสินค้า|จำนวนขาย|หน่วยนับ|ราคาขายสุทธิ (ก่อนภาษี)']);
+  eq('★ ครอบเครื่องหมายคำพูด/จุลภาค + กันสูตร Excel · ตัวเลขไม่คั่นหลักพัน', [lines[1].includes('"\'=ร้าน ""ก"", ข"'), lines[1].includes(',100.00,')], [true, true]);
+  eq('เมนูผู้อำนวยการมีปุ่มเปิดรายงาน', /repOpen\('" \+ esc\(c\.id\)/.test(mob), true);
+}
+
 // ═══ กราฟสรุปหน้าแรก (blitz_chart) — 30 พ.ย. 2026 ═══
 console.log('\n── กราฟสรุปหน้าแรก (blitz_chart) ──');
 reset();
