@@ -12,9 +12,9 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,891 |
+| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,907 |
 | แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,855 |
-| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,321 |
+| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,354 |
 | ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
 | Action | 19 มือถือ + 233 แอดมิน |  |
 
@@ -26,7 +26,7 @@
 |---|---|---|
 | `00_setup_sheets.gs` | 594 | SETUP: CENTRAL SHEET |
 | `01_config.gs` | 26 | CONFIG |
-| `02_helpers.gs` | 533 | SHEET ACCESS LAYER |
+| `02_helpers.gs` | 534 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 260 | AUTH |
 | `05_router.gs` | 362 | ROUTER |
@@ -71,7 +71,7 @@
 | `44_product_categories.gs` | 97 | hit.category && curSub |
 | `45_unit_rescale.gs` | 75 | ปรับ "ขนาดหน่วยฐาน" ของสินค้า — งานครั้งเดียวที่รันจาก Apps Script edi |
 | `46_customer_requests.gs` | 477 | null \|\| v |
-| `47_address_refs.gs` | 208 | String(prov.id) && _geoBare(d.name) |
+| `47_address_refs.gs` | 210 | String(prov.id) && _geoBare(d.name) |
 | `48_delivery_rounds.gs` | 661 | รอบจัดส่ง · ของค้างส่ง (แอดมินศูนย์ขอ 14 ต.ค. 2026) |
 | `49_credit_notes.gs` | 686 | ใบลดหนี้ (Credit Note) · ใบเพิ่มหนี้ (Debit Note) — 15 ต.ค. 2026 |
 | `50_cogs.gs` | 293 | ต้นทุนขาย (COGS) |
@@ -86,7 +86,7 @@
 | `59_dashboard_export.gs` | 434 | ส่งยอดขายออกเป็นไฟล์กลางของ Dashboard บริษัท (CSV ต่อตัวแทน) |
 | `60_sales_facts.gs` | 245 | ยอดขายรายบรรทัด — แหล่งความจริงชุดเดียวของทั้งระบบ |
 | `61_staff_approval.gs` | 564 | อนุมัติผู้ใช้งานแอปมือถือผ่าน LINE (25 พ.ย. 2026) |
-| `62_blitz.gs` | 1,332 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
+| `62_blitz.gs` | 1,345 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -405,7 +405,7 @@
 | `customers` | 41 | ✓ | `record_id` `customer_code` `name_prefix` `name` `name_2` `tenant_id` `group_id` `channel_id` `shop_type_id` `sales_mode` `area_code` `salesman_line_user_id` `contact_name` `phone` `email` `tax_id` `tax_branch_code` `tax_type` `address` `subdistrict_id` `district_id` `province_id` `postcode` `lat` `lng` `ship_to_address` `payment_type` `payment_terms_days` `credit_limit` `status` `is_active` `inactive_at` `note` `attributes` `external_code` `external_system` `last_sale_at` `created_at` `created_by` `updated_at` `updated_by` |
 | `discount_rules` | 19 | ✓ | `record_id` `name` `scope` `product_group_id` `product_id` `trigger_group_ids` `trigger_product_ids` `customer_group_id` `min_qty` `min_amount` `type` `value` `free_product_id` `free_qty` `priority` `stackable` `date_start` `date_end` `is_active` |
 | `distribution_channels` | 4 | ✓ | `record_id` `name` `description` `is_active` |
-| `districts` | 4 |  | `id` `name` `name_en` `province_id` |
+| `districts` | 4 | ✓ | `id` `name` `name_en` `province_id` |
 | `free_goods_items` | 12 | ✓ | `record_id` `set_id` `tier_group` `trigger_product_ids` `trigger_group_ids` `min_qty` `min_unit_code` `free_product_id` `free_qty` `free_unit_code` `note` `is_active` |
 | `free_goods_sets` | 9 | ✓ | `record_id` `name` `status` `valid_from` `valid_to` `customer_group_id` `note` `created_at` `created_by` |
 | `gl_accounts` | 6 | ✓ | `code` `name` `acct_type` `parent_code` `is_active` `note` |
@@ -431,7 +431,7 @@
 | `product_groups` | 3 | ✓ | `record_id` `name` `description` |
 | `product_units` | 8 | ✓ | `record_id` `product_id` `unit_code` `unit_label` `unit_factor` `price` `is_active` `barcode` |
 | `products` | 40 | ✓ | `record_id` `product_code` `name` `base_price` `unit` `unit_code` `group_id` `category` `sub_category` `is_active` `external_code` `barcode` `group_barcode` `cost_price` `vat_type` `image_url` `has_transactions` `alias_codes` `tax_status` `name_en` `sales_unit_code` `sales_unit_factor` `purchase_unit_code` `purchase_unit_factor` `carton_barcode` `packing_text` `weight_kg` `is_stock` `is_sellable` `is_purchasable` `no_discount` `reorder_point` `last_purchase_price` `last_purchase_date` `note` `external_system` `created_at` `created_by` `updated_at` `updated_by` |
-| `provinces` | 4 |  | `id` `name` `name_en` `region` |
+| `provinces` | 4 | ✓ | `id` `name` `name_en` `region` |
 | `purchase_orders` | 19 |  | `record_id` `tenant_id` `po_no` `vendor_id` `pr_id` `warehouse_id` `status` `order_date` `expected_date` `vat_type` `subtotal_ex_vat` `discount_ex_vat` `vat_amount` `total` `note` `created_by` `created_at` `closed_at` `source_ref` |
 | `purchase_requisitions` | 15 |  | `record_id` `tenant_id` `pr_no` `requester_user_id` `department` `need_by_date` `note` `status` `flow_id` `current_step` `total_ex_vat` `created_at` `submitted_at` `decided_at` `closed_at` |
 | `role_permissions` | 4 | ✓ | `role_code` `module_code` `can_view` `can_edit` |
@@ -600,7 +600,7 @@
 |---|---|---|
 | `.dev/test-address-refs.js` | หน่วย (ไม่ยิงเน็ต) | 116 |
 | `.dev/test-barcode.js` | หน่วย (ไม่ยิงเน็ต) | 111 |
-| `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 950 |
+| `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 958 |
 | `.dev/test-bot-line.js` | หน่วย (ไม่ยิงเน็ต) | 698 |
 | `.dev/test-cancel-guard.js` | หน่วย (ไม่ยิงเน็ต) | 144 |
 | `.dev/test-customer-bulk.js` | หน่วย (ไม่ยิงเน็ต) | 191 |

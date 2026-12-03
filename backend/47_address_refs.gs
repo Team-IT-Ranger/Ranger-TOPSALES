@@ -161,9 +161,11 @@ function _geoLookupRaw(lat, lng) {
   return { district: district, province: province };
 }
 
-/** ตัวช่วยต่อหนึ่งคำขอ: get(lat, lng) → { district, province } หรือ null (ไม่มีพิกัด/ยังหาไม่ได้) · stats.pending = จุดที่ยังไม่ได้ถาม */
-function geoAreaResolver() {
+/** ตัวช่วยต่อหนึ่งคำขอ: get(lat, lng) → { district, province } หรือ null (ไม่มีพิกัด/ยังหาไม่ได้) · stats.pending = จุดที่ยังไม่ได้ถาม
+ *  lookup=false = ใช้เฉพาะผลที่จำไว้ ไม่ถามแผนที่ (ตอบหน้าจอก่อน แล้วค่อยถามในคำขอถัดไป) */
+function geoAreaResolver(lookup) {
   var props = PropertiesService.getScriptProperties();
+  var stored = props.getProperties() || {};   // อ่านครั้งเดียวทั้งก้อน — getProperty ทีละจุดช้าเมื่อมีหลายสิบจุด
   var provinces = centralObjects('provinces'), districts = centralObjects('districts');
   var memo = {}, stats = { pending: 0 }, fails = 0, deadline = Date.now() + GEO_BUDGET_MS;
 
@@ -183,10 +185,10 @@ function geoAreaResolver() {
       if (!_geoValid(lat, lng)) return null;
       var key = GEO_PREFIX + parseFloat(lat).toFixed(4) + ',' + parseFloat(lng).toFixed(4);
       if (memo.hasOwnProperty(key)) return memo[key];
-      var saved = props.getProperty(key), raw = null;
+      var saved = stored[key], raw = null;
       if (saved !== null && saved !== undefined) {
         var a = String(saved).split('|'); raw = { district: a[0] || '', province: a[1] || '' };
-      } else if (fails < 3 && Date.now() < deadline) {
+      } else if (lookup && fails < 3 && Date.now() < deadline) {
         try {
           raw = _geoLookupRaw(lat, lng);
           try { props.setProperty(key, raw.district + '|' + raw.province); } catch (e1) { /* ที่เก็บเต็ม — ใช้ผลรอบนี้ได้ ครั้งหน้าถามใหม่ */ }

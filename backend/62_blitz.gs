@@ -1222,11 +1222,24 @@ function _bzBuildSalesSummary(camp) {
  *    ต่างกันเกินกว่าเศษปัด = ข้อมูลบรรทัดไม่ครบ ไม่กลบ — นับใน mismatchBills ให้หน้าจอเตือน
  *  ★ ของแถมออกเป็นแถวด้วย (ยอด 0 · free:true)
  *  ★ อำเภอ/จังหวัด: ใช้ของในทะเบียนก่อน · ไม่มี (ร้านที่เซลส์เปิดสด/ลูกค้าทั่วไป) → หาจากพิกัดร้าน แล้วจึงพิกัดตอนบันทึกบิล (geoAreaResolver) · ไม่มีพิกัด = ว่าง ไม่เดาจากข้อความที่อยู่
- *  payload: { campaignId? } */
+ *  ★ ความเร็ว (ผู้ใช้แจ้งว่าช้ามาก 3 ธ.ค. 2026): จำผลทั้งรายงานไว้ใน cache (แข่งอยู่ 60 วิ · จบแล้ว 30 นาที · refresh:true ข้าม) · สิทธิ์ตรวจก่อนแคชเสมอ
+ *    คำขอปกติใช้เฉพาะอำเภอ/จังหวัดที่เคยหาไว้ ไม่ถามแผนที่ — จุดที่ค้างหน้าจอขอซ้ำด้วย geo:true เบื้องหลัง
+ *  payload: { campaignId?, refresh?, geo? } */
 function getBlitzSalesDetail(lineUserId, payload) {
   payload = payload || {};
   var G = _bzMobileCamp(lineUserId, payload.campaignId, false); if (G.err) return G.err;
-  var camp = G.camp, tenantId = String(camp.tenant_id), cid = String(camp.record_id), s = _bzD(camp.start_date);
+  var key = 'bzrep_' + G.camp.record_id;
+  if (!payload.refresh && !payload.geo) {
+    try { var hit = _cacheBigGet(key); if (hit) { var o = JSON.parse(hit); o.cached = true; return o; } } catch (e) {}
+  }
+  var started = Date.now();
+  var out = _bzBuildSalesDetail(G.camp, !!payload.geo);
+  out.ms = Date.now() - started;
+  try { _cacheBigPut(key, JSON.stringify(out), _bzActive(G.camp, _todayStr()) ? 60 : 1800); } catch (e2) { Logger.log('bzrep cache: ' + e2.message); }
+  return out;
+}
+function _bzBuildSalesDetail(camp0, geoLookup) {
+  var camp = camp0, tenantId = String(camp.tenant_id), cid = String(camp.record_id), s = _bzD(camp.start_date);
   var r2 = function(n) { return Math.round(n * 100) / 100; };
 
   var teamName = {}, teamCode = {};
@@ -1265,7 +1278,7 @@ function getBlitzSalesDetail(lineUserId, payload) {
   });
 
   var rows = [], mismatch = 0, total = 0, gpsRows = 0;
-  var area = geoAreaResolver();
+  var area = geoAreaResolver(geoLookup);
   orders.forEach(function(o) {
     var list = items[String(o.record_id)] || [];
     var net = list.length ? soldNetByItem(o, list) : {};

@@ -508,7 +508,9 @@ console.log('\n── รายงานรายละเอียดการ�
   const geoSrc = B('47_address_refs.gs'); vm.runInContext(geoSrc.slice(geoSrc.indexOf('var GEO_PREFIX')), ctx);
   const geoStore = {}, geo = { calls: 0, fail: false };
   const keepProps = ctx.PropertiesService;
-  ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => (k in geoStore ? geoStore[k] : null), setProperty: (k, v) => { geoStore[k] = v; } }) };
+  ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => (k in geoStore ? geoStore[k] : null), getProperties: () => Object.assign({}, geoStore), setProperty: (k, v) => { geoStore[k] = v; } }) };
+  const repCache = {}; ctx._cacheBigGet = k => repCache[k] || null; ctx._cacheBigPut = (k, v, ttl) => { repCache[k] = v; repCache.ttl = ttl; };
+  const dropRep = () => Object.keys(repCache).forEach(k => delete repCache[k]);
   ctx.Maps = { newGeocoder: () => ({ setLanguage: () => ({ reverseGeocode: (lat) => { geo.calls++; if (geo.fail) throw new Error('quota');
     const amphoe = lat > 13.2 ? 'อำเภอเมืองชลบุรี' : 'อำเภอศรีราชา';
     return { status: 'OK', results: [{ address_components: [{ long_name: 'ตำบลบางปลาสร้อย', types: ['locality'] }, { long_name: amphoe, types: ['administrative_area_level_2'] }, { long_name: 'จังหวัดชลบุรี', types: ['administrative_area_level_1'] }] }] }; } }) }) };
@@ -546,16 +548,22 @@ console.log('\n── รายงานรายละเอียดการ�
   C.provinces = [{ id: '20', name: 'ชลบุรี' }]; C.districts = [{ id: '2001', name: 'อ.เมืองชลบุรี', province_id: '20' }];
   C.customers[1].lat = 13.36; C.customers[1].lng = 100.98;          // ร้านเปิดสด (บิล 1) มีพิกัดร้าน
   T.sales_orders[4].lat = 13.15; T.sales_orders[4].lng = 100.93;    // ลูกค้าทั่วไป (บิล 5) มีแต่พิกัดตอนบันทึกบิล
-  const g1 = ctx.getBlitzSalesDetail(DIRD, {});
+  const g0 = ctx.getBlitzSalesDetail(DIRD, { refresh: true });
+  eq('★ คำขอปกติไม่ถามแผนที่ (ตอบหน้าจอก่อน) แจ้งจุดค้าง', [geo.calls, g0.geoPending, g0.gpsRows], [0, 2, 0]);
+  const g1 = ctx.getBlitzSalesDetail(DIRD, { geo: true });
   const shop = g1.rows.find(r => r.docNo === 'SO-1'), walk = g1.rows.find(r => r.docNo === 'SO-5'), reg = g1.rows.find(r => r.docNo === 'SO-2');
   eq('★ ร้านเปิดสด: จากพิกัดร้าน สะกดตามตารางอ้างอิง', [shop.district, shop.province, shop.areaFromGps], ['อ.เมืองชลบุรี', 'ชลบุรี', true]);
   eq('★ ลูกค้าทั่วไป: จากพิกัดตอนบันทึกบิล · อำเภอที่ไม่มีในตารางใช้ชื่อจากแผนที่ในรูปเดียวกัน', [walk.district, walk.province], ['อ.ศรีราชา', 'ชลบุรี']);
   eq('ร้านที่ทะเบียนมีครบ ไม่ถูกแตะ', [reg.areaFromGps, reg.province], [false, 'ชลบุรี']);
   eq('นับแถวที่มาจากพิกัด · ถามแผนที่จุดละครั้งเดียว (ไม่ใช่ต่อบรรทัด)', [g1.gpsRows, g1.geoPending, geo.calls], [4, 0, 2]);
-  ctx.getBlitzSalesDetail(DIRD, {});
-  eq('★ เปิดซ้ำใช้ผลที่จำไว้ ไม่ถามใหม่', geo.calls, 2);
-  Object.keys(geoStore).forEach(k => delete geoStore[k]); geo.fail = true;
-  const g2 = ctx.getBlitzSalesDetail(DIRD, {});
+  const c1 = ctx.getBlitzSalesDetail(DIRD, {});
+  eq('★ เปิดซ้ำได้จาก cache ทั้งรายงาน (รวมอำเภอที่หาแล้ว)', [c1.cached, c1.gpsRows, geo.calls], [true, 4, 2]);
+  const c2 = ctx.getBlitzSalesDetail(DIRD, { refresh: true });
+  eq('★ refresh คำนวณใหม่ ใช้พิกัดที่จำไว้ ไม่ถามแผนที่ซ้ำ', [!!c2.cached, c2.gpsRows, geo.calls], [false, 4, 2]);
+  eq('แคมเปญที่จบแล้ว/ไม่ได้แข่งอยู่ จำนานกว่า', repCache.ttl, 1800);
+  eq('cache ไม่ข้ามสิทธิ์', ctx.getBlitzSalesDetail('U2', {}).notViewer, true);
+  Object.keys(geoStore).forEach(k => delete geoStore[k]); geo.fail = true; dropRep();
+  const g2 = ctx.getBlitzSalesDetail(DIRD, { geo: true });
   eq('★ แผนที่ล้ม/โควตาหมด: รายงานยังออก แจ้งจำนวนจุดค้าง ไม่จำผลว่าง', [g2.success, g2.rows.length, g2.geoPending, Object.keys(geoStore).length], [true, 6, 2, 0]);
   ctx.PropertiesService = keepProps;
   eq('ผลรวมท้าย = ผลรวมรายแถว', d.total, Math.round(d.rows.reduce((a, r) => a + r.net, 0) * 100) / 100);
@@ -600,7 +608,7 @@ console.log('\n── รายงานรายละเอียดการ�
   el('rep-district').value = ''; el('rep-q').value = 'so-1'; eq('ค้นหาเลขเอกสาร (ไม่สนตัวพิมพ์)', docs(), ['SO-10', 'SO-1']);
   ui.S(2); eq('★ CSV ได้ตามที่กรองและเรียงบนจอ', vm.runInContext('repCsvText()', ui).split('\r\n').slice(1, -1).map(l => l.split(',')[2]), ['SO-1', 'SO-10']);
   ui.X(); eq('ล้าง = กลับมาครบและลำดับเดิม', docs(), ['SO-9', 'SO-10', 'SO-2', 'SO-1']);
-  eq('ลิงก์ตรง ?go=blitzreport: ตรวจสิทธิ์ก่อนเปิดรายงาน · ไม่มีสิทธิ์โชว์ LINE User ID', [/go === 'blitzreport'/.test(mob), /d && d\.isViewer\).*repOpen\(dl\.c/.test(mob), /esc\(ME\.lineUserId\)/.test(mob)], [true, true, true]);
+  eq('ลิงก์ตรง ?go=blitzreport: ตรวจสิทธิ์ก่อนเปิดรายงาน · ไม่มีสิทธิ์โชว์ LINE User ID', [/go === 'blitzreport'/.test(mob), /repOpen\(dl\.c \|\| '', \{ fromLink: true \}\)/.test(mob), /esc\(ME\.lineUserId\)/.test(mob)], [true, true, true]);
   eq('เมนูผู้อำนวยการมีปุ่มเปิดรายงาน', /repOpen\('" \+ esc\(c\.id\)/.test(mob), true);
 }
 

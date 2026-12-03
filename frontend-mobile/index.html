@@ -569,6 +569,7 @@
   <div class="rep-scroll" id="rep-body"></div>
   <div class="sumov-bar">
     <button class="btn" onclick="repClose()">‹ ปิด</button>
+    <button class="btn" onclick="repLoad(true)">รีเฟรช</button>
     <button class="btn" id="rep-copy" onclick="repCopy()">คัดลอก</button>
     <button class="btn hidden" id="rep-share" onclick="repShare()">แชร์ไฟล์</button>
     <button class="btn btn-primary" id="rep-csv" onclick="repDownload()">ส่งออก CSV</button>
@@ -1149,17 +1150,12 @@ async function boot(){
       // ไม่มีสิทธิ์/ตรวจไม่ได้ → ไหลต่อเข้าแอปตามปกติ (ไม่ทิ้งให้ติดหน้าโหลด)
     }
     /* ลิงก์ตรงเข้ารายงานรายละเอียดการขาย (?go=blitzreport[&c=<รหัสแคมเปญ>]) — ส่งให้ผู้ใช้เปิดบนคอมพิวเตอร์ได้เลย
-       สิทธิ์เดิม (ผู้อำนวยการของแคมเปญ / super_admin ที่ผูก LINE) · ปิดรายงานแล้วอยู่ที่เมนูผู้อำนวยการ
-       ★ ไม่มีสิทธิ์ = บอก LINE User ID ให้ส่งผู้ดูแล ไม่ปล่อยไหลไปหน้าสมัครพนักงานขาย (คนรับลิงก์จะสมัครผิดบทบาท) */
+       สิทธิ์เดิม (ผู้อำนวยการของแคมเปญ / super_admin ที่ผูก LINE) ตรวจที่ backend ในคำขอรายงานเอง ไม่ถามแยกก่อน (ประหยัดหนึ่งรอบ) */
     if (DEEPLINK && DEEPLINK.go === 'blitzreport') {
       const dl = DEEPLINK; DEEPLINK = null;
       setLoad('กำลังเปิดรายงาน...');
-      const d = await drProbe();
-      if (d && d.isViewer) { ME.isBlitzViewer = true; openDirector({ from: 'boot', prefetched: d }); repOpen(dl.c || ''); return; }
-      return setLoad('เปิดรายงานไม่ได้', false,
-        '<p class="muted" style="margin:10px 0;line-height:1.6">บัญชี LINE นี้ยังไม่มีสิทธิ์ดูรายงาน หรือเชื่อมต่อเซิร์ฟเวอร์ไม่ได้<br>ส่งรหัสด้านล่างให้ผู้ดูแลระบบเพิ่มเป็น "ผู้อำนวยการโครงการ" แล้วเปิดลิงก์ใหม่</p>' +
-        '<p style="word-break:break-all;user-select:all"><b>' + esc(ME.lineUserId) + '</b></p>' +
-        '<button class="btn" onclick="location.reload()">ลองใหม่</button> <button class="btn" onclick="boot()">เข้าแอปขาย</button>');
+      repOpen(dl.c || '', { fromLink: true });
+      return;
     }
     // ผู้อำนวยการ BLITZ RANGER เปิดลิงก์แดชบอร์ด → ก่อนด่าน checkUser เหมือนหน้าอนุมัติ (เขาอาจไม่เคยเป็นพนักงานขายเลย)
     if (DEEPLINK && DEEPLINK.go === 'blitz') {
@@ -1511,7 +1507,7 @@ function bzSummaryHtml(r){
 /* ══════════════ รายงานรายละเอียดการขาย + ส่งออก CSV (getBlitzSalesDetail) — เจ้าของระบบสั่ง 3 ธ.ค. 2026 ══════════════
    ★ ในเบราว์เซอร์ของแอป LINE ดาวน์โหลดไฟล์ไม่ได้ (เจอมาแล้วตอนทำใบสรุป) จึงซ่อนปุ่มดาวน์โหลดและบอกตรงๆ — เหลือ "คัดลอก" (วางใน Excel ได้) กับ "แชร์ไฟล์" ถ้าเครื่องรองรับ
      ไม่พาออกเบราว์เซอร์ภายนอกให้เอง (เจ้าของระบบไม่เอา) · ไฟล์ส่งออก/คัดลอกตามตัวกรองและการเรียงที่เห็นบนจอ */
-const REP = { r: null, tok: 0, sort: [] };   // sort = [{ i: ลำดับคอลัมน์ใน REP_COLS, dir: 1|-1 }] ตัวแรกคือการเรียงหลัก ตัวถัดไปคือรองลงมา
+const REP = { r: null, tok: 0, sort: [], stale: false };   // sort = [{ i: ลำดับคอลัมน์ใน REP_COLS, dir: 1|-1 }] ตัวแรกคือการเรียงหลัก ตัวถัดไปคือรองลงมา
 const REP_COLS = [
   ['ทีม', x => x.team], ['ผู้บันทึก', x => x.recordedBy], ['เลขเอกสาร', x => x.docNo], ['วันที่', x => x.date], ['ชื่อร้าน', x => x.shopName, 'w'], ['รหัสร้าน', x => x.shopCode],
   ['อำเภอ', x => x.district], ['จังหวัด', x => x.province], ['รหัสสินค้า', x => x.productCode], ['ชื่อสินค้า', x => x.productName, 'w'],
@@ -1592,38 +1588,72 @@ function repButtons(ready){
   $('rep-share').classList.toggle('hidden', !repCanShare());
   ['rep-csv', 'rep-share', 'rep-copy'].forEach(id => { $(id).disabled = !ready; });
 }
-async function repOpen(campaignId){
-  const tok = ++REP.tok;
-  REP.r = null;
+async function repOpen(campaignId, opts){
+  /* ★ เร็ว: มีผลครั้งก่อนในเครื่อง (ของคนเดิม ไม่เกิน 12 ชม.) → วาดทันที แล้วอัปเดตทับ · ส่งออกไม่ได้จนกว่าข้อมูลสดมา */
+  REP.fromLink = !!(opts && opts.fromLink);
+  REP.campaignId = campaignId || ''; REP.r = null; REP.sort = []; REP.took = 0;
   $('bz-rep').classList.remove('hidden');
   $('rep-sub').textContent = ''; $('rep-filters').classList.add('hidden'); $('rep-note').classList.add('hidden');
-  REP.sort = [];
-  $('rep-body').innerHTML = tnkWait(200, 'กำลังรวบรวมรายการขาย…', 56);
-  repButtons(false);
-  try {
-    const r = await api('getBlitzSalesDetail', { campaignId: campaignId || '' }, 60000);
-    if (tok !== REP.tok || $('bz-rep').classList.contains('hidden')) return;
-    if (!r || !r.success) { toast((r && r.message) || 'โหลดรายงานไม่สำเร็จ', 'err'); repClose(); return; }
-    REP.r = r;
-    repFillFilters(r.rows);
-    $('rep-filters').classList.remove('hidden');
-    repRender();
-  } catch (e) {
-    if (tok !== REP.tok) return;
-    toast('โหลดรายงานไม่ได้: ' + e.message, 'err'); repClose();
-  }
+  const sn = lsGet('bzrep', null);
+  if (sn && sn.owner === ME.lineUserId && sn.r && sn.r.campaign && Date.now() - (sn.ts || 0) < 12 * 3600e3 && (!campaignId || String(sn.r.campaign.id) === String(campaignId))) repApply(sn.r, true, false);
+  else { $('rep-body').innerHTML = tnkWait(200, 'กำลังรวบรวมรายการขาย…', 56); repButtons(false); }
+  await repLoad(false);
 }
-function repRender(){
+async function repLoad(refresh){
+  const tok = ++REP.tok, t0 = Date.now(), alive = () => tok === REP.tok && !$('bz-rep').classList.contains('hidden');
+  if (REP.r) { REP.stale = true; REP.failed = false; repRender(true); }
+  const ask = extra => api('getBlitzSalesDetail', Object.assign({ campaignId: REP.campaignId }, extra), 60000);
+  try {
+    const r = await ask({ refresh: !!refresh });
+    if (!alive()) return;
+    if (r && r.notViewer) { lsSet('bzrep', null); return repNoAccess(); }
+    if (!r || !r.success) return repFail((r && r.message) || 'โหลดรายงานไม่สำเร็จ');
+    REP.took = (Date.now() - t0) / 1000;
+    repApply(r, false, r.geoPending > 0);
+    if (r.geoPending > 0) {   // อำเภอ/จังหวัดที่ยังไม่เคยหา: ถามแผนที่ในคำขอแยก ตารางใช้งานได้ระหว่างรอ
+      const g = await ask({ geo: true });
+      if (!alive()) return;
+      if (g && g.success) repApply(g, false, false); else { REP.geoBusy = false; repRender(true); }
+    }
+  } catch (e) { if (alive()) repFail('โหลดรายงานไม่ได้: ' + e.message); }
+}
+function repApply(r, stale, geoBusy){
+  const ids = ['rep-team', 'rep-by', 'rep-product', 'rep-from', 'rep-to', 'rep-district', 'rep-q'];
+  const keep = REP.r ? ids.map(id => [id, $(id).value]) : [];   // ข้อมูลสดมาแทน — ตัวกรองที่ผู้ใช้เลือกไว้ต้องอยู่เหมือนเดิม
+  REP.r = r; REP.stale = stale; REP.geoBusy = geoBusy; REP.failed = false; REP.campaignId = r.campaign.id;
+  if (!stale) lsSet('bzrep', { owner: ME.lineUserId, ts: Date.now(), r: r });
+  repFillFilters(r.rows);
+  keep.forEach(k => { $(k[0]).value = k[1]; });
+  $('rep-filters').classList.remove('hidden');
+  repRender(keep.length > 0);
+}
+function repFail(msg){
+  toast(msg, 'err');
+  if (REP.r) { REP.geoBusy = false; REP.failed = true; repRender(true); return; }
+  const link = REP.fromLink; REP.fromLink = false; repClose();
+  if (link) setLoad('เปิดรายงานไม่ได้', false, '<p class="muted" style="margin:10px 0">' + esc(msg) + '</p><button class="btn" onclick="location.reload()">ลองใหม่</button>');
+}
+/* ไม่มีสิทธิ์ = บอก LINE User ID ให้ส่งผู้ดูแล ไม่ปล่อยไหลไปหน้าสมัครพนักงานขาย (คนรับลิงก์จะสมัครผิดบทบาท) */
+function repNoAccess(){
+  const link = REP.fromLink; REP.fromLink = false; repClose();
+  if (!link) return toast('บัญชีนี้ไม่มีสิทธิ์ดูรายงาน', 'err');
+  setLoad('เปิดรายงานไม่ได้', false,
+    '<p class="muted" style="margin:10px 0;line-height:1.6">บัญชี LINE นี้ยังไม่มีสิทธิ์ดูรายงาน<br>ส่งรหัสด้านล่างให้ผู้ดูแลระบบเพิ่มเป็น "ผู้อำนวยการโครงการ" แล้วเปิดลิงก์ใหม่</p>' +
+    '<p style="word-break:break-all;user-select:all"><b>' + esc(ME.lineUserId) + '</b></p>' +
+    '<button class="btn" onclick="location.reload()">ลองใหม่</button> <button class="btn" onclick="boot()">เข้าแอปขาย</button>');
+}
+function repRender(keepTop){
   const r = REP.r; if (!r) return;
   const rows = repRows();
   const total = rows.reduce((a, x) => a + Math.round((Number(x.net) || 0) * 100), 0) / 100;
   const bills = new Set(rows.map(x => x.docNo)).size;
   $('rep-title').textContent = 'รายละเอียดการขาย ' + r.campaign.name;
   $('rep-sub').textContent = bills + ' บิล · ' + rows.length + ' รายการ' + (rows.length !== r.rows.length ? ' (กรองจาก ' + r.rows.length + ')' : '') +
-    ' · ก่อนภาษี ฿' + baht(total) + ' · ข้อมูล ' + String(r.asOf || '').slice(0, 16);
+    ' · ก่อนภาษี ฿' + baht(total) + ' · ข้อมูล ' + String(r.asOf || '').slice(0, 16) + (!REP.stale && REP.took ? ' · โหลด ' + REP.took.toFixed(1) + ' วิ' : '');
   const notes = [];
+  if (REP.stale) notes.push(REP.failed ? 'อัปเดตไม่สำเร็จ — ที่เห็นคือข้อมูลครั้งก่อน กด "รีเฟรช"' : 'กำลังอัปเดตข้อมูลล่าสุด… (ที่เห็นคือข้อมูลครั้งก่อน — ส่งออกได้เมื่ออัปเดตเสร็จ)');
   if (r.gpsRows) notes.push('อำเภอ/จังหวัดของ ' + r.gpsRows + ' รายการหาจากพิกัด GPS (ทะเบียนร้านยังไม่มีข้อมูล)');
-  if (r.geoPending) notes.push('ยังหาอำเภอ/จังหวัดจากพิกัดไม่ครบ ' + r.geoPending + ' จุด — ปิดแล้วเปิดรายงานอีกครั้ง');
+  if (r.geoPending) notes.push(REP.geoBusy ? 'กำลังหาอำเภอ/จังหวัดจากพิกัดอีก ' + r.geoPending + ' จุด…' : 'ยังหาอำเภอ/จังหวัดจากพิกัดไม่ครบ ' + r.geoPending + ' จุด — กด "รีเฟรช"');
   if (r.mismatchBills) notes.push('⚠ มี ' + r.mismatchBills + ' บิลที่ยอดรายการไม่ตรงกับยอดบิล — แจ้งผู้ดูแลระบบ');
   if (LINE_UA) notes.push('ในแอป LINE ดาวน์โหลดไฟล์ไม่ได้ — ใช้ "คัดลอก" แล้ววางใน Excel หรือปิดแล้วเปิดแอปใหม่ เลือก "เบราว์เซอร์ภายนอก"');
   $('rep-note').innerHTML = notes.map(esc).join('<br>');
@@ -1634,13 +1664,13 @@ function repRender(){
     return '<th' + (k === 0 ? ' class="on"' : '') + ' onclick="repSort(' + i + ')">' + esc(c[0]) +
       (k >= 0 ? '<span class="sa">' + (sort[k].dir > 0 ? '▲' : '▼') + (sort.length > 1 ? k + 1 : '') + '</span>' : '') + '</th>';
   };
-  const box = $('rep-body'), left = box.scrollLeft;   // วาดใหม่แล้วคงตำแหน่งเลื่อนแนวนอน — กดเรียงคอลัมน์ขวาสุดแล้วไม่เด้งกลับซ้าย
+  const box = $('rep-body'), left = box.scrollLeft, top = box.scrollTop;   // วาดใหม่แล้วคงตำแหน่งเลื่อนแนวนอน — กดเรียงคอลัมน์ขวาสุดแล้วไม่เด้งกลับซ้าย
   box.innerHTML = '<table><thead><tr>' + REP_COLS.map(th).join('') + '</tr></thead><tbody>' +
     rows.map(x => '<tr>' + REP_COLS.map(c => '<td' + (c[2] ? ' class="' + (c[2] === 'w' ? 'w' : 'n') + '"' : '') + '>' + esc(c[2] === 'm' ? baht(x.net) : c[1](x)) + '</td>').join('') + '</tr>').join('') +
     '</tbody></table>' +
     (rows.length ? '' : '<div class="note" style="padding:16px">' + (r.rows.length ? 'ไม่พบรายการตามตัวกรอง' : 'ยังไม่มีรายการขาย') + '</div>');
-  box.scrollLeft = left; box.scrollTop = 0;
-  repButtons(rows.length > 0);
+  box.scrollLeft = left; box.scrollTop = keepTop === true ? top : 0;
+  repButtons(rows.length > 0 && !REP.stale);
 }
 /* ช่องข้อความที่ขึ้นต้นด้วย = + @ จะถูก Excel อ่านเป็นสูตร (ชื่อร้านพิมพ์เองได้จากมือถือ) → นำหน้าด้วย ' */
 function repCell(v){
@@ -1686,7 +1716,10 @@ async function repCopy(){
   }
   toast('คัดลอกแล้ว ' + repRows().length + ' รายการ — วางใน Excel ได้เลย', 'ok');
 }
-function repClose(){ REP.tok++; $('bz-rep').classList.add('hidden'); }
+function repClose(){
+  REP.tok++; $('bz-rep').classList.add('hidden');
+  if (REP.fromLink) { REP.fromLink = false; openDirector({ from: 'boot' }); }   // เปิดจากลิงก์ตรง: ข้างหลังยังไม่มีหน้าอะไร → ไปเมนูผู้อำนวยการ
+}
 
 function bzSumClose(){ $('bz-sum').classList.add('hidden'); }
 /* ── บันทึกเป็นภาพ (เจ้าของระบบสั่ง 1 ธ.ค. 2026 แทน "พิมพ์/PDF" ซึ่งสั่งพิมพ์ในเบราว์เซอร์ของแอป LINE ไม่ได้) ──

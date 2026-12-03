@@ -24,6 +24,7 @@ var SHEET_CACHE_TTL = 300;
 var SHEET_CACHE_TABLES = {
   products: 1, product_units: 1, product_groups: 1, customers: 1, customer_groups: 1,
   tenants: 1, roles: 1, role_permissions: 1, company_profile: 1,
+  provinces: 1, districts: 1,   // ข้อมูลอ้างอิง เปลี่ยนแทบไม่เคย · districts ~930 แถว เดิมอ่านชีตใหม่ทุกคำขอ (เขียนผ่าน importAddressRefs ซึ่งล้างแคชอยู่แล้ว)
   price_lists: 1, price_list_items: 1, price_list_bill_promos: 1,
   price_list_rules: 1, price_list_rule_conditions: 1, package_tenants: 1,
   free_goods_sets: 1, free_goods_items: 1, customer_lists: 1, customer_list_members: 1, help_articles: 1,
