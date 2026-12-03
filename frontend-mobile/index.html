@@ -1148,6 +1148,19 @@ async function boot(){
       if (AP.fromSnap) { AP.fromSnap = false; AP.rows = []; setLoad('กำลังตรวจสอบสิทธิ์...'); }
       // ไม่มีสิทธิ์/ตรวจไม่ได้ → ไหลต่อเข้าแอปตามปกติ (ไม่ทิ้งให้ติดหน้าโหลด)
     }
+    /* ลิงก์ตรงเข้ารายงานรายละเอียดการขาย (?go=blitzreport[&c=<รหัสแคมเปญ>]) — ส่งให้ผู้ใช้เปิดบนคอมพิวเตอร์ได้เลย
+       สิทธิ์เดิม (ผู้อำนวยการของแคมเปญ / super_admin ที่ผูก LINE) · ปิดรายงานแล้วอยู่ที่เมนูผู้อำนวยการ
+       ★ ไม่มีสิทธิ์ = บอก LINE User ID ให้ส่งผู้ดูแล ไม่ปล่อยไหลไปหน้าสมัครพนักงานขาย (คนรับลิงก์จะสมัครผิดบทบาท) */
+    if (DEEPLINK && DEEPLINK.go === 'blitzreport') {
+      const dl = DEEPLINK; DEEPLINK = null;
+      setLoad('กำลังเปิดรายงาน...');
+      const d = await drProbe();
+      if (d && d.isViewer) { ME.isBlitzViewer = true; openDirector({ from: 'boot', prefetched: d }); repOpen(dl.c || ''); return; }
+      return setLoad('เปิดรายงานไม่ได้', false,
+        '<p class="muted" style="margin:10px 0;line-height:1.6">บัญชี LINE นี้ยังไม่มีสิทธิ์ดูรายงาน หรือเชื่อมต่อเซิร์ฟเวอร์ไม่ได้<br>ส่งรหัสด้านล่างให้ผู้ดูแลระบบเพิ่มเป็น "ผู้อำนวยการโครงการ" แล้วเปิดลิงก์ใหม่</p>' +
+        '<p style="word-break:break-all;user-select:all"><b>' + esc(ME.lineUserId) + '</b></p>' +
+        '<button class="btn" onclick="location.reload()">ลองใหม่</button> <button class="btn" onclick="boot()">เข้าแอปขาย</button>');
+    }
     // ผู้อำนวยการ BLITZ RANGER เปิดลิงก์แดชบอร์ด → ก่อนด่าน checkUser เหมือนหน้าอนุมัติ (เขาอาจไม่เคยเป็นพนักงานขายเลย)
     if (DEEPLINK && DEEPLINK.go === 'blitz') {
       const dl = DEEPLINK; DEEPLINK = null;

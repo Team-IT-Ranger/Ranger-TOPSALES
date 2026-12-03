@@ -600,6 +600,7 @@ console.log('\n── รายงานรายละเอียดการ�
   el('rep-district').value = ''; el('rep-q').value = 'so-1'; eq('ค้นหาเลขเอกสาร (ไม่สนตัวพิมพ์)', docs(), ['SO-10', 'SO-1']);
   ui.S(2); eq('★ CSV ได้ตามที่กรองและเรียงบนจอ', vm.runInContext('repCsvText()', ui).split('\r\n').slice(1, -1).map(l => l.split(',')[2]), ['SO-1', 'SO-10']);
   ui.X(); eq('ล้าง = กลับมาครบและลำดับเดิม', docs(), ['SO-9', 'SO-10', 'SO-2', 'SO-1']);
+  eq('ลิงก์ตรง ?go=blitzreport: ตรวจสิทธิ์ก่อนเปิดรายงาน · ไม่มีสิทธิ์โชว์ LINE User ID', [/go === 'blitzreport'/.test(mob), /d && d\.isViewer\) \{[^}]*repOpen\(dl\.c/.test(mob), /esc\(ME\.lineUserId\)/.test(mob)], [true, true, true]);
   eq('เมนูผู้อำนวยการมีปุ่มเปิดรายงาน', /repOpen\('" \+ esc\(c\.id\)/.test(mob), true);
 }
 
