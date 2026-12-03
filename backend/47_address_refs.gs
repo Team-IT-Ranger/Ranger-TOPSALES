@@ -130,3 +130,78 @@ function backfillCustomerAreas(session, payload) {
   return { success: true, matched: matched, columnsWritten: res.columns,
     message: 'เติมจังหวัด/อำเภอให้ลูกค้า ' + matched + ' ราย' };
 }
+
+/* ═══════════ พิกัด GPS → อำเภอ/จังหวัด (3 ธ.ค. 2026) ═══════════
+ * ร้านที่เซลส์เปิดจากมือถือเก็บแค่พิกัดกับข้อความที่อยู่ ไม่มี district_id/province_id
+ * ใช้บริการแผนที่ในตัว Apps Script (Maps.newGeocoder — ไม่ต้องมี API key แต่มีโควตาต่อวัน)
+ * ★ อ่านอย่างเดียวจากมุมของทะเบียนลูกค้า — ไม่เขียนกลับลง customers
+ * ★ ผลต่อจุด (ปัดพิกัด 4 ตำแหน่ง ≈ 11 ม.) จำไว้ใน Script Properties จึงถามแผนที่จุดละครั้งเดียว
+ * ★ ชื่อที่ได้ถูกจับคู่กับตาราง provinces/districts ให้สะกดแบบเดียวกับร้านในทะเบียน · จับคู่ไม่ได้ใช้ชื่อจากแผนที่ */
+var GEO_PREFIX = 'GEO_';
+var GEO_BUDGET_MS = 25000;   // หน้าจอรอได้ 60 วิ — จุดที่เหลือเติมในการเปิดครั้งถัดไป
+
+function _geoValid(lat, lng) {
+  var a = parseFloat(lat), b = parseFloat(lng);
+  return !isNaN(a) && !isNaN(b) && (a !== 0 || b !== 0) && Math.abs(a) <= 90 && Math.abs(b) <= 180;
+}
+function _geoBare(s) { return String(s || '').trim().replace(/^(จังหวัด|จ\.|กิ่งอำเภอ|อำเภอ|อ\.|เขต)\s*/, '').trim(); }
+
+/** ถามแผนที่หนึ่งจุด — คืนชื่อดิบ { district, province } · โควตาหมด/ล้ม = โยน error (ห้ามจำผลว่าง) */
+function _geoLookupRaw(lat, lng) {
+  var res = Maps.newGeocoder().setLanguage('th').reverseGeocode(parseFloat(lat), parseFloat(lng));
+  if (res && res.status === 'ZERO_RESULTS') return { district: '', province: '' };
+  if (!res || res.status !== 'OK') throw new Error('geocode: ' + ((res && res.status) || 'no response'));
+  var parts = [];
+  (res.results || []).forEach(function(r) { (r.address_components || []).forEach(function(c) { parts.push(c); }); });
+  var pick = function(test) { for (var i = 0; i < parts.length; i++) if (test(parts[i].types || [], String(parts[i].long_name || ''))) return String(parts[i].long_name); return ''; };
+  var province = pick(function(t) { return t.indexOf('administrative_area_level_1') >= 0; });
+  // อำเภอ: ชื่อที่ขึ้นต้นด้วยอำเภอ/เขตก่อน (กรุงเทพฯ แผนที่ให้ "เขต" เป็นระดับย่อย ไม่ใช่ level_2)
+  var district = pick(function(t, n) { return /^(อำเภอ|อ\.|กิ่งอำเภอ|เขต(?!เทศบาล))/.test(n); }) ||
+    pick(function(t) { return t.indexOf('administrative_area_level_2') >= 0; });
+  return { district: district, province: province };
+}
+
+/** ตัวช่วยต่อหนึ่งคำขอ: get(lat, lng) → { district, province } หรือ null (ไม่มีพิกัด/ยังหาไม่ได้) · stats.pending = จุดที่ยังไม่ได้ถาม */
+function geoAreaResolver() {
+  var props = PropertiesService.getScriptProperties();
+  var provinces = centralObjects('provinces'), districts = centralObjects('districts');
+  var memo = {}, stats = { pending: 0 }, fails = 0, deadline = Date.now() + GEO_BUDGET_MS;
+
+  function named(raw) {
+    var pb = _geoBare(raw.province), db = _geoBare(raw.district), prov = null, dist = null;
+    provinces.forEach(function(p) { if (!prov && pb && _geoBare(p.name) === pb) prov = p; });
+    if (prov) districts.forEach(function(d) { if (!dist && db && String(d.province_id) === String(prov.id) && _geoBare(d.name) === db) dist = d; });
+    return {
+      district: dist ? String(dist.name) : (db ? (/กรุงเทพ/.test(pb) ? 'เขต' : 'อ.') + db : ''),
+      province: prov ? _geoBare(prov.name) : pb
+    };
+  }
+
+  return {
+    stats: stats,
+    get: function(lat, lng) {
+      if (!_geoValid(lat, lng)) return null;
+      var key = GEO_PREFIX + parseFloat(lat).toFixed(4) + ',' + parseFloat(lng).toFixed(4);
+      if (memo.hasOwnProperty(key)) return memo[key];
+      var saved = props.getProperty(key), raw = null;
+      if (saved !== null && saved !== undefined) {
+        var a = String(saved).split('|'); raw = { district: a[0] || '', province: a[1] || '' };
+      } else if (fails < 3 && Date.now() < deadline) {
+        try {
+          raw = _geoLookupRaw(lat, lng);
+          try { props.setProperty(key, raw.district + '|' + raw.province); } catch (e1) { /* ที่เก็บเต็ม — ใช้ผลรอบนี้ได้ ครั้งหน้าถามใหม่ */ }
+        } catch (e) { fails++; Logger.log('geo ' + key + ': ' + e.message); }
+      }
+      if (!raw) { stats.pending++; memo[key] = null; return null; }
+      var out = named(raw);
+      memo[key] = (out.district || out.province) ? out : null;
+      return memo[key];
+    }
+  };
+}
+
+/** ทดสอบจาก Apps Script editor (ไม่ต้อง Deploy): เลือกฟังก์ชันนี้แล้ว Run ดู Execution log — ถ้าขอสิทธิ์/ฟ้องโควตาจะเห็นตรงนี้ */
+function testReverseGeocode() {
+  var raw = _geoLookupRaw(13.3611, 100.9847);   // ตัวเมืองชลบุรี
+  Logger.log(JSON.stringify(raw));
+}

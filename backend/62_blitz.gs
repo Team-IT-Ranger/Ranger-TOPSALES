@@ -1220,7 +1220,8 @@ function _bzBuildSalesSummary(camp) {
  *  ★ ราคาขายสุทธิ = "ยอดของบรรทัด" หลังหักส่วนลดทุกชั้น ก่อนภาษี — ใช้ soldNetByItem + lineExVat ตัวเดียวกับรายงานยอดขาย ไม่คิดสูตรเอง
  *    เศษสตางค์จากการถอดภาษีรายบรรทัดไปลงบรรทัดสุดท้ายที่มีเงิน → ผลรวมของใบ = ยอดก่อนภาษีบนบิลเป๊ะ (ตรงกับใบสรุป)
  *    ต่างกันเกินกว่าเศษปัด = ข้อมูลบรรทัดไม่ครบ ไม่กลบ — นับใน mismatchBills ให้หน้าจอเตือน
- *  ★ ของแถมออกเป็นแถวด้วย (ยอด 0 · free:true) · ร้านที่ไม่มีอำเภอ/จังหวัดในทะเบียน (เช่นร้านที่เซลส์เปิดสดระหว่างงาน) ปล่อยว่าง ไม่เดาจากข้อความที่อยู่
+ *  ★ ของแถมออกเป็นแถวด้วย (ยอด 0 · free:true)
+ *  ★ อำเภอ/จังหวัด: ใช้ของในทะเบียนก่อน · ไม่มี (ร้านที่เซลส์เปิดสด/ลูกค้าทั่วไป) → หาจากพิกัดร้าน แล้วจึงพิกัดตอนบันทึกบิล (geoAreaResolver) · ไม่มีพิกัด = ว่าง ไม่เดาจากข้อความที่อยู่
  *  payload: { campaignId? } */
 function getBlitzSalesDetail(lineUserId, payload) {
   payload = payload || {};
@@ -1263,13 +1264,23 @@ function getBlitzSalesDetail(lineUserId, payload) {
       String(safeDateStr(a.created_at)).localeCompare(String(safeDateStr(b.created_at))) || (Number(a.record_id) || 0) - (Number(b.record_id) || 0);
   });
 
-  var rows = [], mismatch = 0, total = 0;
+  var rows = [], mismatch = 0, total = 0, gpsRows = 0;
+  var area = geoAreaResolver();
   orders.forEach(function(o) {
     var list = items[String(o.record_id)] || [];
     var net = list.length ? soldNetByItem(o, list) : {};
     var c = cust[String(o.customer_id)] || null;
     var noShop = !o.customer_id || String(o.customer_id) === '0';
     var sum = 0, lastPaid = -1;
+    var amphoe = c ? (dist[String(c.district_id)] || '') : '', province = c ? (prov[String(c.province_id)] || '') : '', fromGps = false;
+    if (list.length && (!amphoe || !province)) {
+      var g = (c && area.get(c.lat, c.lng)) || area.get(o.lat, o.lng);
+      // จังหวัดในทะเบียนกับจังหวัดจากพิกัดต้องไม่ขัดกัน ไม่งั้นได้คู่อำเภอ/จังหวัดที่ไม่มีอยู่จริง
+      if (g && (!province || !g.province || _geoBare(province) === _geoBare(g.province))) {
+        if (!amphoe && g.district) { amphoe = g.district; fromGps = true; }
+        if (!province && g.province) { province = g.province; fromGps = true; }
+      }
+    }
     var lines = list.map(function(it) {
       var free = isFlagOn(it.is_free) || Number(it.is_free) === 1;
       var amt = free ? 0 : lineExVat(o, { line_total: net[String(it.record_id)] || 0, tax_status: it.tax_status });
@@ -1281,7 +1292,7 @@ function getBlitzSalesDetail(lineUserId, payload) {
         recordedBy: _saleByLabel(o.sale_by),   // ผู้บันทึกบิล (sale_by) — ป้ายชื่อตัวเดียวกับรายงานยอดขาย
         shopName: c ? customerFullName(c) : (noShop ? 'ลูกค้าทั่วไป' : '(ไม่พบร้านในทะเบียน)'),
         shopCode: c ? String(c.customer_code || '') : '',
-        district: c ? (dist[String(c.district_id)] || '') : '', province: c ? (prov[String(c.province_id)] || '') : '',
+        district: amphoe, province: province, areaFromGps: fromGps,
         address: c ? String(c.address || '') : '',
         productCode: String(p.product_code || ''), productName: String(p.name || '(สินค้าถูกลบ)'),
         qty: parseFloat(it.qty) || 0, unit: unitLabelOf(it.unit_code), net: amt, free: free
@@ -1293,12 +1304,12 @@ function getBlitzSalesDetail(lineUserId, payload) {
       if (lastPaid >= 0 && Math.abs(diff) <= 0.02 * lines.length + 0.02) lines[lastPaid].net = r2(lines[lastPaid].net + diff);
       else mismatch++;
     }
-    lines.forEach(function(l) { total = r2(total + l.net); rows.push(l); });
+    lines.forEach(function(l) { total = r2(total + l.net); rows.push(l); if (l.areaFromGps) gpsRows++; });
     if (!lines.length) mismatch++;
   });
 
   return { success: true, campaign: { id: cid, name: String(camp.name || ''), startDate: s, endDate: _bzD(camp.end_date), tenantName: _bzTenantName(tenantId) },
-    rows: rows, bills: orders.length, total: total, mismatchBills: mismatch, asOf: nowStr() };
+    rows: rows, bills: orders.length, total: total, mismatchBills: mismatch, gpsRows: gpsRows, geoPending: area.stats.pending, asOf: nowStr() };
 }
 
 var BLITZ_VIEWER_ACTION_MAP = { getBlitzSalesDetail: 1, getBlitzSalesSummary: 1, getBlitzDashboard: 1, getBlitzDirectorHome: 1, getBlitzTeamsMobile: 1, saveBlitzMemberMobile: 1, removeBlitzMemberMobile: 1, getBlitzTeamLocations: 1 };

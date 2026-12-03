@@ -1609,6 +1609,8 @@ function repRender(){
   $('rep-sub').textContent = bills + ' บิล · ' + rows.length + ' รายการ' + (rows.length !== r.rows.length ? ' (กรองจาก ' + r.rows.length + ')' : '') +
     ' · ก่อนภาษี ฿' + baht(total) + ' · ข้อมูล ' + String(r.asOf || '').slice(0, 16);
   const notes = [];
+  if (r.gpsRows) notes.push('อำเภอ/จังหวัดของ ' + r.gpsRows + ' รายการหาจากพิกัด GPS (ทะเบียนร้านยังไม่มีข้อมูล)');
+  if (r.geoPending) notes.push('ยังหาอำเภอ/จังหวัดจากพิกัดไม่ครบ ' + r.geoPending + ' จุด — ปิดแล้วเปิดรายงานอีกครั้ง');
   if (r.mismatchBills) notes.push('⚠ มี ' + r.mismatchBills + ' บิลที่ยอดรายการไม่ตรงกับยอดบิล — แจ้งผู้ดูแลระบบ');
   if (LINE_UA) notes.push('ในแอป LINE ดาวน์โหลดไฟล์ไม่ได้ — ใช้ "คัดลอก" แล้ววางใน Excel หรือปิดแล้วเปิดแอปใหม่ เลือก "เบราว์เซอร์ภายนอก"');
   $('rep-note').innerHTML = notes.map(esc).join('<br>');

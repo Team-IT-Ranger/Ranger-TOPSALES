@@ -12,9 +12,9 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,805 |
+| Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,891 |
 | แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,855 |
-| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,306 |
+| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,308 |
 | ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
 | Action | 19 มือถือ + 233 แอดมิน |  |
 
@@ -71,7 +71,7 @@
 | `44_product_categories.gs` | 97 | hit.category && curSub |
 | `45_unit_rescale.gs` | 75 | ปรับ "ขนาดหน่วยฐาน" ของสินค้า — งานครั้งเดียวที่รันจาก Apps Script edi |
 | `46_customer_requests.gs` | 477 | null \|\| v |
-| `47_address_refs.gs` | 133 | ══════════════════════════════════════════════════════════════════════ |
+| `47_address_refs.gs` | 208 | String(prov.id) && _geoBare(d.name) |
 | `48_delivery_rounds.gs` | 661 | รอบจัดส่ง · ของค้างส่ง (แอดมินศูนย์ขอ 14 ต.ค. 2026) |
 | `49_credit_notes.gs` | 686 | ใบลดหนี้ (Credit Note) · ใบเพิ่มหนี้ (Debit Note) — 15 ต.ค. 2026 |
 | `50_cogs.gs` | 293 | ต้นทุนขาย (COGS) |
@@ -86,7 +86,7 @@
 | `59_dashboard_export.gs` | 434 | ส่งยอดขายออกเป็นไฟล์กลางของ Dashboard บริษัท (CSV ต่อตัวแทน) |
 | `60_sales_facts.gs` | 245 | ยอดขายรายบรรทัด — แหล่งความจริงชุดเดียวของทั้งระบบ |
 | `61_staff_approval.gs` | 564 | อนุมัติผู้ใช้งานแอปมือถือผ่าน LINE (25 พ.ย. 2026) |
-| `62_blitz.gs` | 1,321 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
+| `62_blitz.gs` | 1,332 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -600,7 +600,7 @@
 |---|---|---|
 | `.dev/test-address-refs.js` | หน่วย (ไม่ยิงเน็ต) | 116 |
 | `.dev/test-barcode.js` | หน่วย (ไม่ยิงเน็ต) | 111 |
-| `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 924 |
+| `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 949 |
 | `.dev/test-bot-line.js` | หน่วย (ไม่ยิงเน็ต) | 698 |
 | `.dev/test-cancel-guard.js` | หน่วย (ไม่ยิงเน็ต) | 144 |
 | `.dev/test-customer-bulk.js` | หน่วย (ไม่ยิงเน็ต) | 191 |

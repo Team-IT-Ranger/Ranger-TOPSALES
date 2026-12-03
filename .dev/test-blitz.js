@@ -504,6 +504,14 @@ console.log('\n── รายงานรายละเอียดการ�
   // ใช้ฟังก์ชันคิดเงินตัวจริงของระบบ (18_pricing_engine.gs · 33_customers.gs) ไม่เขียนเลียนแบบ
   const grab = (file, name) => { const src = B(file); const i = src.indexOf('function ' + name + '('); const j = src.indexOf('\n}', i); return src.slice(i, j + 2); };
   vm.runInContext(['_round2', 'splitVat', 'soldNetByItem', 'lineExVat'].map(n => grab('18_pricing_engine.gs', n)).join('\n') + '\n' + grab('33_customers.gs', 'customerFullName') + '\n' + grab('41_sales_reports.gs', '_saleByLabel'), ctx);
+  // พิกัด → อำเภอ/จังหวัด: โค้ดจริงของ 47_address_refs.gs · แผนที่จำลอง (นับจำนวนครั้งที่ถาม)
+  const geoSrc = B('47_address_refs.gs'); vm.runInContext(geoSrc.slice(geoSrc.indexOf('var GEO_PREFIX')), ctx);
+  const geoStore = {}, geo = { calls: 0, fail: false };
+  const keepProps = ctx.PropertiesService;
+  ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: k => (k in geoStore ? geoStore[k] : null), setProperty: (k, v) => { geoStore[k] = v; } }) };
+  ctx.Maps = { newGeocoder: () => ({ setLanguage: () => ({ reverseGeocode: (lat) => { geo.calls++; if (geo.fail) throw new Error('quota');
+    const amphoe = lat > 13.2 ? 'อำเภอเมืองชลบุรี' : 'อำเภอศรีราชา';
+    return { status: 'OK', results: [{ address_components: [{ long_name: 'ตำบลบางปลาสร้อย', types: ['locality'] }, { long_name: amphoe, types: ['administrative_area_level_2'] }, { long_name: 'จังหวัดชลบุรี', types: ['administrative_area_level_1'] }] }] }; } }) }) };
   ctx._saleByIndex = () => ({ liff: { U2: 'ผู้ป้อนบิล A' }, admin: { boss: 'หัวหน้า' } });
   const keepVat = ctx._orderVat;
   ctx._orderVat = o => ({ exVat: Number(o.subtotal_ex_vat) || 0, vat: Number(o.vat_amount) || 0, rate: 0.07, applyVat: true });
@@ -533,6 +541,23 @@ console.log('\n── รายงานรายละเอียดการ�
   eq('ไม่ระบุร้าน = ลูกค้าทั่วไป · ร้านไม่มีอำเภอ = ว่าง ไม่เดา', [d.rows[2].shopName, d.rows[3].district, d.rows[3].province, d.rows[3].address], ['ลูกค้าทั่วไป', '', '', 'หน้าตลาด']);
   eq('★ เศษปัดลงบรรทัดสุดท้าย — ผลรวมใบ = ยอดก่อนภาษีบนบิลเป๊ะ', d.rows.slice(3).map(r => r.net), [93.46, 93.46, 93.45]);
   eq('★ ต่างเกินเศษปัด = ไม่กลบ นับเป็นบิลผิดปกติ', [d.mismatchBills, d.rows[2].net], [1, 100]);
+  // ── อำเภอ/จังหวัดจากพิกัด ──
+  eq('ไม่มีพิกัด = ไม่ถามแผนที่ ปล่อยว่าง', [geo.calls, d.gpsRows, d.rows[3].district], [0, 0, '']);
+  C.provinces = [{ id: '20', name: 'ชลบุรี' }]; C.districts = [{ id: '2001', name: 'อ.เมืองชลบุรี', province_id: '20' }];
+  C.customers[1].lat = 13.36; C.customers[1].lng = 100.98;          // ร้านเปิดสด (บิล 1) มีพิกัดร้าน
+  T.sales_orders[4].lat = 13.15; T.sales_orders[4].lng = 100.93;    // ลูกค้าทั่วไป (บิล 5) มีแต่พิกัดตอนบันทึกบิล
+  const g1 = ctx.getBlitzSalesDetail(DIRD, {});
+  const shop = g1.rows.find(r => r.docNo === 'SO-1'), walk = g1.rows.find(r => r.docNo === 'SO-5'), reg = g1.rows.find(r => r.docNo === 'SO-2');
+  eq('★ ร้านเปิดสด: จากพิกัดร้าน สะกดตามตารางอ้างอิง', [shop.district, shop.province, shop.areaFromGps], ['อ.เมืองชลบุรี', 'ชลบุรี', true]);
+  eq('★ ลูกค้าทั่วไป: จากพิกัดตอนบันทึกบิล · อำเภอที่ไม่มีในตารางใช้ชื่อจากแผนที่ในรูปเดียวกัน', [walk.district, walk.province], ['อ.ศรีราชา', 'ชลบุรี']);
+  eq('ร้านที่ทะเบียนมีครบ ไม่ถูกแตะ', [reg.areaFromGps, reg.province], [false, 'ชลบุรี']);
+  eq('นับแถวที่มาจากพิกัด · ถามแผนที่จุดละครั้งเดียว (ไม่ใช่ต่อบรรทัด)', [g1.gpsRows, g1.geoPending, geo.calls], [4, 0, 2]);
+  ctx.getBlitzSalesDetail(DIRD, {});
+  eq('★ เปิดซ้ำใช้ผลที่จำไว้ ไม่ถามใหม่', geo.calls, 2);
+  Object.keys(geoStore).forEach(k => delete geoStore[k]); geo.fail = true;
+  const g2 = ctx.getBlitzSalesDetail(DIRD, {});
+  eq('★ แผนที่ล้ม/โควตาหมด: รายงานยังออก แจ้งจำนวนจุดค้าง ไม่จำผลว่าง', [g2.success, g2.rows.length, g2.geoPending, Object.keys(geoStore).length], [true, 6, 2, 0]);
+  ctx.PropertiesService = keepProps;
   eq('ผลรวมท้าย = ผลรวมรายแถว', d.total, Math.round(d.rows.reduce((a, r) => a + r.net, 0) * 100) / 100);
   eq('★ คนที่ไม่ใช่ผู้อำนวยการดูไม่ได้', ctx.getBlitzSalesDetail('U2', {}).notViewer, true);
   eq('action อยู่ในกลุ่มตัวตน LINE ที่ยืนยันแล้ว + ผ่านตัวจัดเส้นทาง', [ctx.BLITZ_VIEWER_ACTION_MAP.getBlitzSalesDetail, ctx._handleBlitzViewerCore(DIRD, 'getBlitzSalesDetail', {}).success], [1, true]);
