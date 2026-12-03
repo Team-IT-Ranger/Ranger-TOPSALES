@@ -294,11 +294,24 @@
   .rep-head b{ display:block; font-size:14px; }
   .rep-head .inp{ margin-top:6px; }
   .rep-scroll{ flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; color:#111; }
-  .rep-scroll table{ border-collapse:separate; border-spacing:0; font-size:11px; white-space:nowrap; }
+  .rep-scroll table{ width:100%; border-collapse:separate; border-spacing:0; font-size:11px; white-space:nowrap; }
   .rep-scroll th, .rep-scroll td{ border-right:1px solid #ddd; border-bottom:1px solid #ddd; padding:3px 6px; text-align:left; }
   .rep-scroll th{ position:sticky; top:0; background:#eef1f7; font-weight:700; }
   .rep-scroll td.n{ text-align:right; font-variant-numeric:tabular-nums; }
   .repov .sumov-bar{ position:static; margin-top:0; }
+  /* ★ รายงานนี้ดูบนคอมพิวเตอร์เป็นหลัก (เจ้าของระบบ 3 ธ.ค. 2026): กว้างตามจอ ไม่ติดเพดาน 560px ของแอปมือถือ · ชื่อร้าน/ชื่อสินค้า/ที่อยู่ ตกบรรทัดได้และกินที่ว่างที่เหลือ
+     คอลัมน์รหัส/วันที่/ตัวเลขไม่ตกบรรทัด · จอแคบยังเป็นตารางบรรทัดเดียวเลื่อนแนวนอนเหมือนเดิม */
+  @media (min-width:900px){
+    .rep-head{ padding:10px 16px 8px; display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; }
+    .rep-head b{ font-size:16px; }
+    .rep-head .inp{ width:auto; min-width:200px; margin:0 0 0 auto; }
+    .rep-head .note{ flex-basis:100%; }
+    .rep-scroll table{ font-size:12.5px; }
+    .rep-scroll th, .rep-scroll td{ padding:4px 8px; vertical-align:top; }
+    .rep-scroll td.w{ white-space:normal; min-width:130px; }
+    .repov .sumov-bar{ justify-content:flex-end; padding:8px 16px; }
+    .repov .sumov-bar .btn{ flex:0 0 auto; min-width:140px; }
+  }
   .imgov{ position:fixed; inset:0; z-index:95; background:#111; display:flex; flex-direction:column; }
   .imgov .hint{ color:#fff; font-size:12.5px; text-align:center; padding:10px 12px; background:#222; }
   .imgov .pic{ flex:1; overflow:auto; display:flex; justify-content:center; align-items:flex-start; padding:10px; }
@@ -1468,10 +1481,10 @@ function bzSummaryHtml(r){
      ไม่พาออกเบราว์เซอร์ภายนอกให้เอง (เจ้าของระบบไม่เอา) · ไฟล์ส่งออกตามตัวกรองทีมที่เลือกอยู่ */
 const REP = { r: null, tok: 0 };
 const REP_COLS = [
-  ['ทีม', x => x.team], ['เลขเอกสาร', x => x.docNo], ['วันที่', x => x.date], ['ชื่อร้าน', x => x.shopName], ['รหัสร้าน', x => x.shopCode],
-  ['อำเภอ', x => x.district], ['จังหวัด', x => x.province], ['รหัสสินค้า', x => x.productCode], ['ชื่อสินค้า', x => x.productName],
+  ['ทีม', x => x.team], ['เลขเอกสาร', x => x.docNo], ['วันที่', x => x.date], ['ชื่อร้าน', x => x.shopName, 'w'], ['รหัสร้าน', x => x.shopCode],
+  ['อำเภอ', x => x.district], ['จังหวัด', x => x.province], ['รหัสสินค้า', x => x.productCode], ['ชื่อสินค้า', x => x.productName, 'w'],
   ['จำนวนขาย', x => x.qty, 'n'], ['หน่วยนับ', x => x.unit], ['ราคาขายสุทธิ (ก่อนภาษี)', x => Number(x.net || 0).toFixed(2), 'm'],
-  ['ของแถม', x => x.free ? 'ของแถม' : ''], ['ที่อยู่ร้าน', x => x.address]
+  ['ของแถม', x => x.free ? 'ของแถม' : ''], ['ที่อยู่ร้าน', x => x.address, 'w']
 ];
 function repRows(){
   const r = REP.r; if (!r) return [];
@@ -1524,7 +1537,7 @@ function repRender(){
   $('rep-note').classList.toggle('hidden', !notes.length);
   $('rep-body').innerHTML = rows.length
     ? '<table><thead><tr>' + REP_COLS.map(c => '<th>' + esc(c[0]) + '</th>').join('') + '</tr></thead><tbody>' +
-      rows.map(x => '<tr>' + REP_COLS.map(c => '<td' + (c[2] ? ' class="n"' : '') + '>' + esc(c[2] === 'm' ? baht(x.net) : c[1](x)) + '</td>').join('') + '</tr>').join('') +
+      rows.map(x => '<tr>' + REP_COLS.map(c => '<td' + (c[2] ? ' class="' + (c[2] === 'w' ? 'w' : 'n') + '"' : '') + '>' + esc(c[2] === 'm' ? baht(x.net) : c[1](x)) + '</td>').join('') + '</tr>').join('') +
       '</tbody></table>'
     : '<div class="note" style="padding:16px">ยังไม่มีรายการขาย</div>';
   repButtons(rows.length > 0);
