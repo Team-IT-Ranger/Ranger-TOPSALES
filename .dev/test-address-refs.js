@@ -111,5 +111,37 @@ const refs = ctx.listAddressRefs({}, {});
 eq('คืนจังหวัดและอำเภอครบ', [refs.provinces.length, refs.districts.length], [2, 2]);
 eq('  อำเภอบอกด้วยว่าอยู่จังหวัดไหน (ไว้ทำ dropdown ลูกโซ่)', refs.districts[0].provinceId, '20');
 
+console.log('\n── เติมจากพิกัด GPS ลงทะเบียน (previewFillCustomerAreas / applyFillCustomerAreas) ──');
+reset();
+sheets.customers = [
+  ['record_id', 'customer_code', 'name', 'tenant_id', 'province_id', 'district_id', 'lat', 'lng', 'updated_at', 'updated_by'],
+  [1, 'C1', 'ร้านเปิดสด', 'T1', '', '', 13.36, 100.98, '', ''],
+  [2, 'C2', 'มีครบแล้ว', 'T1', 22, 22000, 13.36, 100.98, 'เดิม', 'คน'],
+  [3, 'C3', 'จังหวัดขัดกัน', 'T1', 22, '', 13.36, 100.98, '', ''],
+  [4, 'C4', 'ไม่มีพิกัด', 'T1', '', '', 0, 0, '', ''],
+  [5, 'C5', 'อำเภอนอกตาราง', 'T2', '', '', 13.10, 100.93, '', ''],
+  [6, 'C6', 'มีแต่อำเภอ', 'T1', '', 22000, '', '', '', '']
+];
+const store = {}; let mapCalls = 0;
+ctx.PropertiesService = { getScriptProperties: () => ({ getProperties: () => Object.assign({}, store), setProperty: (k, v) => { store[k] = v; } }) };
+ctx.Maps = { newGeocoder: () => ({ setLanguage: () => ({ reverseGeocode: lat => { mapCalls++; return { status: 'OK', results: [{ address_components: [
+  { long_name: lat > 13.2 ? 'อำเภอเมืองชลบุรี' : 'อำเภอศรีราชา', types: ['administrative_area_level_2'] }, { long_name: 'จังหวัดชลบุรี', types: ['administrative_area_level_1'] }] }] }; } }) }) };
+ctx._withDocLock = fn => fn();
+ctx.nowStr = () => '2026-12-03 12:00:00';
+const before = JSON.stringify(sheets.customers);
+const pv = ctx._fillCustomerAreasCore(false);
+eq('★ ดูอย่างเดียว: ไม่แตะทะเบียนสักช่อง', JSON.stringify(sheets.customers) === before, true);
+eq('นับถูก: ว่าง 5 · เติมได้ 3 · ไม่มีพิกัด 1 · จังหวัดขัดกัน 1 · อำเภอจับคู่ไม่ได้ 1', [pv.stats.missing, pv.stats.planned, pv.stats.noGps, pv.stats.conflict, pv.stats.noDistrictMatch], [5, 3, 1, 1, 1]);
+const ap = ctx._fillCustomerAreasCore(true);
+const row = code => objectsOf('customers').find(c => c.customer_code === code);
+eq('★ ร้านเปิดสด: ได้รหัสจังหวัด/อำเภอจากตาราง พร้อมประทับผู้แก้', [row('C1').province_id, row('C1').district_id, row('C1').updated_by], [20, 20000, 'system:gps']);
+eq('★ ของเดิมไม่ถูกแตะ', [row('C2').province_id, row('C2').district_id, row('C2').updated_at], [22, 22000, 'เดิม']);
+eq('จังหวัดขัดกับพิกัด / ไม่มีพิกัด = ไม่เขียนอะไร', [row('C3').district_id, row('C3').updated_by, row('C4').province_id], ['', '', '']);
+eq('อำเภอจับคู่ไม่ได้ = เติมแค่จังหวัด ไม่เขียนรหัสเดา', [row('C5').province_id, row('C5').district_id], [20, '']);
+eq('มีรหัสอำเภออยู่แล้ว = เติมจังหวัดจากตารางอำเภอ ไม่ต้องใช้พิกัด', [row('C6').province_id, row('C6').district_id], [22, 22000]);
+eq('เขียน 3 ราย', ap.stats.written, 3);
+const calls = mapCalls, again = ctx._fillCustomerAreasCore(true);
+eq('★ รันซ้ำ: ไม่เขียนเพิ่ม ไม่ถามแผนที่ซ้ำ', [again.stats.written, mapCalls], [0, calls]);
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

@@ -162,12 +162,12 @@ function _geoLookupRaw(lat, lng) {
 }
 
 /** ตัวช่วยต่อหนึ่งคำขอ: get(lat, lng) → { district, province } หรือ null (ไม่มีพิกัด/ยังหาไม่ได้) · stats.pending = จุดที่ยังไม่ได้ถาม
- *  lookup=false = ใช้เฉพาะผลที่จำไว้ ไม่ถามแผนที่ (ตอบหน้าจอก่อน แล้วค่อยถามในคำขอถัดไป) */
-function geoAreaResolver(lookup) {
+ *  lookup=false = ใช้เฉพาะผลที่จำไว้ ไม่ถามแผนที่ (ตอบหน้าจอก่อน แล้วค่อยถามในคำขอถัดไป) · budgetMs = เวลาที่ยอมใช้ถามแผนที่ */
+function geoAreaResolver(lookup, budgetMs) {
   var props = PropertiesService.getScriptProperties();
   var stored = props.getProperties() || {};   // อ่านครั้งเดียวทั้งก้อน — getProperty ทีละจุดช้าเมื่อมีหลายสิบจุด
   var provinces = centralObjects('provinces'), districts = centralObjects('districts');
-  var memo = {}, stats = { pending: 0 }, fails = 0, deadline = Date.now() + GEO_BUDGET_MS;
+  var memo = {}, stats = { pending: 0 }, fails = 0, deadline = Date.now() + (budgetMs || GEO_BUDGET_MS);
 
   function named(raw) {
     var pb = _geoBare(raw.province), db = _geoBare(raw.district), prov = null, dist = null;
@@ -191,6 +191,7 @@ function geoAreaResolver(lookup) {
       } else if (lookup && fails < 3 && Date.now() < deadline) {
         try {
           raw = _geoLookupRaw(lat, lng);
+          fails = 0;   // นับเฉพาะล้มติดกัน — สะดุดประปรายไม่ทำให้หยุดทั้งชุด
           try { props.setProperty(key, raw.district + '|' + raw.province); } catch (e1) { /* ที่เก็บเต็ม — ใช้ผลรอบนี้ได้ ครั้งหน้าถามใหม่ */ }
         } catch (e) { fails++; Logger.log('geo ' + key + ': ' + e.message); }
       }
@@ -202,6 +203,91 @@ function geoAreaResolver(lookup) {
   };
 }
 
+/* ═══════════ เติมอำเภอ/จังหวัดลงทะเบียนลูกค้าถาวร จากพิกัดร้าน (เจ้าของระบบสั่ง 3 ธ.ค. 2026) ═══════════
+ * รันจาก Apps Script editor (ไม่ต้อง Deploy):
+ *   1) previewFillCustomerAreas()  — ดูรายการใน Execution log ไม่แตะทะเบียน
+ *   2) applyFillCustomerAreas()    — เขียนจริง · รันซ้ำได้ (หมดเวลา/โควตาแผนที่กลางทาง รันต่อได้)
+ * ★ เติมเฉพาะช่องที่ว่าง ไม่ทับของเดิม · จังหวัดจากพิกัดขัดกับจังหวัดในทะเบียน = ข้ามทั้งราย
+ * ★ เขียนเฉพาะรหัสที่จับคู่กับตาราง provinces/districts ได้ — อำเภอจับคู่ไม่ได้ เติมแค่จังหวัดและรายงานชื่อไว้
+ * ★ ร้านไม่มีพิกัดเติมไม่ได้ (ยกเว้นมีรหัสอำเภออยู่แล้ว เติมจังหวัดจากตารางอำเภอ) */
+var GEO_FILL_BUDGET_MS = 4 * 60 * 1000;   // editor ตัดที่ 6 นาที
+
+function _fillCustomerAreasCore(commit) {
+  var provById = {}, distById = {};
+  var provinces = centralObjects('provinces'), districts = centralObjects('districts');
+  provinces.forEach(function(p) { provById[String(p.id)] = p; });
+  districts.forEach(function(d) { distById[String(d.id)] = d; });
+
+  var resolver = geoAreaResolver(true, GEO_FILL_BUDGET_MS);
+  var plan = {}, lines = [], notes = [];
+  var st = { total: 0, missing: 0, planned: 0, noGps: 0, noAnswer: 0, conflict: 0, noDistrictMatch: 0, written: 0 };
+
+  centralObjects('customers').forEach(function(c) {
+    st.total++;
+    var p = String(c.province_id || '').trim(), d = String(c.district_id || '').trim();
+    if (p && d) return;
+    st.missing++;
+    var who = String(c.customer_code || c.record_id) + ' ' + String(c.name || '');
+    var set = {};
+    if (d && !p && distById[d] && provById[String(distById[d].province_id)]) {
+      set.province = provById[String(distById[d].province_id)].id;
+    } else {
+      if (!_geoValid(c.lat, c.lng)) { st.noGps++; return; }
+      var g = resolver.get(c.lat, c.lng);
+      if (!g) { st.noAnswer++; return; }
+      var prov = null, dist = null;
+      provinces.forEach(function(x) { if (!prov && _geoBare(x.name) === _geoBare(g.province)) prov = x; });
+      if (!prov) { st.noAnswer++; notes.push(who + ': จับคู่จังหวัดไม่ได้ "' + g.province + '"'); return; }
+      if (p && p !== String(prov.id)) { st.conflict++; notes.push(who + ': จังหวัดในทะเบียน (' + ((provById[p] || {}).name || p) + ') ไม่ตรงกับพิกัด (' + g.province + ') — ข้าม'); return; }
+      if (!p) set.province = prov.id;
+      if (!d) {
+        districts.forEach(function(x) { if (!dist && String(x.province_id) === String(prov.id) && _geoBare(x.name) === _geoBare(g.district)) dist = x; });
+        if (dist) set.district = dist.id;
+        else { st.noDistrictMatch++; notes.push(who + ': จับคู่อำเภอไม่ได้ "' + g.district + '" (' + g.province + ')'); }
+      }
+    }
+    if (set.province === undefined && set.district === undefined) return;
+    plan[String(c.record_id)] = set;
+    st.planned++;
+    var pid = set.province !== undefined ? set.province : p, did = set.district !== undefined ? set.district : d;
+    lines.push(who + ' → ' + ((distById[String(did)] || {}).name || '(ไม่มีอำเภอ)') + ' · ' + ((provById[String(pid)] || {}).name || ''));
+  });
+
+  if (commit && st.planned) {
+    _withDocLock(function() {
+      var at = nowStr();
+      var pick = function(row) { return plan[String(row.record_id)]; };
+      var willP = function(row) { return pick(row).province !== undefined && !String(row.province_id || '').trim(); };
+      var willD = function(row) { return pick(row).district !== undefined && !String(row.district_id || '').trim(); };
+      var changing = {};
+      updateColumnsWhere(centralSheet('customers'), function(row) {
+        if (!pick(row)) return false;
+        if (willP(row) || willD(row)) { changing[String(row.record_id)] = 1; st.written++; }
+        return true;
+      }, {
+        province_id: function(row) { return willP(row) ? pick(row).province : undefined; },
+        district_id: function(row) { return willD(row) ? pick(row).district : undefined; },
+        updated_at: function(row) { return changing[String(row.record_id)] ? at : undefined; },
+        updated_by: function(row) { return changing[String(row.record_id)] ? 'system:gps' : undefined; }
+      });
+      centralInvalidate('customers');
+    });
+  }
+  return { success: true, commit: !!commit, stats: st, lines: lines, notes: notes, geoPending: resolver.stats.pending };
+}
+
+function _logFillCustomerAreas(r) {
+  var s = r.stats;
+  Logger.log((r.commit ? '★ เขียนจริงแล้ว ' + s.written + ' ราย' : 'ดูอย่างเดียว — ยังไม่ได้แก้ทะเบียน') +
+    '\nลูกค้าทั้งหมด ' + s.total + ' · ช่องว่าง ' + s.missing + ' · เติมได้ ' + s.planned +
+    ' · ไม่มีพิกัด ' + s.noGps + ' · แผนที่ยังไม่ตอบ/ตอบว่าง ' + s.noAnswer + ' · จังหวัดขัดกัน ' + s.conflict + ' · อำเภอจับคู่ไม่ได้ ' + s.noDistrictMatch);
+  if (r.geoPending) Logger.log('ยังไม่ได้ถามแผนที่อีก ' + r.geoPending + ' จุด (หมดเวลา/โควตา) — รันฟังก์ชันเดิมซ้ำ');
+  for (var i = 0; i < r.lines.length; i += 50) Logger.log(r.lines.slice(i, i + 50).join('\n'));
+  if (r.notes.length) Logger.log('— ต้องดูเอง —\n' + r.notes.slice(0, 100).join('\n'));
+}
+
+function previewFillCustomerAreas() { _logFillCustomerAreas(_fillCustomerAreasCore(false)); }
+function applyFillCustomerAreas() { _logFillCustomerAreas(_fillCustomerAreasCore(true)); }
 /** ทดสอบจาก Apps Script editor (ไม่ต้อง Deploy): เลือกฟังก์ชันนี้แล้ว Run ดู Execution log — ถ้าขอสิทธิ์/ฟ้องโควตาจะเห็นตรงนี้ */
 function testReverseGeocode() {
   var raw = _geoLookupRaw(13.3611, 100.9847);   // ตัวเมืองชลบุรี
