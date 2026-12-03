@@ -292,10 +292,27 @@
   .repov{ overflow:hidden; }
   .rep-head{ padding:8px 10px 6px; border-bottom:1px solid var(--border); }
   .rep-head b{ display:block; font-size:14px; }
-  .rep-filters{ display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; margin-top:6px; }
+  .rep-tabs{ display:flex; gap:4px; margin-top:6px; }
+  .rep-tabs button{ border:1px solid var(--border); background:#f3f5f9; color:var(--ink); font:inherit; font-size:13px; font-weight:700; padding:6px 14px; border-radius:10px 10px 0 0; cursor:pointer; }
+  .rep-tabs button.on{ background:linear-gradient(120deg,#ff8a3d,#ff5a4e); border-color:transparent; color:#fff; }
+  /* พื้นแถบตัวกรอง: ลายปื้นสีแบบแผนที่อุณหภูมิ โทนสว่าง (เจ้าของระบบเลือกลายนี้ 3 ธ.ค. 2026) — เป็น gradient ซ้อนกัน ไม่มีไฟล์ภาพให้โหลด */
+  .rep-filters{ display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; padding:8px 10px 10px; border-radius:0 12px 12px 12px;
+    background-color:#ffd978;
+    background-image:
+      radial-gradient(ellipse 22% 70% at 38% 25%, rgba(255,74,48,.80), transparent 70%),
+      radial-gradient(ellipse 30% 60% at 63% 5%, rgba(255,112,41,.85), transparent 72%),
+      radial-gradient(ellipse 18% 80% at 17% 95%, rgba(255,128,43,.80), transparent 70%),
+      radial-gradient(ellipse 20% 65% at 91% 45%, rgba(255,86,66,.65), transparent 70%),
+      radial-gradient(ellipse 24% 75% at 3% 8%, rgba(98,196,255,.90), transparent 70%),
+      radial-gradient(ellipse 17% 60% at 80% 100%, rgba(120,215,255,.80), transparent 70%),
+      radial-gradient(ellipse 26% 55% at 55% 90%, rgba(255,242,150,.95), transparent 72%),
+      radial-gradient(ellipse 15% 50% at 24% 40%, rgba(255,247,196,.85), transparent 70%),
+      linear-gradient(115deg, #ffe9a8, #ffc65c 45%, #ffa45c 70%, #ffe08a); }
   .rep-filters.hidden{ display:none; }
-  .rep-filters label{ display:flex; flex-direction:column; gap:1px; font-size:11px; color:var(--ink-soft); min-width:0; }
-  .rep-filters .inp{ width:100%; min-width:0; box-sizing:border-box; padding:5px 8px; font-size:13px; }
+  .rep-filters label{ display:flex; flex-direction:column; gap:1px; font-size:11px; font-weight:700; color:#3a1c05; text-shadow:0 0 4px #fff, 0 0 4px #fff; min-width:0; }
+  .rep-filters label.hidden{ display:none; }
+  .rep-filters .btn{ background:#fff; }
+  .rep-filters .inp{ background:#fff; text-shadow:none; width:100%; min-width:0; box-sizing:border-box; padding:5px 8px; font-size:13px; }
   .rep-filters .btn{ align-self:end; }
   .rep-scroll{ flex:1; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch; color:#111; }
   .rep-scroll table{ width:100%; border-collapse:separate; border-spacing:0; font-size:11px; white-space:nowrap; }
@@ -555,10 +572,14 @@
 </div>
 <div class="sumov repov hidden" id="bz-rep">
   <div class="rep-head"><b id="rep-title">รายงานรายละเอียดการขาย</b><span class="muted" id="rep-sub"></span>
+    <div class="rep-tabs hidden" id="rep-tabs">
+      <button type="button" id="rep-tab-sales" onclick="repTab('sales')">รายการขาย</button>
+      <button type="button" id="rep-tab-visits" onclick="repTab('visits')">ร้านเยี่ยม</button>
+    </div>
     <div class="rep-filters hidden" id="rep-filters">
       <label>ทีม<select class="inp" id="rep-team" onchange="repRender()"></select></label>
       <label>ผู้บันทึก<select class="inp" id="rep-by" onchange="repRender()"></select></label>
-      <label>สินค้า<select class="inp" id="rep-product" onchange="repRender()"></select></label>
+      <label id="rep-product-wrap">สินค้า<select class="inp" id="rep-product" onchange="repRender()"></select></label>
       <label>ตั้งแต่วันที่<input class="inp" type="date" id="rep-from" onchange="repRender()"></label>
       <label>ถึงวันที่<input class="inp" type="date" id="rep-to" onchange="repRender()"></label>
       <label>อำเภอ<select class="inp" id="rep-district" onchange="repRender()"></select></label>
@@ -1507,34 +1528,47 @@ function bzSummaryHtml(r){
 /* ══════════════ รายงานรายละเอียดการขาย + ส่งออก CSV (getBlitzSalesDetail) — เจ้าของระบบสั่ง 3 ธ.ค. 2026 ══════════════
    ★ ในเบราว์เซอร์ของแอป LINE ดาวน์โหลดไฟล์ไม่ได้ (เจอมาแล้วตอนทำใบสรุป) จึงซ่อนปุ่มดาวน์โหลดและบอกตรงๆ — เหลือ "คัดลอก" (วางใน Excel ได้) กับ "แชร์ไฟล์" ถ้าเครื่องรองรับ
      ไม่พาออกเบราว์เซอร์ภายนอกให้เอง (เจ้าของระบบไม่เอา) · ไฟล์ส่งออก/คัดลอกตามตัวกรองและการเรียงที่เห็นบนจอ */
-const REP = { r: null, tok: 0, sort: [], stale: false };   // sort = [{ i: ลำดับคอลัมน์ใน REP_COLS, dir: 1|-1 }] ตัวแรกคือการเรียงหลัก ตัวถัดไปคือรองลงมา
+const REP = { r: null, tok: 0, sort: [], stale: false, tab: 'sales', sorts: {} };   // sort = [{ i: ลำดับคอลัมน์ใน REP_COLS, dir: 1|-1 }] ตัวแรกคือการเรียงหลัก ตัวถัดไปคือรองลงมา
 const REP_COLS = [
   ['ทีม', x => x.team], ['ผู้บันทึก', x => x.recordedBy], ['เลขเอกสาร', x => x.docNo], ['วันที่', x => x.date], ['ชื่อร้าน', x => x.shopName, 'w'], ['รหัสร้าน', x => x.shopCode],
   ['อำเภอ', x => x.district], ['จังหวัด', x => x.province], ['รหัสสินค้า', x => x.productCode], ['ชื่อสินค้า', x => x.productName, 'w'],
   ['จำนวนขาย', x => x.qty, 'n'], ['หน่วยนับ', x => x.unit], ['ราคาขายสุทธิ (ก่อนภาษี)', x => Number(x.net || 0).toFixed(2), 'm'],
   ['ของแถม', x => x.free ? 'ของแถม' : ''], ['ที่อยู่ร้าน', x => x.address, 'w']
 ];
+/* แท็บที่สอง "ร้านเยี่ยม" (เจ้าของระบบสั่ง 3 ธ.ค. 2026) = ร้านที่ไปถึงแล้วยังไม่ซื้อ ชุดเดียวกับตัวเลขบนแดชบอร์ด */
+const REP_VCOLS = [
+  ['ทีม', x => x.team], ['ผู้บันทึก', x => x.recordedBy], ['วันที่', x => x.date], ['เวลา', x => x.time], ['ชื่อร้าน', x => x.shopName, 'w'], ['รหัสร้าน', x => x.shopCode],
+  ['อำเภอ', x => x.district], ['จังหวัด', x => x.province], ['ที่มา', x => x.source], ['เช็คอิน (ครั้ง)', x => x.checkins, 'n'], ['หมายเหตุ', x => x.note, 'w'], ['ที่อยู่ร้าน', x => x.address, 'w']
+];
+const repCols = () => REP.tab === 'visits' ? REP_VCOLS : REP_COLS;
+const repAll = () => !REP.r ? [] : REP.tab === 'visits' ? (REP.r.visits || []) : REP.r.rows;
+function repTab(t){
+  if (REP.tab === t) return;
+  REP.sorts[REP.tab] = REP.sort;   // การเรียงจำแยกกันต่อแท็บ (คอลัมน์คนละชุด) · ตัวกรองใช้ร่วมกัน
+  REP.tab = t; REP.sort = REP.sorts[t] || [];
+  repRender();
+}
 function repFilters(){
   const v = id => String(($(id) || {}).value || '');
-  return { team: v('rep-team'), by: v('rep-by'), product: v('rep-product'), from: v('rep-from'), to: v('rep-to'), district: v('rep-district'), q: v('rep-q').trim().toLowerCase() };
+  return { team: v('rep-team'), by: v('rep-by'), product: REP.tab === 'visits' ? '' : v('rep-product'), from: v('rep-from'), to: v('rep-to'), district: v('rep-district'), q: v('rep-q').trim().toLowerCase() };
 }
 const repProductKey = x => x.productCode || x.productName;
 /* ค่าที่ใช้เรียง: จำนวนกับเงินเรียงแบบตัวเลข ที่เหลือเรียงตามตัวอักษร (ไทย + ตัวเลขในข้อความเรียงตามค่า) */
-const repSortValue = (c, x) => c[2] === 'm' ? Number(x.net) || 0 : c[2] === 'n' ? Number(x.qty) || 0 : String(c[1](x) == null ? '' : c[1](x));
+const repSortValue = (c, x) => c[2] === 'm' ? Number(x.net) || 0 : c[2] === 'n' ? Number(c[1](x)) || 0 : String(c[1](x) == null ? '' : c[1](x));
 /* ★ การเรียงซ้อนชั้น: คอลัมน์ที่กดล่าสุดเป็นหลัก คอลัมน์ที่เคยกดก่อนหน้าเป็นอันดับรองตามลำดับ · ช่องว่างอยู่ท้ายเสมอไม่ว่าเรียงขึ้นหรือลง
    เท่ากันทุกชั้น = คงลำดับเดิมจากเซิร์ฟเวอร์ (ทีม → วันที่ → บิล) */
-function repFilterSort(rows, f, sort){
+function repFilterSort(rows, f, sort, cols){
   const out = rows.filter(x =>
     (!f.team || x.teamId === f.team) &&
     (!f.by || x.recordedBy === f.by) &&
     (!f.product || repProductKey(x) === f.product) &&
     (!f.from || x.date >= f.from) && (!f.to || x.date <= f.to) &&
     (!f.district || (f.district === '__none' ? !x.district : x.district === f.district)) &&
-    (!f.q || [x.shopName, x.shopCode, x.docNo, x.recordedBy, x.productName, x.productCode, x.address].join(' ').toLowerCase().indexOf(f.q) !== -1));
+    (!f.q || [x.shopName, x.shopCode, x.docNo, x.recordedBy, x.productName, x.productCode, x.address, x.note].join(' ').toLowerCase().indexOf(f.q) !== -1));
   if (!sort || !sort.length) return out;
   return out.sort((a, b) => {
     for (const s of sort) {
-      const c = REP_COLS[s.i], va = repSortValue(c, a), vb = repSortValue(c, b);
+      const c = (cols || REP_COLS)[s.i], va = repSortValue(c, a), vb = repSortValue(c, b);
       if (va === vb) continue;
       if (va === '') return 1;
       if (vb === '') return -1;
@@ -1545,7 +1579,7 @@ function repFilterSort(rows, f, sort){
   });
 }
 function repRows(){
-  return REP.r ? repFilterSort(REP.r.rows, repFilters(), REP.sort) : [];
+  return repFilterSort(repAll(), repFilters(), REP.sort, repCols());
 }
 /* กดคอลัมน์เดิมที่เป็นหลักอยู่ = สลับขึ้น/ลง · กดคอลัมน์อื่น = ขึ้นเป็นหลัก (เริ่มจากน้อยไปมาก) ของเดิมเลื่อนลงเป็นรอง */
 function repSort(i){
@@ -1568,7 +1602,7 @@ function repFillFilters(rows){
   rows.forEach(x => {
     teams.set(x.teamId, x.team);
     if (x.recordedBy) people.set(x.recordedBy, x.recordedBy);
-    prods.set(repProductKey(x), (x.productCode ? x.productCode + ' · ' : '') + x.productName);
+    if (x.productName) prods.set(repProductKey(x), (x.productCode ? x.productCode + ' · ' : '') + x.productName);
     if (x.district) dists.set(x.district, x.district); else noDistrict = true;
   });
   opts('rep-team', 'ทุกทีม', [...teams].sort(byText));
@@ -1591,9 +1625,9 @@ function repButtons(ready){
 async function repOpen(campaignId, opts){
   /* ★ เร็ว: มีผลครั้งก่อนในเครื่อง (ของคนเดิม ไม่เกิน 12 ชม.) → วาดทันที แล้วอัปเดตทับ · ส่งออกไม่ได้จนกว่าข้อมูลสดมา */
   REP.fromLink = !!(opts && opts.fromLink);
-  REP.campaignId = campaignId || ''; REP.r = null; REP.sort = []; REP.took = 0;
+  REP.campaignId = campaignId || ''; REP.r = null; REP.sort = []; REP.sorts = {}; REP.tab = 'sales'; REP.took = 0;
   $('bz-rep').classList.remove('hidden');
-  $('rep-sub').textContent = ''; $('rep-filters').classList.add('hidden'); $('rep-note').classList.add('hidden');
+  $('rep-sub').textContent = ''; $('rep-tabs').classList.add('hidden'); $('rep-filters').classList.add('hidden'); $('rep-note').classList.add('hidden');
   const sn = lsGet('bzrep', null);
   if (sn && sn.owner === ME.lineUserId && sn.r && sn.r.campaign && Date.now() - (sn.ts || 0) < 12 * 3600e3 && (!campaignId || String(sn.r.campaign.id) === String(campaignId))) repApply(sn.r, true, false);
   else { $('rep-body').innerHTML = tnkWait(200, 'กำลังรวบรวมรายการขาย…', 56); repButtons(false); }
@@ -1622,9 +1656,9 @@ function repApply(r, stale, geoBusy){
   const keep = REP.r ? ids.map(id => [id, $(id).value]) : [];   // ข้อมูลสดมาแทน — ตัวกรองที่ผู้ใช้เลือกไว้ต้องอยู่เหมือนเดิม
   REP.r = r; REP.stale = stale; REP.geoBusy = geoBusy; REP.failed = false; REP.campaignId = r.campaign.id;
   if (!stale) lsSet('bzrep', { owner: ME.lineUserId, ts: Date.now(), r: r });
-  repFillFilters(r.rows);
+  repFillFilters(r.rows.concat(r.visits || []));   // ตัวเลือกรวมสองแท็บ — สลับแท็บแล้วทีม/คน/อำเภอที่เลือกไว้ยังอยู่
   keep.forEach(k => { $(k[0]).value = k[1]; });
-  $('rep-filters').classList.remove('hidden');
+  $('rep-tabs').classList.remove('hidden'); $('rep-filters').classList.remove('hidden');
   repRender(keep.length > 0);
 }
 function repFail(msg){
@@ -1648,13 +1682,22 @@ function repRender(keepTop){
   const total = rows.reduce((a, x) => a + Math.round((Number(x.net) || 0) * 100), 0) / 100;
   const bills = new Set(rows.map(x => x.docNo)).size;
   $('rep-title').textContent = 'รายละเอียดการขาย ' + r.campaign.name;
-  $('rep-sub').textContent = bills + ' บิล · ' + rows.length + ' รายการ' + (rows.length !== r.rows.length ? ' (กรองจาก ' + r.rows.length + ')' : '') +
-    ' · ก่อนภาษี ฿' + baht(total) + ' · ข้อมูล ' + String(r.asOf || '').slice(0, 16) + (!REP.stale && REP.took ? ' · โหลด ' + REP.took.toFixed(1) + ' วิ' : '');
+  const isV = REP.tab === 'visits', all = repAll(), cols = repCols();
+  const filtered = rows.length !== all.length ? ' (กรองจาก ' + all.length + ')' : '';
+  $('rep-sub').textContent = (isV
+      ? rows.length + ' ร้าน' + filtered + ' · เปิดใหม่ ' + rows.filter(x => x.isNew).length + ' · เช็คอิน ' + rows.filter(x => x.checkins > 0).length
+      : bills + ' บิล · ' + rows.length + ' รายการ' + filtered + ' · ก่อนภาษี ฿' + baht(total)) + ' · ข้อมูล ' + String(r.asOf || '').slice(0, 16) + (!REP.stale && REP.took ? ' · โหลด ' + REP.took.toFixed(1) + ' วิ' : '');
   const notes = [];
   if (REP.stale) notes.push(REP.failed ? 'อัปเดตไม่สำเร็จ — ที่เห็นคือข้อมูลครั้งก่อน กด "รีเฟรช"' : 'กำลังอัปเดตข้อมูลล่าสุด… (ที่เห็นคือข้อมูลครั้งก่อน — ส่งออกได้เมื่ออัปเดตเสร็จ)');
-  if (r.gpsRows) notes.push('อำเภอ/จังหวัดของ ' + r.gpsRows + ' รายการหาจากพิกัด GPS (ทะเบียนร้านยังไม่มีข้อมูล)');
+  $('rep-tab-sales').classList.toggle('on', !isV); $('rep-tab-visits').classList.toggle('on', isV);
+  $('rep-tab-sales').textContent = 'รายการขาย (' + r.rows.length + ')';
+  $('rep-tab-visits').textContent = 'ร้านเยี่ยม' + (r.visits ? ' (' + r.visits.length + ')' : '');
+  $('rep-product-wrap').classList.toggle('hidden', isV);
+  if (isV) notes.push(r.visits ? 'ร้านเยี่ยม = ร้านที่เปิดใหม่หรือเช็คอินแล้วแต่ทีมยังไม่ได้ขาย (ร้านที่ซื้อแล้วอยู่ในแท็บรายการขาย) · วันที่ = ครั้งแรกที่ไปถึง' : 'ยังไม่มีข้อมูลร้านเยี่ยมจากเซิร์ฟเวอร์ — กด "รีเฟรช"');
+  const gps = all.filter(x => x.areaFromGps).length;
+  if (gps) notes.push('อำเภอ/จังหวัดของ ' + gps + ' รายการหาจากพิกัด GPS (ทะเบียนร้านยังไม่มีข้อมูล)');
   if (r.geoPending) notes.push(REP.geoBusy ? 'กำลังหาอำเภอ/จังหวัดจากพิกัดอีก ' + r.geoPending + ' จุด…' : 'ยังหาอำเภอ/จังหวัดจากพิกัดไม่ครบ ' + r.geoPending + ' จุด — กด "รีเฟรช"');
-  if (r.mismatchBills) notes.push('⚠ มี ' + r.mismatchBills + ' บิลที่ยอดรายการไม่ตรงกับยอดบิล — แจ้งผู้ดูแลระบบ');
+  if (r.mismatchBills && !isV) notes.push('⚠ มี ' + r.mismatchBills + ' บิลที่ยอดรายการไม่ตรงกับยอดบิล — แจ้งผู้ดูแลระบบ');
   if (LINE_UA) notes.push('ในแอป LINE ดาวน์โหลดไฟล์ไม่ได้ — ใช้ "คัดลอก" แล้ววางใน Excel หรือปิดแล้วเปิดแอปใหม่ เลือก "เบราว์เซอร์ภายนอก"');
   $('rep-note').innerHTML = notes.map(esc).join('<br>');
   $('rep-note').classList.toggle('hidden', !notes.length);
@@ -1665,10 +1708,10 @@ function repRender(keepTop){
       (k >= 0 ? '<span class="sa">' + (sort[k].dir > 0 ? '▲' : '▼') + (sort.length > 1 ? k + 1 : '') + '</span>' : '') + '</th>';
   };
   const box = $('rep-body'), left = box.scrollLeft, top = box.scrollTop;   // วาดใหม่แล้วคงตำแหน่งเลื่อนแนวนอน — กดเรียงคอลัมน์ขวาสุดแล้วไม่เด้งกลับซ้าย
-  box.innerHTML = '<table><thead><tr>' + REP_COLS.map(th).join('') + '</tr></thead><tbody>' +
-    rows.map(x => '<tr>' + REP_COLS.map(c => '<td' + (c[2] ? ' class="' + (c[2] === 'w' ? 'w' : 'n') + '"' : '') + '>' + esc(c[2] === 'm' ? baht(x.net) : c[1](x)) + '</td>').join('') + '</tr>').join('') +
+  box.innerHTML = '<table><thead><tr>' + cols.map(th).join('') + '</tr></thead><tbody>' +
+    rows.map(x => '<tr>' + cols.map(c => '<td' + (c[2] ? ' class="' + (c[2] === 'w' ? 'w' : 'n') + '"' : '') + '>' + esc(c[2] === 'm' ? baht(x.net) : c[1](x)) + '</td>').join('') + '</tr>').join('') +
     '</tbody></table>' +
-    (rows.length ? '' : '<div class="note" style="padding:16px">' + (r.rows.length ? 'ไม่พบรายการตามตัวกรอง' : 'ยังไม่มีรายการขาย') + '</div>');
+    (rows.length ? '' : '<div class="note" style="padding:16px">' + (all.length ? 'ไม่พบรายการตามตัวกรอง' : isV ? 'ไม่มีร้านเยี่ยม' : 'ยังไม่มีรายการขาย') + '</div>');
   box.scrollLeft = left; box.scrollTop = keepTop === true ? top : 0;
   repButtons(rows.length > 0 && !REP.stale);
 }
@@ -1680,14 +1723,15 @@ function repCell(v){
 }
 function repCsvText(){
   // BOM นำหน้า ไม่งั้น Excel บน Windows อ่านภาษาไทยเพี้ยน
-  return '\uFEFF' + [REP_COLS.map(c => repCell(c[0])).join(',')]
-    .concat(repRows().map(x => REP_COLS.map(c => repCell(c[1](x))).join(','))).join('\r\n') + '\r\n';
+  const cols = repCols();
+  return '\uFEFF' + [cols.map(c => repCell(c[0])).join(',')]
+    .concat(repRows().map(x => cols.map(c => repCell(c[1](x))).join(','))).join('\r\n') + '\r\n';
 }
 function repFileName(){
   const d = new Date(), pad = n => String(n).padStart(2, '0'), sel = $('rep-team');
   const team = sel.value ? '-' + sel.options[sel.selectedIndex].text.replace(/[\\/:*?"<>|\s]+/g, '') : '';
   const f = repFilters(), more = f.by || f.product || f.from || f.to || f.district || f.q ? '-กรอง' : '';
-  return 'BLITZ-รายละเอียดการขาย' + team + more + '-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
+  return (REP.tab === 'visits' ? 'BLITZ-ร้านเยี่ยม' : 'BLITZ-รายละเอียดการขาย') + team + more + '-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
 }
 function repDownload(){
   if (!REP.r) return;
@@ -1706,7 +1750,8 @@ async function repShare(){
 async function repCopy(){
   if (!REP.r) return;
   const clean = v => { let s = String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); return /^[=+@]/.test(s) ? "'" + s : s; };
-  const text = [REP_COLS.map(c => c[0]).join('\t')].concat(repRows().map(x => REP_COLS.map(c => clean(c[1](x))).join('\t'))).join('\n');
+  const cols = repCols();
+  const text = [cols.map(c => c[0]).join('\t')].concat(repRows().map(x => cols.map(c => clean(c[1](x))).join('\t'))).join('\n');
   try { await navigator.clipboard.writeText(text); }
   catch (e) {
     const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();

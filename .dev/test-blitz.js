@@ -569,6 +569,30 @@ console.log('\n── รายงานรายละเอียดการ�
   eq('ผลรวมท้าย = ผลรวมรายแถว', d.total, Math.round(d.rows.reduce((a, r) => a + r.net, 0) * 100) / 100);
   eq('★ คนที่ไม่ใช่ผู้อำนวยการดูไม่ได้', ctx.getBlitzSalesDetail('U2', {}).notViewer, true);
   eq('action อยู่ในกลุ่มตัวตน LINE ที่ยืนยันแล้ว + ผ่านตัวจัดเส้นทาง', [ctx.BLITZ_VIEWER_ACTION_MAP.getBlitzSalesDetail, ctx._handleBlitzViewerCore(DIRD, 'getBlitzSalesDetail', {}).success], [1, true]);
+  // ── แท็บร้านเยี่ยม ──
+  const keepProps2 = ctx.PropertiesService;
+  ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: () => 'uat', getProperties: () => ({}), setProperty: () => {} }) };
+  C.blitz_members = [{ campaign_id: 1, team_id: 11, role: 'seller', line_user_id: 'U2' }, { campaign_id: 1, team_id: 12, role: 'member', line_user_id: 'U7' }];
+  C.customers.push({ record_id: 50, name: 'ร้านแวะดู', customer_code: 'C0050', district_id: '2001', province_id: '20', address: 'ริมถนน' });
+  C.customer_requests = [
+    { record_id: 1, tenant_id: 'T1', status: 'pending', requested_by: 'U2', requested_at: '2026-11-29 11:00:00', name: 'ร้านใหม่รออนุมัติ', address: 'ซอย 1', note: 'สนใจ', lat: '', lng: '' },
+    { record_id: 2, tenant_id: 'T1', status: 'rejected', requested_by: 'U2', requested_at: '2026-11-29 12:00:00', name: 'ตีกลับ' },
+    { record_id: 3, tenant_id: 'T1', status: 'approved', requested_by: 'U2', requested_at: '2026-11-29 08:00:00', customer_id: 5, name: 'ร้านนี้ซื้อแล้ว' }];
+  T.visits = [
+    { record_id: 1, line_user_id: 'U2', customer_id: 50, check_in_at: '2026-11-29 09:30:00' },
+    { record_id: 2, line_user_id: 'U2', customer_id: 50, check_in_at: '2026-11-30 10:00:00' },
+    { record_id: 3, line_user_id: 'U2', customer_id: 5, check_in_at: '2026-11-29 09:00:00' },    // ซื้อแล้ว (บิล 2 ทีม A)
+    { record_id: 4, line_user_id: 'U7', customer_id: 5, check_in_at: '2026-11-29 13:00:00' },    // ★ ทีม B ไม่ได้ขายร้านนี้ → เป็นร้านเยี่ยมของทีม B
+    { record_id: 5, line_user_id: 'U2', customer_id: 50, check_in_at: '2026-11-20 10:00:00' }];  // ก่อนแคมเปญ
+  T.visit_notes = [{ visit_id: 2, note: 'นัดสั่งรอบหน้า', created_at: '2026-11-30 10:01:00' }, { visit_id: 3, note: 'ไม่เกี่ยว', created_at: '2026-11-29 09:01:00' }];
+  const vd = ctx.getBlitzSalesDetail(DIRD, { refresh: true });
+  eq('★ ร้านเยี่ยม = เปิดใหม่∪เช็คอิน ลบร้านที่ทีมนั้นซื้อแล้ว · ตีกลับ/ก่อนแคมเปญไม่นับ', vd.visits.map(v => [v.team, v.shopName]), [['Team A', 'ร้านแวะดู'], ['Team A', 'ร้านใหม่รออนุมัติ'], ['Team B', 'ร้านทดสอบ']]);
+  const v0 = vd.visits[0], v1 = vd.visits[1];
+  eq('ร้านเดียวกันแถวเดียว: ครั้งแรก + จำนวนเช็คอิน + หมายเหตุ + พื้นที่จากทะเบียน', [v0.date, v0.time, v0.checkins, v0.source, v0.note, v0.district, v0.recordedBy], ['2026-11-29', '09:30', 2, 'เช็คอิน', 'นัดสั่งรอบหน้า', 'อ.เมืองชลบุรี', 'ผู้ป้อนบิล A']);
+  eq('ร้านเปิดใหม่ที่ยังไม่มีในทะเบียน ใช้ข้อมูลจากคำขอ', [v1.source, v1.isNew, v1.checkins, v1.note, v1.address, v1.shopCode], ['เปิดร้านใหม่', true, 0, 'สนใจ', 'ซอย 1', '']);
+  const dash = ctx.getBlitzDashboardAdmin(session, { campaignId: 1, refresh: true });
+  eq('★★ จำนวนแถวต่อทีม = ตัวเลข "ร้านเยี่ยม" บนแดชบอร์ด', dash.teams.map(x => [x.code, x.visitShops]), [['A', vd.visits.filter(v => v.teamId === '11').length], ['B', vd.visits.filter(v => v.teamId === '12').length]]);
+  ctx.PropertiesService = keepProps2;
   ctx._orderVat = keepVat;
 
   // ตัวสร้าง CSV ฝั่งหน้าจอ — ดึงโค้ดจริงมารัน
@@ -609,6 +633,16 @@ console.log('\n── รายงานรายละเอียดการ�
   ui.S(2); eq('★ CSV ได้ตามที่กรองและเรียงบนจอ', vm.runInContext('repCsvText()', ui).split('\r\n').slice(1, -1).map(l => l.split(',')[2]), ['SO-1', 'SO-10']);
   ui.X(); eq('ล้าง = กลับมาครบและลำดับเดิม', docs(), ['SO-9', 'SO-10', 'SO-2', 'SO-1']);
   eq('ลิงก์ตรง ?go=blitzreport: ตรวจสิทธิ์ก่อนเปิดรายงาน · ไม่มีสิทธิ์โชว์ LINE User ID', [/go === 'blitzreport'/.test(mob), /repOpen\(dl\.c \|\| '', \{ fromLink: true \}\)/.test(mob), /esc\(ME\.lineUserId\)/.test(mob)], [true, true, true]);
+  const vui = { REP: { r: { rows: [], visits: [{ teamId: '1', team: 'Team A', recordedBy: 'ก', date: '2026-11-29', time: '09:00', shopName: 'ร้าน ข', checkins: 2, note: 'นัด', district: 'x' }, { teamId: '1', team: 'Team A', recordedBy: 'ข', date: '2026-11-29', time: '08:00', shopName: 'ร้าน ก', checkins: 10, note: '', district: '' }] }, sort: [], sorts: {}, tab: 'sales' }, els: {} };
+  vui.$ = id => vui.els[id] || (vui.els[id] = { value: '' }); vui.repRender = () => {}; vm.createContext(vui);
+  vm.runInContext(code + '; this.R = repRows; this.S = repSort; this.TAB = repTab;', vui);
+  vui.els['rep-product'] = { value: '10185' };
+  vui.TAB('visits');
+  eq('★ แท็บร้านเยี่ยม: ตัวกรองสินค้าของแท็บขายไม่มีผล', vui.R().map(r => r.shopName), ['ร้าน ข', 'ร้าน ก']);
+  vui.S(9); eq('เรียงจำนวนเช็คอินแบบตัวเลข', vui.R().map(r => r.checkins), [2, 10]);
+  const vcsv = vm.runInContext('repCsvText()', vui).split('\r\n');
+  eq('CSV ของแท็บร้านเยี่ยมใช้คอลัมน์ของตัวเอง', [vcsv[0].slice(1).split(',').slice(0, 5).join('|'), vcsv.length], ['ทีม|ผู้บันทึก|วันที่|เวลา|ชื่อร้าน', 4]);
+  vui.TAB('sales'); eq('★ การเรียงจำแยกต่อแท็บ', [vui.REP.sort.length, (vui.TAB('visits'), vui.REP.sort[0].i)], [0, 9]);
   eq('เมนูผู้อำนวยการมีปุ่มเปิดรายงาน', /repOpen\('" \+ esc\(c\.id\)/.test(mob), true);
 }
 

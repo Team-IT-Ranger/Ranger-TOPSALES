@@ -483,6 +483,40 @@ function _bzDashGet(camp, fresh) {
   return _bzDashFast(camp) || _bzBuildDashboard(camp, false);
 }
 
+/** ร้านที่ทีม "ไปถึง" ในช่วงแคมเปญ = ร้านที่เปิดใหม่ (คำขอที่ไม่ถูกตีกลับ) ∪ ร้านที่เช็คอิน — ใช้ร่วมกันระหว่างตัวเลขบนแดชบอร์ดกับรายงาน "ร้านเยี่ยม"
+ *  ★ ห้ามเขียนวิธีนับชุดที่สอง: สองที่นี้ต้องได้จำนวนเท่ากันเสมอ · ผู้เรียกตัดร้านที่ซื้อแล้วออกเอง (_bzDropBought)
+ *  lineToTeam = { lineUserId: teamId } · คืน { shops: { teamId: { คีย์ร้าน: { customerId, req, visits:[] } } }, newShops: { teamId: จำนวนคำขอ } } */
+function _bzCollectVisits(tenantId, s, e, lineToTeam) {
+  var shops = {}, newShops = {};
+  var inRange = function(d) { return (!s || d >= s) && (!e || d <= e); };
+  var entry = function(team, key, customerId) {
+    var m = shops[team] || (shops[team] = {});
+    return m[key] || (m[key] = { customerId: customerId, req: null, visits: [] });
+  };
+  centralObjects('customer_requests').forEach(function(r) {
+    if (String(r.status) === CR_REJECTED || String(r.tenant_id) !== tenantId) return;
+    var team = lineToTeam[String(r.requested_by || '')];
+    if (!team || !inRange(_bzD(r.requested_at))) return;
+    newShops[team] = (newShops[team] || 0) + 1;
+    var rc = String(r.customer_id || ''), has = rc && rc !== '0';
+    var en = entry(team, has ? 'c' + rc : 'r' + String(r.record_id || newShops[team]), has ? rc : '');   // ร้านที่เปิดใหม่ = ไปถึงร้านแล้ว
+    if (!en.req) en.req = r;
+  });
+  var olderThanStart = function(rows) { return !s || (rows.length > 0 && _bzD(rows[0].check_in_at) < s); };
+  _bzTail(tenantId, 'visits', 300, olderThanStart).forEach(function(v) {
+    var team = lineToTeam[String(v.line_user_id || '')];
+    var cu = String(v.customer_id || '');
+    if (!team || !cu || cu === '0' || !inRange(_bzD(v.check_in_at))) return;
+    entry(team, 'c' + cu, cu).visits.push(v);
+  });
+  return { shops: shops, newShops: newShops };
+}
+/** ตัดร้านที่ทีมนั้นซื้อแล้วออกจากรายการร้านที่ไปถึง (ร้านที่ซื้อแล้วอยู่ในช่อง "ร้านที่ซื้อ" ไม่นับซ้ำ) */
+function _bzDropBought(set, bought) {
+  Object.keys(set).forEach(function(key) { if (key.charAt(0) === 'c' && bought[key.substring(1)]) delete set[key]; });
+  return set;
+}
+
 function _bzBuildDashboard(camp, fresh) {
   var cache = CacheService.getScriptCache(), ck = 'bzdash_' + camp.record_id;
   if (!fresh) { try { var hit = cache.get(ck); if (hit) { var o = JSON.parse(hit); o.cached = true; return o; } } catch (e) {} }
@@ -542,29 +576,14 @@ function _bzBuildDashboard(camp, fresh) {
 
   // ร้านเปิดใหม่ = คำขอเปิดร้านที่ผู้ป้อนบิล/สมาชิกของทีมยื่นในช่วงแคมเปญ — นับตั้งแต่ "วันที่ยื่น" ไม่รอแอดมินอนุมัติ
   // (26 พ.ย. 2026: ร้านใหม่ขายเงินสดได้ทันทีโดยไม่ต้องรอแอดมิน จึงนับทันทีด้วย) · คำขอที่ถูกตีกลับไม่นับ
-  var lineToTeam = {};
-  Object.keys(T).forEach(function(k) { T[k].lineIds.forEach(function(l) { lineToTeam[l] = T[k]; }); });
-  centralObjects('customer_requests').forEach(function(r) {
-    if (String(r.status) === CR_REJECTED || String(r.tenant_id) !== tenantId) return;
-    var t = lineToTeam[String(r.requested_by || '')];
-    var d = _bzD(r.requested_at);
-    if (t && (!s || d >= s) && (!e || d <= e)) {
-      t.newShops++;
-      var rc = String(r.customer_id || '');
-      t.visitSet[rc && rc !== '0' ? 'c' + rc : 'r' + String(r.record_id || t.newShops)] = 1;   // ร้านที่เปิดใหม่ = ไปถึงร้านแล้ว (ถ้ายังไม่ซื้อก็เป็นร้านเยี่ยม — ตัดร้านที่ซื้อออกด้านล่าง)
-    }
-  });
   // ★ ร้านเยี่ยม = ร้านที่ไปถึงแล้วแต่ "ยังไม่ซื้อ" ไม่ว่าร้านเก่าหรือร้านใหม่ (เจ้าของระบบสั่ง 29 พ.ย. 2026 — ครั้งแรกเขียนเป็น "เปิดใหม่ทุกร้าน + เยี่ยมไม่ซื้อ" ซึ่งผิด)
-  //   = (ร้านที่เปิดใหม่ ∪ ร้านที่เช็คอิน) − ร้านที่ซื้อแล้ว · ร้านที่ซื้อแล้วอยู่ในช่อง "ร้านที่ซื้อ" ไม่นับซ้ำ · ร้านเดียวกันนับครั้งเดียวต่อทีม (คีย์ร้าน)
-  _bzTail(tenantId, 'visits', 300, function(rows) { return olderThanStart(rows, 'check_in_at'); }).forEach(function(v) {
-    var t = lineToTeam[String(v.line_user_id || '')];
-    var cu = String(v.customer_id || '');
-    var d = _bzD(v.check_in_at);
-    if (!t || !cu || cu === '0' || (s && d < s) || (e && d > e)) return;
-    t.visitSet['c' + cu] = 1;
-  });
-  Object.keys(T).forEach(function(k) {   // ตัดร้านที่ซื้อแล้วออก (ทั้งร้านเปิดใหม่และร้านเช็คอิน)
-    Object.keys(T[k].visitSet).forEach(function(key) { if (key.charAt(0) === 'c' && T[k].shopSet[key.substring(1)]) delete T[k].visitSet[key]; });
+  //   = (ร้านที่เปิดใหม่ ∪ ร้านที่เช็คอิน) − ร้านที่ซื้อแล้ว · ร้านเดียวกันนับครั้งเดียวต่อทีม (คีย์ร้าน) — กติกาอยู่ใน _bzCollectVisits ตัวเดียวกับรายงาน "ร้านเยี่ยม"
+  var lineToTeam = {};
+  Object.keys(T).forEach(function(k) { T[k].lineIds.forEach(function(l) { lineToTeam[l] = k; }); });
+  var seen = _bzCollectVisits(tenantId, s, e, lineToTeam);
+  Object.keys(T).forEach(function(k) {
+    T[k].newShops = seen.newShops[k] || 0;
+    T[k].visitSet = _bzDropBought(seen.shops[k] || {}, T[k].shopSet);
   });
 
   var list = Object.keys(T).map(function(k) {
@@ -1228,7 +1247,7 @@ function _bzBuildSalesSummary(camp) {
 function getBlitzSalesDetail(lineUserId, payload) {
   payload = payload || {};
   var G = _bzMobileCamp(lineUserId, payload.campaignId, false); if (G.err) return G.err;
-  var key = 'bzrep_' + G.camp.record_id;
+  var key = 'bzrep2_' + G.camp.record_id;   // เลขท้าย = รุ่นรูปแบบผลลัพธ์ (เพิ่ม visits แล้วต้องไม่หยิบผลรุ่นเก่าจาก cache)
   if (!payload.refresh && !payload.geo) {
     try { var hit = _cacheBigGet(key); if (hit) { var o = JSON.parse(hit); o.cached = true; return o; } } catch (e) {}
   }
@@ -1321,8 +1340,75 @@ function _bzBuildSalesDetail(camp0, geoLookup) {
     if (!lines.length) mismatch++;
   });
 
+  var visits = _bzVisitRows(camp, orders, { teamName: teamName, teamCode: teamCode, cust: cust, prov: prov, dist: dist, area: area });
+
   return { success: true, campaign: { id: cid, name: String(camp.name || ''), startDate: s, endDate: _bzD(camp.end_date), tenantName: _bzTenantName(tenantId) },
+    visits: visits,
     rows: rows, bills: orders.length, total: total, mismatchBills: mismatch, gpsRows: gpsRows, geoPending: area.stats.pending, asOf: nowStr() };
+}
+
+/** แถวของแท็บ "ร้านเยี่ยม" — ร้านชุดเดียวกับที่แดชบอร์ดนับ (หนึ่งแถว = หนึ่งร้านต่อทีม) · orders = บิลที่นับของแคมเปญ (ใช้ตัดร้านที่ซื้อแล้ว) */
+function _bzVisitRows(camp, orders, ctx) {
+  var tenantId = String(camp.tenant_id), cid = String(camp.record_id);
+  var s = _bzD(camp.start_date), e = _bzD(camp.end_date);
+  var lineToTeam = {};
+  centralObjects(BZ_MEMBERS).forEach(function(m) {
+    var l = String(m.line_user_id || '');
+    if (String(m.campaign_id) === cid && l && ctx.teamName.hasOwnProperty(String(m.team_id))) lineToTeam[l] = String(m.team_id);
+  });
+  var bought = {};
+  orders.forEach(function(o) {
+    var cu = String(o.customer_id || '');
+    if (cu && cu !== '0') (bought[String(o.team_id)] || (bought[String(o.team_id)] = {}))[cu] = 1;
+  });
+  var seen = _bzCollectVisits(tenantId, s, e, lineToTeam);
+  var notes = {};
+  var ids = {};
+  Object.keys(seen.shops).forEach(function(k) { Object.keys(seen.shops[k]).forEach(function(key) { seen.shops[k][key].visits.forEach(function(v) { ids[String(v.record_id)] = 1; }); }); });
+  if (Object.keys(ids).length) {
+    _bzTail(tenantId, 'visit_notes', 300, function(rows) { return !s || (rows.length > 0 && _bzD(rows[0].created_at) < s); }).forEach(function(n) {
+      var k = String(n.visit_id), t = String(n.note || '').trim();
+      if (ids[k] && t) (notes[k] || (notes[k] = [])).push(t);
+    });
+  }
+
+  var rows = [];
+  Object.keys(seen.shops).forEach(function(teamId) {
+    var set = _bzDropBought(seen.shops[teamId], bought[teamId] || {});
+    Object.keys(set).forEach(function(key) {
+      var en = set[key], c = en.customerId ? ctx.cust[String(en.customerId)] : null, req = en.req;
+      var events = en.visits.map(function(v) { return { at: String(safeDateStr(v.check_in_at)), by: v.line_user_id, lat: v.lat, lng: v.lng }; });
+      if (req) events.push({ at: String(safeDateStr(req.requested_at)), by: req.requested_by, lat: req.lat, lng: req.lng });
+      events.sort(function(a, b) { return a.at.localeCompare(b.at); });
+      var first = events[0] || { at: '', by: '' };
+      var amphoe = c ? (ctx.dist[String(c.district_id)] || '') : '', province = c ? (ctx.prov[String(c.province_id)] || '') : '', fromGps = false;
+      if (!amphoe || !province) {
+        var g = c ? ctx.area.get(c.lat, c.lng) : null;
+        for (var i = 0; !g && i < events.length; i++) g = ctx.area.get(events[i].lat, events[i].lng);
+        if (g && (!province || !g.province || _geoBare(province) === _geoBare(g.province))) {
+          if (!amphoe && g.district) { amphoe = g.district; fromGps = true; }
+          if (!province && g.province) { province = g.province; fromGps = true; }
+        }
+      }
+      var note = [req ? String(req.note || '').trim() : ''];
+      en.visits.forEach(function(v) { note = note.concat(notes[String(v.record_id)] || []); });
+      rows.push({
+        teamId: teamId, team: ctx.teamName[teamId] || '(ไม่ระบุทีม)', recordedBy: _saleByLabel(first.by),
+        date: first.at.substring(0, 10), time: first.at.substring(11, 16),
+        shopName: c ? customerFullName(c) : (req ? String(req.name || '') : '(ไม่พบร้านในทะเบียน)'),
+        shopCode: c ? String(c.customer_code || '') : (req ? String(req.customer_code || '') : ''),
+        district: amphoe, province: province, areaFromGps: fromGps,
+        source: req ? (en.visits.length ? 'เปิดร้านใหม่ + เช็คอิน' : 'เปิดร้านใหม่') : 'เช็คอิน',
+        isNew: !!req, checkins: en.visits.length,
+        note: note.filter(String).join(' · '),
+        address: c ? String(c.address || '') : (req ? String(req.address || '') : '')
+      });
+    });
+  });
+  var code = ctx.teamCode;
+  return rows.sort(function(a, b) {
+    return String(code[a.teamId] || '').localeCompare(String(code[b.teamId] || '')) || (a.date + a.time).localeCompare(b.date + b.time) || a.shopName.localeCompare(b.shopName, 'th');
+  });
 }
 
 var BLITZ_VIEWER_ACTION_MAP = { getBlitzSalesDetail: 1, getBlitzSalesSummary: 1, getBlitzDashboard: 1, getBlitzDirectorHome: 1, getBlitzTeamsMobile: 1, saveBlitzMemberMobile: 1, removeBlitzMemberMobile: 1, getBlitzTeamLocations: 1 };
