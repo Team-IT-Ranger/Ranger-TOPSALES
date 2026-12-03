@@ -503,7 +503,8 @@ console.log('\n── รายงานรายละเอียดการ�
 {
   // ใช้ฟังก์ชันคิดเงินตัวจริงของระบบ (18_pricing_engine.gs · 33_customers.gs) ไม่เขียนเลียนแบบ
   const grab = (file, name) => { const src = B(file); const i = src.indexOf('function ' + name + '('); const j = src.indexOf('\n}', i); return src.slice(i, j + 2); };
-  vm.runInContext(['_round2', 'splitVat', 'soldNetByItem', 'lineExVat'].map(n => grab('18_pricing_engine.gs', n)).join('\n') + '\n' + grab('33_customers.gs', 'customerFullName'), ctx);
+  vm.runInContext(['_round2', 'splitVat', 'soldNetByItem', 'lineExVat'].map(n => grab('18_pricing_engine.gs', n)).join('\n') + '\n' + grab('33_customers.gs', 'customerFullName') + '\n' + grab('41_sales_reports.gs', '_saleByLabel'), ctx);
+  ctx._saleByIndex = () => ({ liff: { U2: 'ผู้ป้อนบิล A' }, admin: { boss: 'หัวหน้า' } });
   const keepVat = ctx._orderVat;
   ctx._orderVat = o => ({ exVat: Number(o.subtotal_ex_vat) || 0, vat: Number(o.vat_amount) || 0, rate: 0.07, applyVat: true });
   const DIRD = 'Uowner';
@@ -516,6 +517,7 @@ console.log('\n── รายงานรายละเอียดการ�
   const o = (id, team, cust, st, ex, total) => ({ record_id: id, order_code: 'SO-' + id, campaign_id: '1', team_id: team, customer_id: cust, status: st, subtotal_ex_vat: ex, vat_amount: total - ex, discount: 0, created_at: '2026-11-29 10:00:00' });
   // บิล 1: สามบรรทัดบรรทัดละ 100 รวม VAT → ถอดรายบรรทัด 93.46×3 = 280.38 แต่หัวบิล 280.37 (เศษปัด)
   T.sales_orders = [o(1, '12', 6, 'confirmed', 280.37, 300), o(2, '11', 5, 'completed', 100, 107), o(3, '11', 5, 'cancelled', 100, 107), o(4, '11', 5, 'draft', 100, 107), o(5, '11', 0, 'confirmed', 500, 535)];
+  T.sales_orders[1].sale_by = 'U2'; T.sales_orders[4].sale_by = 'admin:boss';
   const it = (id, order, pid, qty, unit, lt, free) => ({ record_id: id, order_id: order, product_id: pid, qty: qty, unit_code: unit, base_qty: qty, line_total: lt, line_discount: 0, is_free: free || 0 });
   T.order_items = [it(1, 1, 101, 1, 'PK', 100), it(2, 1, 101, 1, 'PK', 100), it(3, 1, 102, 1, 'CT', 100),
                    it(4, 2, 101, 2, 'CT', 107), it(5, 2, 102, 1, 'PC', 0, 1), it(6, 3, 101, 9, 'CT', 107), it(7, 4, 101, 9, 'CT', 107),
@@ -526,6 +528,7 @@ console.log('\n── รายงานรายละเอียดการ�
   const r0 = d.rows[0];
   eq('ครบทุกคอลัมน์ที่ขอ', [r0.team, r0.docNo, r0.date, r0.shopName, r0.shopCode, r0.district, r0.province, r0.productCode, r0.productName, r0.qty, r0.unit, r0.net],
     ['Team A', 'SO-2', '2026-11-29', 'ร้านทดสอบ', 'C0005', 'เมืองชลบุรี', 'ชลบุรี', '10101', 'สินค้า A', 2, 'ลัง', 100]);
+  eq('★ ผู้บันทึก = ชื่อจาก sale_by (พนักงาน / แอดมินเปิดแทน / ไม่ระบุ)', [d.rows[0].recordedBy, d.rows[2].recordedBy, d.rows[3].recordedBy], ['ผู้ป้อนบิล A', '[แอดมิน] หัวหน้า', '(ไม่ระบุ)']);
   eq('ของแถมเป็นแถวยอด 0', [d.rows[1].free, d.rows[1].net], [true, 0]);
   eq('ไม่ระบุร้าน = ลูกค้าทั่วไป · ร้านไม่มีอำเภอ = ว่าง ไม่เดา', [d.rows[2].shopName, d.rows[3].district, d.rows[3].province, d.rows[3].address], ['ลูกค้าทั่วไป', '', '', 'หน้าตลาด']);
   eq('★ เศษปัดลงบรรทัดสุดท้าย — ผลรวมใบ = ยอดก่อนภาษีบนบิลเป๊ะ', d.rows.slice(3).map(r => r.net), [93.46, 93.46, 93.45]);
@@ -540,36 +543,37 @@ console.log('\n── รายงานรายละเอียดการ�
   const code = mob.slice(mob.indexOf('const REP_COLS'), mob.indexOf('function repCanShare')) + mob.slice(mob.indexOf('function repCell'), mob.indexOf('function repFileName'));
   const csv = vm.runInNewContext(code + '; repCsvText();', { REP: { r: { rows: [Object.assign({}, r0, { shopName: '=ร้าน "ก", ข' })] } }, $: () => ({ value: '' }) });
   const lines = csv.split('\r\n');
-  eq('CSV มี BOM + หัวคอลัมน์ตามลำดับที่ขอ', [csv.charCodeAt(0), lines[0].slice(1).split(',').slice(0, 12).join('|')],
-    [0xFEFF, 'ทีม|เลขเอกสาร|วันที่|ชื่อร้าน|รหัสร้าน|อำเภอ|จังหวัด|รหัสสินค้า|ชื่อสินค้า|จำนวนขาย|หน่วยนับ|ราคาขายสุทธิ (ก่อนภาษี)']);
+  eq('CSV มี BOM + หัวคอลัมน์ตามลำดับที่ขอ', [csv.charCodeAt(0), lines[0].slice(1).split(',').slice(0, 13).join('|')],
+    [0xFEFF, 'ทีม|ผู้บันทึก|เลขเอกสาร|วันที่|ชื่อร้าน|รหัสร้าน|อำเภอ|จังหวัด|รหัสสินค้า|ชื่อสินค้า|จำนวนขาย|หน่วยนับ|ราคาขายสุทธิ (ก่อนภาษี)']);
   eq('★ ครอบเครื่องหมายคำพูด/จุลภาค + กันสูตร Excel · ตัวเลขไม่คั่นหลักพัน', [lines[1].includes('"\'=ร้าน ""ก"", ข"'), lines[1].includes(',100.00,')], [true, true]);
   // เรียงซ้อนชั้น + ตัวกรอง — รันโค้ดจริงของหน้าจอ
   const els = {}, el = id => els[id] || (els[id] = { value: '' });
   const ui = { REP: { r: null, sort: [] }, $: el, repRender: () => {} };
   vm.createContext(ui);
   vm.runInContext(code + '; this.F = repFilterSort; this.S = repSort; this.X = repReset; this.R = repRows;', ui);
-  const mkr = (team, date, doc, pcode, qty, net, district) => ({ teamId: team, team: 'Team ' + team, docNo: doc, date: date, shopName: 'ร้าน' + doc, shopCode: '', district: district || '', province: '', address: '', productCode: pcode, productName: 'p' + pcode, qty: qty, unit: 'ลัง', net: net, free: false });
+  const mkr = (team, date, doc, pcode, qty, net, district) => ({ teamId: team, team: 'Team ' + team, docNo: doc, date: date, shopName: 'ร้าน' + doc, shopCode: '', district: district || '', recordedBy: team === 'A' ? 'สมชาย' : 'สมหญิง', province: '', address: '', productCode: pcode, productName: 'p' + pcode, qty: qty, unit: 'ลัง', net: net, free: false });
   const data = [mkr('A', '2026-11-29', 'SO-9', '10', 2, 100, 'ก'), mkr('B', '2026-11-30', 'SO-10', '9', 10, 50), mkr('A', '2026-11-30', 'SO-2', '9', 1, 300, 'ข'), mkr('B', '2026-11-29', 'SO-1', '10', 3, 200, 'ก')];
   ui.REP.r = { rows: data };
   const docs = () => ui.R().map(r => r.docNo);
   eq('ไม่เรียง/ไม่กรอง = ลำดับเดิม', docs(), ['SO-9', 'SO-10', 'SO-2', 'SO-1']);
-  ui.S(1); eq('เรียงเลขเอกสารตามค่าตัวเลข (SO-2 ก่อน SO-10)', docs(), ['SO-1', 'SO-2', 'SO-9', 'SO-10']);
-  ui.S(1); eq('กดซ้ำ = สลับทิศ', docs(), ['SO-10', 'SO-9', 'SO-2', 'SO-1']);
+  ui.S(2); eq('เรียงเลขเอกสารตามค่าตัวเลข (SO-2 ก่อน SO-10)', docs(), ['SO-1', 'SO-2', 'SO-9', 'SO-10']);
+  ui.S(2); eq('กดซ้ำ = สลับทิศ', docs(), ['SO-10', 'SO-9', 'SO-2', 'SO-1']);
   ui.S(0); eq('★ กดคอลัมน์ใหม่ (ทีม) → การเรียงก่อนหน้า (เลขเอกสารมากไปน้อย) เป็นอันดับรอง', docs(), ['SO-9', 'SO-2', 'SO-10', 'SO-1']);
-  ui.S(2); eq('★ ซ้อนสามชั้น: วันที่ → ทีม → เลขเอกสาร', docs(), ['SO-9', 'SO-1', 'SO-2', 'SO-10']);
-  eq('ลำดับชั้นการเรียง', ui.REP.sort.map(s => [s.i, s.dir]), [[2, 1], [0, 1], [1, -1]]);
-  ui.REP.sort = []; ui.S(9); eq('จำนวนเรียงแบบตัวเลข (2 < 10)', ui.R().map(r => r.qty), [1, 2, 3, 10]);
-  ui.REP.sort = []; ui.S(11); eq('ราคาเรียงแบบตัวเลข', ui.R().map(r => r.net), [50, 100, 200, 300]);
-  ui.REP.sort = []; ui.S(5); const up = ui.R().map(r => r.district); ui.S(5);
+  ui.S(3); eq('★ ซ้อนสามชั้น: วันที่ → ทีม → เลขเอกสาร', docs(), ['SO-9', 'SO-1', 'SO-2', 'SO-10']);
+  eq('ลำดับชั้นการเรียง', ui.REP.sort.map(s => [s.i, s.dir]), [[3, 1], [0, 1], [2, -1]]);
+  ui.REP.sort = []; ui.S(10); eq('จำนวนเรียงแบบตัวเลข (2 < 10)', ui.R().map(r => r.qty), [1, 2, 3, 10]);
+  ui.REP.sort = []; ui.S(12); eq('ราคาเรียงแบบตัวเลข', ui.R().map(r => r.net), [50, 100, 200, 300]);
+  ui.REP.sort = []; ui.S(6); const up = ui.R().map(r => r.district); ui.S(6);
   eq('ช่องว่างอยู่ท้ายทั้งขาขึ้นและขาลง', [up, ui.R().map(r => r.district)], [['ก', 'ก', 'ข', ''], ['ข', 'ก', 'ก', '']]);
   ui.REP.sort = [];
+  el('rep-by').value = 'สมหญิง'; eq('★ กรองผู้บันทึก', docs(), ['SO-10', 'SO-1']); el('rep-by').value = '';
   el('rep-team').value = 'A'; eq('กรองทีม', docs(), ['SO-9', 'SO-2']);
   el('rep-product').value = '9'; eq('กรองทีม + รหัสสินค้า', docs(), ['SO-2']);
   el('rep-team').value = ''; el('rep-product').value = ''; el('rep-from').value = '2026-11-30'; el('rep-to').value = '2026-11-30';
   eq('กรองช่วงวันที่', docs(), ['SO-10', 'SO-2']);
   el('rep-from').value = ''; el('rep-to').value = ''; el('rep-district').value = '__none'; eq('กรองร้านไม่ระบุอำเภอ', docs(), ['SO-10']);
   el('rep-district').value = ''; el('rep-q').value = 'so-1'; eq('ค้นหาเลขเอกสาร (ไม่สนตัวพิมพ์)', docs(), ['SO-10', 'SO-1']);
-  ui.S(1); eq('★ CSV ได้ตามที่กรองและเรียงบนจอ', vm.runInContext('repCsvText()', ui).split('\r\n').slice(1, -1).map(l => l.split(',')[1]), ['SO-1', 'SO-10']);
+  ui.S(2); eq('★ CSV ได้ตามที่กรองและเรียงบนจอ', vm.runInContext('repCsvText()', ui).split('\r\n').slice(1, -1).map(l => l.split(',')[2]), ['SO-1', 'SO-10']);
   ui.X(); eq('ล้าง = กลับมาครบและลำดับเดิม', docs(), ['SO-9', 'SO-10', 'SO-2', 'SO-1']);
   eq('เมนูผู้อำนวยการมีปุ่มเปิดรายงาน', /repOpen\('" \+ esc\(c\.id\)/.test(mob), true);
 }

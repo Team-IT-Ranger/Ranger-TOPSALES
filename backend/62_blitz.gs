@@ -1278,6 +1278,7 @@ function getBlitzSalesDetail(lineUserId, payload) {
       return {
         teamId: String(o.team_id || ''), team: teamName[String(o.team_id)] || '(ไม่ระบุทีม)',
         docNo: String(o.order_code || ''), date: _bzD(o.created_at),
+        recordedBy: _saleByLabel(o.sale_by),   // ผู้บันทึกบิล (sale_by) — ป้ายชื่อตัวเดียวกับรายงานยอดขาย
         shopName: c ? customerFullName(c) : (noShop ? 'ลูกค้าทั่วไป' : '(ไม่พบร้านในทะเบียน)'),
         shopCode: c ? String(c.customer_code || '') : '',
         district: c ? (dist[String(c.district_id)] || '') : '', province: c ? (prov[String(c.province_id)] || '') : '',

@@ -557,11 +557,12 @@
   <div class="rep-head"><b id="rep-title">รายงานรายละเอียดการขาย</b><span class="muted" id="rep-sub"></span>
     <div class="rep-filters hidden" id="rep-filters">
       <label>ทีม<select class="inp" id="rep-team" onchange="repRender()"></select></label>
+      <label>ผู้บันทึก<select class="inp" id="rep-by" onchange="repRender()"></select></label>
       <label>สินค้า<select class="inp" id="rep-product" onchange="repRender()"></select></label>
       <label>ตั้งแต่วันที่<input class="inp" type="date" id="rep-from" onchange="repRender()"></label>
       <label>ถึงวันที่<input class="inp" type="date" id="rep-to" onchange="repRender()"></label>
       <label>อำเภอ<select class="inp" id="rep-district" onchange="repRender()"></select></label>
-      <label class="grow">ค้นหา<input class="inp" type="search" id="rep-q" placeholder="ร้าน · รหัส · เลขเอกสาร" oninput="repRender()"></label>
+      <label class="grow">ค้นหา<input class="inp" type="search" id="rep-q" placeholder="ร้าน · รหัส · เลขเอกสาร · ผู้บันทึก" oninput="repRender()"></label>
       <button type="button" class="btn btn-sm" onclick="repReset()">ล้างตัวกรอง/การเรียง</button>
     </div>
     <div class="note hidden" id="rep-note" style="margin-top:6px"></div></div>
@@ -1499,14 +1500,14 @@ function bzSummaryHtml(r){
      ไม่พาออกเบราว์เซอร์ภายนอกให้เอง (เจ้าของระบบไม่เอา) · ไฟล์ส่งออก/คัดลอกตามตัวกรองและการเรียงที่เห็นบนจอ */
 const REP = { r: null, tok: 0, sort: [] };   // sort = [{ i: ลำดับคอลัมน์ใน REP_COLS, dir: 1|-1 }] ตัวแรกคือการเรียงหลัก ตัวถัดไปคือรองลงมา
 const REP_COLS = [
-  ['ทีม', x => x.team], ['เลขเอกสาร', x => x.docNo], ['วันที่', x => x.date], ['ชื่อร้าน', x => x.shopName, 'w'], ['รหัสร้าน', x => x.shopCode],
+  ['ทีม', x => x.team], ['ผู้บันทึก', x => x.recordedBy], ['เลขเอกสาร', x => x.docNo], ['วันที่', x => x.date], ['ชื่อร้าน', x => x.shopName, 'w'], ['รหัสร้าน', x => x.shopCode],
   ['อำเภอ', x => x.district], ['จังหวัด', x => x.province], ['รหัสสินค้า', x => x.productCode], ['ชื่อสินค้า', x => x.productName, 'w'],
   ['จำนวนขาย', x => x.qty, 'n'], ['หน่วยนับ', x => x.unit], ['ราคาขายสุทธิ (ก่อนภาษี)', x => Number(x.net || 0).toFixed(2), 'm'],
   ['ของแถม', x => x.free ? 'ของแถม' : ''], ['ที่อยู่ร้าน', x => x.address, 'w']
 ];
 function repFilters(){
   const v = id => String(($(id) || {}).value || '');
-  return { team: v('rep-team'), product: v('rep-product'), from: v('rep-from'), to: v('rep-to'), district: v('rep-district'), q: v('rep-q').trim().toLowerCase() };
+  return { team: v('rep-team'), by: v('rep-by'), product: v('rep-product'), from: v('rep-from'), to: v('rep-to'), district: v('rep-district'), q: v('rep-q').trim().toLowerCase() };
 }
 const repProductKey = x => x.productCode || x.productName;
 /* ค่าที่ใช้เรียง: จำนวนกับเงินเรียงแบบตัวเลข ที่เหลือเรียงตามตัวอักษร (ไทย + ตัวเลขในข้อความเรียงตามค่า) */
@@ -1516,10 +1517,11 @@ const repSortValue = (c, x) => c[2] === 'm' ? Number(x.net) || 0 : c[2] === 'n' 
 function repFilterSort(rows, f, sort){
   const out = rows.filter(x =>
     (!f.team || x.teamId === f.team) &&
+    (!f.by || x.recordedBy === f.by) &&
     (!f.product || repProductKey(x) === f.product) &&
     (!f.from || x.date >= f.from) && (!f.to || x.date <= f.to) &&
     (!f.district || (f.district === '__none' ? !x.district : x.district === f.district)) &&
-    (!f.q || [x.shopName, x.shopCode, x.docNo, x.productName, x.productCode, x.address].join(' ').toLowerCase().indexOf(f.q) !== -1));
+    (!f.q || [x.shopName, x.shopCode, x.docNo, x.recordedBy, x.productName, x.productCode, x.address].join(' ').toLowerCase().indexOf(f.q) !== -1));
   if (!sort || !sort.length) return out;
   return out.sort((a, b) => {
     for (const s of sort) {
@@ -1544,7 +1546,7 @@ function repSort(i){
   repRender();
 }
 function repReset(){
-  ['rep-team', 'rep-product', 'rep-from', 'rep-to', 'rep-district', 'rep-q'].forEach(id => { $(id).value = ''; });
+  ['rep-team', 'rep-by', 'rep-product', 'rep-from', 'rep-to', 'rep-district', 'rep-q'].forEach(id => { $(id).value = ''; });
   REP.sort = [];
   repRender();
 }
@@ -1552,14 +1554,16 @@ function repReset(){
 function repFillFilters(rows){
   const opts = (id, all, list) => { $(id).innerHTML = '<option value="">' + all + '</option>' + list.map(o => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>').join(''); };
   const byText = (a, b) => a[1].localeCompare(b[1], 'th', { numeric: true });
-  const teams = new Map(), prods = new Map(), dists = new Map();
+  const teams = new Map(), people = new Map(), prods = new Map(), dists = new Map();
   let noDistrict = false;
   rows.forEach(x => {
     teams.set(x.teamId, x.team);
+    if (x.recordedBy) people.set(x.recordedBy, x.recordedBy);
     prods.set(repProductKey(x), (x.productCode ? x.productCode + ' · ' : '') + x.productName);
     if (x.district) dists.set(x.district, x.district); else noDistrict = true;
   });
   opts('rep-team', 'ทุกทีม', [...teams].sort(byText));
+  opts('rep-by', 'ทุกคน', [...people].sort(byText));
   opts('rep-product', 'ทุกสินค้า', [...prods].sort(byText));
   opts('rep-district', 'ทุกอำเภอ', [...dists].sort(byText).concat(noDistrict ? [['__none', '(ไม่ระบุอำเภอ)']] : []));
   const dates = rows.map(x => x.date).filter(Boolean).sort();
@@ -1637,7 +1641,7 @@ function repCsvText(){
 function repFileName(){
   const d = new Date(), pad = n => String(n).padStart(2, '0'), sel = $('rep-team');
   const team = sel.value ? '-' + sel.options[sel.selectedIndex].text.replace(/[\\/:*?"<>|\s]+/g, '') : '';
-  const f = repFilters(), more = f.product || f.from || f.to || f.district || f.q ? '-กรอง' : '';
+  const f = repFilters(), more = f.by || f.product || f.from || f.to || f.district || f.q ? '-กรอง' : '';
   return 'BLITZ-รายละเอียดการขาย' + team + more + '-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.csv';
 }
 function repDownload(){
