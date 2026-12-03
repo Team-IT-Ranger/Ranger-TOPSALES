@@ -14,7 +14,7 @@
 |---|---|---|
 | Backend (Apps Script) | 64 ไฟล์ `.gs` | 20,804 |
 | แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,855 |
-| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,207 |
+| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,302 |
 | ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
 | Action | 19 มือถือ + 233 แอดมิน |  |
 
@@ -600,7 +600,7 @@
 |---|---|---|
 | `.dev/test-address-refs.js` | หน่วย (ไม่ยิงเน็ต) | 116 |
 | `.dev/test-barcode.js` | หน่วย (ไม่ยิงเน็ต) | 111 |
-| `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 892 |
+| `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 920 |
 | `.dev/test-bot-line.js` | หน่วย (ไม่ยิงเน็ต) | 698 |
 | `.dev/test-cancel-guard.js` | หน่วย (ไม่ยิงเน็ต) | 144 |
 | `.dev/test-customer-bulk.js` | หน่วย (ไม่ยิงเน็ต) | 191 |
