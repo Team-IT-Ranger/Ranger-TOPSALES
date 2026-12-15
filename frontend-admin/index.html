@@ -11369,13 +11369,21 @@ const adjPendingReturns = r => ((r && r.success ? r.data : []) || [])
   .filter(g => g.status === 'received' && !g.creditNoteId);
 
 /** ขั้นเลือกใบรับคืนสินค้า — ของเข้าคลังไปแล้วตอนรับคืน ใบลดหนี้จึงไม่ขยับสต็อกซ้ำ */
+/* ลายนิ้วมือของสิ่งที่ "แสดงอยู่" — ใช้เทียบว่าของสดต่างจากที่แสดงจริงไหม ก่อนจะวาดหน้าต่างทับ */
+const adjSigReturns = r => adjPendingReturns(r).map(g => [g.id, g.amount, g.restockQty, g.scrapQty, g.reason, g.customerName].join(':')).join('|');
+const adjSigInvoices = (kind, r, rg) => ((r && r.data) || []).filter(iv => kind === 'debit' ? iv.status !== 'void' : true)
+  .map(iv => [iv.id, iv.total, iv.outstanding, iv.creditedAmount, iv.debitedAmount, iv.status].join(':')).join('|') +
+  '#' + (kind === 'credit' ? adjPendingReturns(rg).map(g => g.salesOrderId + g.returnNo).join('|') : '');
 const ADJ_STEP = { n: 0 };      // นับขั้นที่กำลังแสดงอยู่ — ผลดึงสดที่มาช้าจะได้ไม่ไปทับหน้าที่ผู้ใช้เปลี่ยนไปแล้ว
 async function adjPickReturn(){
   const my = ++ADJ_STEP.n;
   if (ADJ_PRE.ret) {
+    const shown = adjSigReturns(ADJ_PRE.ret);
     adjRenderPickReturn(ADJ_PRE.ret);                                   // ของที่จำไว้ขึ้นทันที
-    const f = await adjLists();                                         // แล้วเอาของสดมาทับ ถ้ายังอยู่หน้าเดิม
-    if (my === ADJ_STEP.n && f.ret && f.ret.success && document.getElementById('adj-pick-return')) adjRenderPickReturn(f.ret);
+    const f = await adjLists();                                         // แล้วดึงของสดมาเทียบ
+    /* ★★ วาดทับเฉพาะตอนข้อมูล "เปลี่ยนจริง" — เดิมวาดทับทุกครั้งแม้เหมือนเดิมทุกตัวอักษร หน้าต่างจึงวาบสองรอบ
+       (ผู้ใช้แจ้ง 15 ธ.ค. 2026 "หน้าต่างกระตุก") · ข้อมูลเหมือนเดิม = ไม่แตะหน้าจอเลย */
+    if (my === ADJ_STEP.n && f.ret && f.ret.success && document.getElementById('adj-pick-return') && adjSigReturns(f.ret) !== shown) adjRenderPickReturn(f.ret);
     return;
   }
   const tok = plModalWait('ออกใบลดหนี้ — เลือกใบรับคืนสินค้า');
@@ -11447,9 +11455,10 @@ async function adjPickInvoice(kind){
   /* ★ ใบแจ้งหนี้ของบิลที่มีใบรับคืนค้างอยู่ ต้องขึ้นป้ายเตือน ไม่งั้นลดสองรอบกับของก้อนเดียวกัน
      (ลดตรงนี้รอบหนึ่ง แล้วมีคนไปกดออกใบลดหนี้จากใบรับคืนอีกรอบ — ทั้งสองใบถูกกติกาแยกกันดู) */
   if (ADJ_PRE.inv) {
+    const shown = adjSigInvoices(kind, ADJ_PRE.inv, ADJ_PRE.ret);
     adjRenderPickInvoice(kind, ADJ_PRE.inv, ADJ_PRE.ret);               // ของที่จำไว้ขึ้นทันที
     const f = await adjLists();
-    if (my === ADJ_STEP.n && f.inv && f.inv.success && document.getElementById('adj-pick-invoice')) adjRenderPickInvoice(kind, f.inv, f.ret);
+    if (my === ADJ_STEP.n && f.inv && f.inv.success && document.getElementById('adj-pick-invoice') && adjSigInvoices(kind, f.inv, f.ret) !== shown) adjRenderPickInvoice(kind, f.inv, f.ret);
     return;
   }
   const tok = plModalWait('ออก' + K.label + ' — เลือกใบแจ้งหนี้ที่จะอ้างถึง');
