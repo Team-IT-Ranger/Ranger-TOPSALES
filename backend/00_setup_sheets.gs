@@ -276,13 +276,17 @@ var CENTRAL_SHEETS = {
      ★ ยกเลิกใบลดหนี้ = ออกใบกลับรายการ (status 'void') ไม่ลบแถว — หลักเดียวกับใบสำคัญทุกชนิดในระบบนี้ ═══ */
   ar_credit_notes: ['record_id','credit_note_no','ar_invoice_id','invoice_no','customer_id','tenant_id',
     'sales_order_id','delivery_round_id','credit_date','reason_code','reason','vat_rate',
-    'subtotal_ex_vat','vat_amount','total','stock_returned','journal_id','status','created_by','created_at'],
+    'subtotal_ex_vat','vat_amount','total','stock_returned','journal_id','status','created_by','created_at',
+    /* ภาพนิ่งตอนออกใบ — ตอนพิมพ์ไม่ต้องเปิดไฟล์ของตัวแทนเพื่อหาเลขบิล/เลขใบกำกับเดิม (ช้า ~2 วิ) */
+    'order_code','tax_invoice_no'],
   ar_credit_note_items: ['record_id','note_id','credit_note_id','order_item_id','product_id','unit_code','unit_factor','qty','unit_price','amount','tax_status'],
   /* ใบเพิ่มหนี้ (ม.86/9) — คู่แฝดของใบลดหนี้ ใช้โค้ดเดินทางเดียวกัน (AR_ADJ ใน 49_credit_notes.gs)
      แยกตารางเพราะเป็นคนละเล่มเอกสารกัน (เลข DN ของตัวเอง) และรายงานต้องแยกกันได้ */
   ar_debit_notes: ['record_id','debit_note_no','ar_invoice_id','invoice_no','customer_id','tenant_id',
     'sales_order_id','delivery_round_id','credit_date','reason_code','reason','vat_rate',
-    'subtotal_ex_vat','vat_amount','total','stock_returned','journal_id','status','created_by','created_at'],
+    'subtotal_ex_vat','vat_amount','total','stock_returned','journal_id','status','created_by','created_at',
+    /* ภาพนิ่งตอนออกใบ — ตอนพิมพ์ไม่ต้องเปิดไฟล์ของตัวแทนเพื่อหาเลขบิล/เลขใบกำกับเดิม (ช้า ~2 วิ) */
+    'order_code','tax_invoice_no'],
   ar_debit_note_items: ['record_id','note_id','debit_note_id','order_item_id','product_id','unit_code','unit_factor','qty','unit_price','amount','tax_status'],
   /* ═══ ใบวางบิล (53_billing_notes.gs) — รวมใบแจ้งหนี้หลายใบของลูกค้ารายเดียวไปวางบิลครั้งเดียว
      ★ ไม่ใช่เอกสารภาษีและไม่ลงบัญชี เป็นแค่ "ซองรวมใบแจ้งหนี้" — ภาระหนี้เกิดที่ใบแจ้งหนี้ไปแล้ว

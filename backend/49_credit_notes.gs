@@ -413,6 +413,15 @@ function _arAdjustNote(session, payload, K) {
       stock_returned: (payload.moveStock || payload.returnStock) ? 'TRUE' : 'FALSE',
       journal_id: jr.journalId, status: 'posted', created_by: session.adminUserId, created_at: nowStr() };
     row[K.noField] = noteNo;
+    /* ★ เก็บเลขบิล/เลขใบกำกับเดิมไว้กับใบ — ตอนพิมพ์ (`getArCreditNote`) จะได้ไม่ต้องเปิดไฟล์ของตัวแทนอีก
+       ใบเก่าที่ไม่มีค่านี้ยังตกไปอ่านจากบิลเหมือนเดิม · รอบจัดส่งที่ไม่รู้เลขชัวร์ ปล่อยว่างให้ตกไปอ่านเอง */
+    var snapOrder = iv._order || (typeof capOrder !== 'undefined' ? capOrder : null);
+    if (snapOrder) {
+      row.order_code = snapOrder.order_code || '';
+      if (iv._cash) row.tax_invoice_no = iv.invoice_no || '';
+      else if (!iv.delivery_round_id) row.tax_invoice_no = snapOrder.tax_invoice_no || '';
+    }
+    centralEnsureColumns(K.table);
     centralAppend(K.table, row);
     var itemId = centralNextId(K.itemsTable);
     centralAppendMany(K.itemsTable, lines.map(function(l, i) {
@@ -562,8 +571,9 @@ function getArCreditNote(session, payload) {
     });
   /* เลขใบกำกับภาษีเดิม — กฎหมายบังคับให้อ้างบนใบลดหนี้/ใบเพิ่มหนี้ · ใบของรอบจัดส่งเก็บเลขไว้ที่แถวรอบ
      ส่วนใบของทั้งบิลอยู่บนแถวบิล (48_delivery_rounds.gs / 34_sales_status.gs) */
-  var taxInvoiceNo = '', orderCode = '';
-  if (n.tenant_id && n.sales_order_id) {
+  var taxInvoiceNo = String(n.tax_invoice_no || ''), orderCode = String(n.order_code || '');
+  /* ★ ใบที่มีภาพนิ่งแล้วไม่ต้องเปิดไฟล์ตัวแทน (ตัวที่ช้าที่สุดของการพิมพ์) · ใบเก่า/ใบรอบจัดส่งตกไปอ่านจากบิลเหมือนเดิม */
+  if (n.tenant_id && n.sales_order_id && (!orderCode || !taxInvoiceNo)) {
     var order = tenantRowById(n.tenant_id, 'sales_orders', n.sales_order_id);
     if (order) {
       orderCode = order.order_code || '';

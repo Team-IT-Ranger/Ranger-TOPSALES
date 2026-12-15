@@ -11651,7 +11651,11 @@ async function cnSave(){
 const printCreditNoteById = id => printAdjustNoteById(id, 'credit');
 async function printAdjustNoteById(id, kind){
   const K = ADJ_UI[kind] || ADJ_UI.credit;
+  /* ★ ขึ้นวงรอทันที — ดึงใบมาพิมพ์ใช้เวลาหลายวินาที ถ้าจอนิ่งคนจะคิดว่ากดไม่ติดแล้วกดออกใบซ้ำ */
+  const tok = plModalWait('กำลังเตรียม' + K.label + 'สำหรับพิมพ์', 'กำลังดึงข้อมูลเอกสาร…');
   const [r] = await Promise.all([callApi(K.get, { id, kind }), ensureDocPrint()]);
+  if (plModalStale(tok)) return;            // ผู้ใช้ปิดหน้าต่างไปแล้ว หรือเปิดหน้าต่างอื่นทับ — อย่าเปิดเอกสารตามหลัง
+  plModalClose();
   if (!r.success) { toast(r.message, true); return; }
   const cn = r.note || r.creditNote, c = r.customer || {}, iss = r.issuer || {};
   const vatPct = Math.round((cn.vatRate || 0.07) * 100);

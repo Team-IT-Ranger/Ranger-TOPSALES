@@ -1634,6 +1634,11 @@ console.log('\n── ใบรับคืนสินค้า ──');
     const cfNote = ctx.centralObjects('ar_credit_notes').filter(n => String(n.credit_note_no) === String(cf.creditNoteNo))[0];
     eq('  ผูกกับบิลขาย (ไม่มีใบแจ้งหนี้) และสต็อกไม่ขยับซ้ำ',
       [String(cfNote.ar_invoice_id || ''), String(cfNote.sales_order_id), stockOf('80') - cStock], ['', '190', 0]);
+    eq('★ ใบเก็บเลขบิล/เลขใบกำกับเดิมไว้ (พิมพ์แล้วไม่ต้องเปิดไฟล์ตัวแทนอีก)',
+      [cfNote.order_code, cfNote.tax_invoice_no], ['SO-CASH-1', 'TAX-CASH-001']);
+    if (typeof ctx._docIssuer !== 'function') ctx._docIssuer = () => ({});   // อยู่ใน 19_sales_admin.gs ซึ่งชุดนี้ไม่โหลด
+    const pr = ctx.getArCreditNote(FIN, { tenantId: 'T1', id: cf.creditNoteId, kind: 'credit' });
+    eq('  และใบที่พิมพ์ได้เลขเดิมครบ', [pr.success, pr.note.orderCode, pr.note.taxInvoiceNo], [true, 'SO-CASH-1', 'TAX-CASH-001']);
     eq('  ออกซ้ำจากใบรับคืนเดิมไม่ได้',
       ctx.createCreditNoteFromReturn(FIN, { tenantId: 'T1', returnId: cg.returnId }).success, false);
   }

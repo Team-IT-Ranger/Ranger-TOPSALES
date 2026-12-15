@@ -12,8 +12,8 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 64 ไฟล์ `.gs` | 21,106 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,855 |
+| Backend (Apps Script) | 64 ไฟล์ `.gs` | 21,120 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,859 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 3,399 |
 | ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
 | Action | 19 มือถือ + 233 แอดมิน |  |
@@ -24,7 +24,7 @@
 
 | ไฟล์ | บรรทัด | หัวเรื่องในไฟล์ |
 |---|---|---|
-| `00_setup_sheets.gs` | 594 | SETUP: CENTRAL SHEET |
+| `00_setup_sheets.gs` | 598 | SETUP: CENTRAL SHEET |
 | `01_config.gs` | 26 | CONFIG |
 | `02_helpers.gs` | 534 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
@@ -73,7 +73,7 @@
 | `46_customer_requests.gs` | 477 | null \|\| v |
 | `47_address_refs.gs` | 296 | String(prov.id) && _geoBare(d.name) |
 | `48_delivery_rounds.gs` | 661 | รอบจัดส่ง · ของค้างส่ง (แอดมินศูนย์ขอ 14 ต.ค. 2026) |
-| `49_credit_notes.gs` | 686 | ใบลดหนี้ (Credit Note) · ใบเพิ่มหนี้ (Debit Note) — 15 ต.ค. 2026 |
+| `49_credit_notes.gs` | 696 | ใบลดหนี้ (Credit Note) · ใบเพิ่มหนี้ (Debit Note) — 15 ต.ค. 2026 |
 | `50_cogs.gs` | 293 | ต้นทุนขาย (COGS) |
 | `51_tax_reports.gs` | 219 | รายงานภาษีขาย / ภาษีซื้อ (สำหรับยื่น ภ.พ.30) |
 | `52_cash_sales_gl.gs` | 228 | ลงบัญชีการขายสด |
@@ -382,9 +382,9 @@
 | `approval_flow_steps` | 7 | ✓ | `record_id` `flow_id` `step_no` `name` `approver_type` `approver_ref` `required_approvals` |
 | `approval_flows` | 9 | ✓ | `record_id` `tenant_id` `doc_type` `name` `min_amount` `max_amount` `is_active` `note` `created_at` |
 | `ar_credit_note_items` | 11 |  | `record_id` `note_id` `credit_note_id` `order_item_id` `product_id` `unit_code` `unit_factor` `qty` `unit_price` `amount` `tax_status` |
-| `ar_credit_notes` | 20 |  | `record_id` `credit_note_no` `ar_invoice_id` `invoice_no` `customer_id` `tenant_id` `sales_order_id` `delivery_round_id` `credit_date` `reason_code` `reason` `vat_rate` `subtotal_ex_vat` `vat_amount` `total` `stock_returned` `journal_id` `status` `created_by` `created_at` |
+| `ar_credit_notes` | 22 |  | `record_id` `credit_note_no` `ar_invoice_id` `invoice_no` `customer_id` `tenant_id` `sales_order_id` `delivery_round_id` `credit_date` `reason_code` `reason` `vat_rate` `subtotal_ex_vat` `vat_amount` `total` `stock_returned` `journal_id` `status` `created_by` `created_at` `order_code` `tax_invoice_no` |
 | `ar_debit_note_items` | 11 |  | `record_id` `note_id` `debit_note_id` `order_item_id` `product_id` `unit_code` `unit_factor` `qty` `unit_price` `amount` `tax_status` |
-| `ar_debit_notes` | 20 |  | `record_id` `debit_note_no` `ar_invoice_id` `invoice_no` `customer_id` `tenant_id` `sales_order_id` `delivery_round_id` `credit_date` `reason_code` `reason` `vat_rate` `subtotal_ex_vat` `vat_amount` `total` `stock_returned` `journal_id` `status` `created_by` `created_at` |
+| `ar_debit_notes` | 22 |  | `record_id` `debit_note_no` `ar_invoice_id` `invoice_no` `customer_id` `tenant_id` `sales_order_id` `delivery_round_id` `credit_date` `reason_code` `reason` `vat_rate` `subtotal_ex_vat` `vat_amount` `total` `stock_returned` `journal_id` `status` `created_by` `created_at` `order_code` `tax_invoice_no` |
 | `ar_invoices` | 19 |  | `record_id` `invoice_no` `customer_id` `tenant_id` `sales_order_id` `delivery_round_id` `invoice_date` `due_date` `subtotal_ex_vat` `vat_amount` `total` `received_amount` `credited_amount` `debited_amount` `status` `journal_id` `note` `created_by` `created_at` |
 | `ar_receipt_allocations` | 4 |  | `record_id` `receipt_id` `invoice_id` `amount` |
 | `ar_receipts` | 13 |  | `record_id` `tenant_id` `receipt_no` `customer_id` `receipt_date` `amount` `method` `bank_account` `note` `status` `journal_id` `created_by` `created_at` |
@@ -626,7 +626,7 @@
 | `.dev/test-pricelist-parser.js` | หน่วย (ไม่ยิงเน็ต) | 16 |
 | `.dev/test-pricing-engine.js` | หน่วย (ไม่ยิงเน็ต) | 415 |
 | `.dev/test-product-categories.js` | หน่วย (ไม่ยิงเน็ต) | 77 |
-| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,078 |
+| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,082 |
 | `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 374 |
 | `.dev/test-roles.js` | หน่วย (ไม่ยิงเน็ต) | 239 |
 | `.dev/test-sale-by-label.js` | หน่วย (ไม่ยิงเน็ต) | 76 |
