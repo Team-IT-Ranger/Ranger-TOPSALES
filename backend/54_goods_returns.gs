@@ -318,13 +318,37 @@ function createCreditNoteFromReturn(session, payload) {
   if (String(g.status) === 'cancelled') return { success: false, message: 'ใบรับคืนนี้ถูกยกเลิกแล้ว' };
   if (String(g.credit_note_id || '').trim()) return { success: false, message: 'ใบรับคืนนี้ออกใบลดหนี้ไปแล้ว' };
 
+  /* ★ เทียบสมุด (tenant) ด้วย — sales_order_id เป็น record_id ของไฟล์ตัวแทน ซ้ำข้ามตัวแทนได้
+     ไม่เทียบแล้วอาจไปหยิบใบแจ้งหนี้ของบิลเลขเดียวกันของอีกบริษัท */
+  var gBook = _normBook(g.tenant_id || payload.tenantId || '');
   var iv = null;
   centralObjects('ar_invoices').forEach(function(x) {
-    if (String(x.status) === 'void') return;
+    if (String(x.status) === 'void' || String(x.status) === 'voided') return;
     if (String(x.sales_order_id) !== String(g.sales_order_id)) return;
+    if (_normBook(x.tenant_id || '') !== gBook) return;
     iv = x;
   });
-  if (!iv) return { success: false, message: 'บิลขายนี้ยังไม่มีใบแจ้งหนี้ลูกหนี้ — ออกใบลดหนี้จากใบแจ้งหนี้ไม่ได้' };
+
+  /* ★★ บิลขายสดไม่มีใบแจ้งหนี้ลูกหนี้ให้อ้าง (เก็บเงินจบที่หน้าร้าน) — ออกใบลดหนี้โดยอ้างบิลขาย/รอบจัดส่ง
+     ตรงๆ แบบเดียวกับที่ทำได้จากทะเบียนใบกำกับภาษี (`_cashAdjSource`) · คู่บัญชีเป็น "คืนเงิน" ไม่ใช่ลดลูกหนี้
+     ★ เดิมทางนี้หาแต่ใบแจ้งหนี้ ใบรับคืนของบิลขายสดทุกใบจึงออกใบลดหนี้ไม่ได้เลย */
+  var cashRef = null;
+  if (!iv) {
+    var cashPayload = { tenantId: payload.tenantId, salesOrderId: g.sales_order_id };
+    var src = _cashAdjSource(session, cashPayload, _bookScope(session, payload));
+    if (!src) return { success: false, message: 'บิลขายนี้ยังไม่มีใบแจ้งหนี้ลูกหนี้ — ออกใบลดหนี้จากใบแจ้งหนี้ไม่ได้' };
+    var tn = _bookSalesTenant(_bookScope(session, payload));
+    var rounds = tenantObjectsIfExists(tn, 'delivery_rounds').filter(function(r) {
+      return String(r.sales_order_id) === String(g.sales_order_id) && String(r.tax_invoice_no || '').trim();
+    });
+    if (rounds.length === 1 && !String(src._order.tax_invoice_no || '').trim()) {
+      cashPayload.deliveryRoundId = rounds[0].record_id;       // ใบกำกับเลขเดียวอยู่ที่รอบ → อ้างรอบนั้น
+    } else if (rounds.length > 1) {
+      return { success: false, message: 'บิลนี้แยกส่งหลายรอบ แต่ละรอบมีใบกำกับภาษีของตัวเอง — ' +
+        'ระบบเดาไม่ได้ว่าของที่คืนมาจากรอบไหน ให้ออกใบลดหนี้จากทะเบียนใบกำกับภาษี (เมนู 5.3.1) โดยเลือกรอบที่ตรงกัน' };
+    }
+    cashRef = cashPayload;
+  }
 
   var lines = centralObjects('goods_return_items').filter(function(it) {
     return String(it.return_id) === String(g.record_id);
@@ -333,11 +357,14 @@ function createCreditNoteFromReturn(session, payload) {
       unitFactor: Number(it.unit_factor) || 1, qty: Number(it.qty) || 0,
       unitPrice: Number(it.unit_price) || 0, taxStatus: it.tax_status || TAX_VAT };
   });
-  var r = createArCreditNote(session, { invoiceId: iv.record_id, tenantId: payload.tenantId,
+  var cnPayload = { tenantId: payload.tenantId,
     reasonCode: 'return', reason: 'รับคืนตามใบ ' + g.return_no + ' — ' + (g.reason || ''),
     creditDate: payload.creditDate || _todayStr(),
     moveStock: false, returnStock: false,                 // ★ ของเข้าคลังไปแล้วตอนรับคืน
-    lines: lines });
+    lines: lines };
+  if (cashRef) { cnPayload.salesOrderId = cashRef.salesOrderId; if (cashRef.deliveryRoundId) cnPayload.deliveryRoundId = cashRef.deliveryRoundId; }
+  else cnPayload.invoiceId = iv.record_id;
+  var r = createArCreditNote(session, cnPayload);
   if (!r.success) return r;
   centralUpdate('goods_returns', g.record_id, { credit_note_id: r.noteId });
   return { success: true, returnId: g.record_id, creditNoteId: r.noteId, creditNoteNo: r.noteNo,

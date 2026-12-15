@@ -2,7 +2,7 @@
      เพิ่ม action / ตาราง / โมดูล / เอกสารใหม่แล้ว รันตัวนี้ซ้ำ แบบจะตามเอง -->
 # แผ่น 06 — รายการประกอบแบบ (สร้างจากโค้ด)
 
-> สร้างเมื่อ 2026-12-03 จากโค้ดใน repo นี้ · `node .dev/gen-blueprint.js` เพื่อสร้างใหม่
+> สร้างเมื่อ 2026-12-15 จากโค้ดใน repo นี้ · `node .dev/gen-blueprint.js` เพื่อสร้างใหม่
 > · `node .dev/gen-blueprint.js --check` เพื่อเช็คว่าแบบยังตรงกับโค้ดอยู่
 
 แผ่นนี้ตอบคำถาม **"มีอะไรอยู่บ้าง"** · ส่วน **"ทำไมและห้ามแตะอะไร"** อยู่ในแผ่น
@@ -12,7 +12,7 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 64 ไฟล์ `.gs` | 21,079 |
+| Backend (Apps Script) | 64 ไฟล์ `.gs` | 21,106 |
 | แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,855 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 3,399 |
 | ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
@@ -78,7 +78,7 @@
 | `51_tax_reports.gs` | 219 | รายงานภาษีขาย / ภาษีซื้อ (สำหรับยื่น ภ.พ.30) |
 | `52_cash_sales_gl.gs` | 228 | ลงบัญชีการขายสด |
 | `53_billing_notes.gs` | 198 | ใบวางบิล (Billing Note) |
-| `54_goods_returns.gs` | 383 | ใบรับคืนสินค้า (Goods Return Note) |
+| `54_goods_returns.gs` | 410 | ใบรับคืนสินค้า (Goods Return Note) |
 | `55_van_stock_link.gs` | 184 | เชื่อมสต็อกรถกับคลังกลาง + ต้นทุนขายของการขายจากรถ |
 | `56_customer_credit.gs` | 290 | วงเงินเครดิตและหนี้ค้างของลูกค้า |
 | `57_user_tenants.gs` | 252 | ผู้รับผิดชอบตัวแทน (admin_user_tenants) |
@@ -626,7 +626,7 @@
 | `.dev/test-pricelist-parser.js` | หน่วย (ไม่ยิงเน็ต) | 16 |
 | `.dev/test-pricing-engine.js` | หน่วย (ไม่ยิงเน็ต) | 415 |
 | `.dev/test-product-categories.js` | หน่วย (ไม่ยิงเน็ต) | 77 |
-| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,061 |
+| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,078 |
 | `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 374 |
 | `.dev/test-roles.js` | หน่วย (ไม่ยิงเน็ต) | 239 |
 | `.dev/test-sale-by-label.js` | หน่วย (ไม่ยิงเน็ต) | 76 |

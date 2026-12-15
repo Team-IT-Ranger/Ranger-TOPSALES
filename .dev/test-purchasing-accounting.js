@@ -1620,6 +1620,23 @@ console.log('\n── ใบรับคืนสินค้า ──');
   r = ctx.cancelGoodsReturn(FIN, { tenantId: 'T1', id: r.returnId, reason: 'คีย์ผิดคลัง' });
   eq('★★★ ยกเลิกแล้วหักออกจากคลังรอตรวจ — คลังขายต้องไม่ติดลบ',
     [r.success, stockOf('80', WQUAR) - qBefore, stockOf('80', WSALE) - sBefore], [true, 0, 0]);
+
+  {
+    /* ★★★ ใบรับคืนของบิลขายสด → ออกใบลดหนี้ได้ (เดิมตอบ "ยังไม่มีใบแจ้งหนี้ลูกหนี้" ทุกใบ
+       เพราะหาแต่ใบแจ้งหนี้ — เจอจริงจากร้านแจ็ค ค้าส่ง GRN-202612-0004)
+       ★ วางหลังข้อวัดผลต่างคลังด้านบน เพราะใบรับคืนนี้คืนของเข้าคลังขายเพิ่ม */
+    const cg =ctx.createGoodsReturn(FIN, { tenantId: 'T1', orderId: 190, reasonCode: 'wrong_item',
+      returnDate: '2026-10-23', lines: [{ itemId: 19001, qty: 1, condition: 'good' }] });
+    ok('รับคืนของบิลขายสด', cg);
+    const cStock = stockOf('80');
+    const cf = ctx.createCreditNoteFromReturn(FIN, { tenantId: 'T1', returnId: cg.returnId, creditDate: '2026-10-23' });
+    eq('★★★ บิลขายสดออกใบลดหนี้จากใบรับคืนได้', [cf.success, /^CN-/.test(cf.creditNoteNo || '')], [true, true]);
+    const cfNote = ctx.centralObjects('ar_credit_notes').filter(n => String(n.credit_note_no) === String(cf.creditNoteNo))[0];
+    eq('  ผูกกับบิลขาย (ไม่มีใบแจ้งหนี้) และสต็อกไม่ขยับซ้ำ',
+      [String(cfNote.ar_invoice_id || ''), String(cfNote.sales_order_id), stockOf('80') - cStock], ['', '190', 0]);
+    eq('  ออกซ้ำจากใบรับคืนเดิมไม่ได้',
+      ctx.createCreditNoteFromReturn(FIN, { tenantId: 'T1', returnId: cg.returnId }).success, false);
+  }
 }
 
 /* ══════════ ยกเลิกใบลดหนี้ / ใบเพิ่มหนี้ (49_credit_notes.gs · 16 ต.ค. 2026) ══════════
