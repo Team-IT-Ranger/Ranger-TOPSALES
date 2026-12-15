@@ -2669,7 +2669,7 @@ async function callApi(action, payload, opts){
   try {
     return await _callApiSend(action, body);
   } finally {
-    if (guarded) INFLIGHT.delete(action);
+    if (guarded) { INFLIGHT.delete(action); if (typeof ADJ_PRE !== 'undefined') { ADJ_PRE.inv = null; ADJ_PRE.ret = null; } }   // เขียนข้อมูลแล้ว รายการที่จำไว้สำหรับหน้าเลือกใบลดหนี้ล้าสมัย
     _setBusy(btn, false);
     if (!quiet) _busyChip(false);
   }
@@ -10740,7 +10740,9 @@ async function grnSave(){
 }
 async function grnMakeCreditNote(id){
   if (!confirm('ออกใบลดหนี้จากใบรับคืนนี้?\n★ ของเข้าคลังไปแล้วตอนรับคืน ใบลดหนี้จะไม่ขยับสต็อกซ้ำ')) return;
+  const tok = plModalWait('กำลังออกใบลดหนี้', 'กำลังลงบัญชีและบันทึกใบ — ใช้เวลาสักครู่ อย่ากดซ้ำ…');   // ★ ปุ่มที่กดหายไปกับหน้าต่างเลือกแล้ว ถ้าจอนิ่งคนจะกดซ้ำ
   const r = await callApi('createCreditNoteFromReturn', { returnId: id });
+  if (!plModalStale(tok)) plModalClose();
   if (!r.success) { toast(r.message, true); return; }
   toast(r.message);
   printAdjustNoteById(r.creditNoteId, 'credit');
@@ -11271,6 +11273,7 @@ async function loadAdjNotes(){
   const body = document.getElementById('adj-body');
   if (!adjCache.length) adjCache = listSnapLoad('adjnotes') || [];
   if (adjCache.length) renderAdjNotes(); else tblLoading(body, 13);
+  adjWarm();      // ★ อุ่นรายการใบแจ้งหนี้/ใบรับคืนไว้ตั้งแต่เปิดหน้า (ขนานกับรายการใบ) — กดออกใบลดหนี้แล้วทุกขั้นไม่ต้องรอดึงใหม่
   /* ยิงสองคำขอขนานกัน — วัดแล้วราคาเท่าคำขอเดียว (ดู blueprint แผ่น 02)
      รวมเป็น action เดียวไม่ช่วยอะไร และจะทำให้ฝั่ง backend ต้องมีทางที่สาม */
   const [cn, dn] = await Promise.all([
@@ -11314,29 +11317,49 @@ function renderAdjNotes(){
    ★ ถ้าให้เลือกใบแจ้งหนี้ก่อนอย่างเดิม คนจะลดหนี้ตรงๆ ทั้งที่ลูกค้าคืนของมาจริง แล้วของก้อนนั้นไม่เคยถูก
      บันทึกว่าเข้าคลังหรือเป็นของเสีย — หายไปเงียบๆ ทั้งก้อนโดยไม่มีอะไรฟ้อง
    ★ ใบเพิ่มหนี้ไม่มีขั้นนี้ ไม่มีของคืนให้พูดถึง (คิดเงินขาด/ลืมเก็บค่าขนส่ง) — เข้าตัวเลือกใบแจ้งหนี้เลย */
+/* ★★ หน้าเลือกที่มาของใบลดหนี้ต้อง "ขึ้นทันที" (ผู้ใช้แจ้ง 15 ธ.ค. 2026 — กดแล้ววงหมุนนานกว่าจะเห็นปุ่มสองปุ่ม)
+   เดิมรอ listArInvoices + listGoodsReturns ให้เสร็จก่อนจะวาดหน้าเลือก ทั้งที่ใช้แค่ "นับจำนวน" ใส่คำอธิบายใต้ปุ่ม
+   และขั้นถัดไปก็ยิงสองคำขอเดิมซ้ำอีกรอบ = จ่ายค่าคงที่ ~2 วิ ซ้ำสามรอบ
+   → วาดหน้าเลือกก่อน แล้วเติมตัวเลขทีหลัง · รายการที่ดึงมาจำไว้ใน ADJ_PRE ใช้ต่อทุกขั้น · เขียนข้อมูลเมื่อไหร่ถูกทิ้งเอง
+   ★ ขั้นถัดไปวาดจากของที่จำไว้ทันที แล้วดึงของสดมาทับเงียบๆ — ของที่จำไว้อาจเก่า แต่ backend ตรวจซ้ำตอนออกใบเสมอ */
+const ADJ_PRE = { inv: null, ret: null, ts: 0, p: null };
+function adjLists(){
+  if (ADJ_PRE.p) return ADJ_PRE.p;
+  ADJ_PRE.p = Promise.all([callApi('listArInvoices', {}, { quiet: true }), callApi('listGoodsReturns', {}, { quiet: true })])
+    .then(([ri, rg]) => {
+      if (ri && ri.success) { ADJ_PRE.inv = ri; ADJ_PRE.ret = rg; ADJ_PRE.ts = Date.now(); }
+      return { inv: ri, ret: rg };
+    })
+    .finally(() => { ADJ_PRE.p = null; });
+  return ADJ_PRE.p;
+}
+/** อุ่นรายการไว้ล่วงหน้าตอนเปิดหน้า 1.1.3 — กดปุ่มออกใบลดหนี้แล้วทุกขั้นขึ้นทันที */
+function adjWarm(){ if (!ADJ_PRE.inv) adjLists(); }
+
 async function openAdjNotePicker(kind){
   if (kind === 'debit') { adjPickInvoice('debit'); return; }
-  const tok = plModalWait('ออกใบลดหนี้ — ลดหนี้เพราะอะไร');
-  // ยิงขนานกัน — คำขอที่สองแทบไม่มีราคาเพิ่ม (CLAUDE.md "คำขอขนานกันได้จริง")
-  const [ri, rg] = await Promise.all([callApi('listArInvoices', {}), callApi('listGoodsReturns', {})]);
-  if (plModalStale(tok)) return;
-  if (!ri.success) { plModalClose(); toast(ri.message, true); return; }
-  const pend = adjPendingReturns(rg);
-  const n = adjCreditableInvoices(ri.data).length;
+  const fill = d => {
+    const a = document.getElementById('adj-pick-pend'), c = document.getElementById('adj-pick-inv');
+    if (a) a.innerHTML = d.pend.length ? 'มีใบรับคืนที่ยังไม่ได้ออกใบลดหนี้ <b>' + d.pend.length + '</b> ใบ' : 'ตอนนี้ไม่มีใบรับคืนที่รออยู่';
+    if (c) c.innerHTML = 'เลือกได้ <b>' + d.n + '</b> ใบ';
+  };
+  const summarize = (inv, ret) => ({ pend: adjPendingReturns(ret), n: adjCreditableInvoices((inv && inv.data) || []).length });
   plModal('<h3>ออกใบลดหนี้ — ลดหนี้เพราะอะไร</h3>' +
     '<p class="form-hint">เลือกที่มาก่อน เพื่อให้ใบลดหนี้อ้างอิงได้ว่าลดด้วยสาเหตุใด และมีของกลับเข้ามาหรือไม่</p>' +
     '<div class="adj-pick">' +
       '<button type="button" class="adj-pick-item" onclick="adjPickReturn()">' +
         '<b>ลูกค้าคืนของจริง — ออกจากใบรับคืนสินค้า</b>' +
-        '<span class="form-hint">ระบบดึงรายการ จำนวนของดีที่เข้าคลัง และจำนวนของเสีย มาให้ครบ · ' +
-        (pend.length ? 'มีใบรับคืนที่ยังไม่ได้ออกใบลดหนี้ <b>' + pend.length + '</b> ใบ'
-                     : 'ตอนนี้ไม่มีใบรับคืนที่รออยู่') + '</span></button>' +
+        '<span class="form-hint">ระบบดึงรายการ จำนวนของดีที่เข้าคลัง และจำนวนของเสีย มาให้ครบ · <span id="adj-pick-pend">กำลังนับ…</span></span></button>' +
       '<button type="button" class="adj-pick-item" onclick="adjPickInvoice(\'credit\')">' +
         '<b>ไม่มีของคืน — อ้างใบแจ้งหนี้/ใบกำกับภาษีโดยตรง</b>' +
         '<span class="form-hint">คิดราคาผิด · ให้ส่วนลดเพิ่มหลังออกใบกำกับ · ของเสียที่ทิ้งไปแล้วไม่ได้รับคืน · ' +
-        'เลือกได้ <b>' + n + '</b> ใบ</span></button>' +
+        '<span id="adj-pick-inv">กำลังนับ…</span></span></button>' +
     '</div>' +
     '<div class="form-actions"><button class="btn" onclick="plModalClose()">ปิด</button></div>');
+  if (ADJ_PRE.inv) fill(summarize(ADJ_PRE.inv, ADJ_PRE.ret));          // มีของจำไว้ → ตัวเลขขึ้นทันที
+  const r = await adjLists();                                          // แล้วเอาของสดมาทับ (หรือรอครั้งแรก)
+  if (r.inv && r.inv.success) fill(summarize(r.inv, r.ret));
+  else { const c = document.getElementById('adj-pick-inv'); if (c) c.textContent = 'นับจำนวนไม่สำเร็จ — กดเลือกแล้วลองใหม่'; }
 }
 /** ใบที่ยังลดไม่เต็มยอด — ใบที่รับเงินครบแล้วก็ลดได้ (ลูกค้าคืนของทีหลัง) */
 const adjCreditableInvoices = rows => (rows || []).filter(iv => iv.status !== 'void' &&
@@ -11346,13 +11369,24 @@ const adjPendingReturns = r => ((r && r.success ? r.data : []) || [])
   .filter(g => g.status === 'received' && !g.creditNoteId);
 
 /** ขั้นเลือกใบรับคืนสินค้า — ของเข้าคลังไปแล้วตอนรับคืน ใบลดหนี้จึงไม่ขยับสต็อกซ้ำ */
+const ADJ_STEP = { n: 0 };      // นับขั้นที่กำลังแสดงอยู่ — ผลดึงสดที่มาช้าจะได้ไม่ไปทับหน้าที่ผู้ใช้เปลี่ยนไปแล้ว
 async function adjPickReturn(){
+  const my = ++ADJ_STEP.n;
+  if (ADJ_PRE.ret) {
+    adjRenderPickReturn(ADJ_PRE.ret);                                   // ของที่จำไว้ขึ้นทันที
+    const f = await adjLists();                                         // แล้วเอาของสดมาทับ ถ้ายังอยู่หน้าเดิม
+    if (my === ADJ_STEP.n && f.ret && f.ret.success && document.getElementById('adj-pick-return')) adjRenderPickReturn(f.ret);
+    return;
+  }
   const tok = plModalWait('ออกใบลดหนี้ — เลือกใบรับคืนสินค้า');
-  const r = await callApi('listGoodsReturns', {});
+  const f = await adjLists();
   if (plModalStale(tok)) return;
-  if (!r.success) { plModalClose(); toast(r.message, true); return; }
+  if (!f.ret || !f.ret.success) { plModalClose(); toast((f.ret && f.ret.message) || (f.inv && f.inv.message) || 'โหลดใบรับคืนไม่สำเร็จ', true); return; }
+  adjRenderPickReturn(f.ret);
+}
+function adjRenderPickReturn(r){
   const gs = adjPendingReturns(r);
-  plModal('<h3>ออกใบลดหนี้ — เลือกใบรับคืนสินค้า</h3>' +
+  plModal('<h3 id="adj-pick-return">ออกใบลดหนี้ — เลือกใบรับคืนสินค้า</h3>' +
     '<p class="form-hint">แสดงเฉพาะใบที่รับของแล้วและยังไม่ได้ออกใบลดหนี้ · ' +
       'ใบลดหนี้จะอ้างใบแจ้งหนี้ของบิลนั้นให้เอง และ<b>ไม่ขยับสต็อกซ้ำ</b> เพราะของเข้าคลังไปแล้วตอนรับคืน</p>' +
     (gs.length ? '<div class="table-wrap"><table><thead><tr><th>เลขที่</th><th>วันที่</th><th>บิลขาย</th>' +
@@ -11408,19 +11442,29 @@ async function adjOpenReturnForm(orderId){ await openGoodsReturnForm(orderId); }
 
 /** ขั้นเลือกใบแจ้งหนี้ — ใช้ทั้งใบลดหนี้ (ทางที่ไม่มีของคืน) และใบเพิ่มหนี้ */
 async function adjPickInvoice(kind){
+  const my = ++ADJ_STEP.n;
   const K = ADJ_UI[kind] || ADJ_UI.credit;
-  const tok = plModalWait('ออก' + K.label + ' — เลือกใบแจ้งหนี้ที่จะอ้างถึง');
   /* ★ ใบแจ้งหนี้ของบิลที่มีใบรับคืนค้างอยู่ ต้องขึ้นป้ายเตือน ไม่งั้นลดสองรอบกับของก้อนเดียวกัน
      (ลดตรงนี้รอบหนึ่ง แล้วมีคนไปกดออกใบลดหนี้จากใบรับคืนอีกรอบ — ทั้งสองใบถูกกติกาแยกกันดู) */
-  const [r, rg] = await Promise.all([callApi('listArInvoices', {}),
-    kind === 'credit' ? callApi('listGoodsReturns', {}) : Promise.resolve({ success: true, data: [] })]);
+  if (ADJ_PRE.inv) {
+    adjRenderPickInvoice(kind, ADJ_PRE.inv, ADJ_PRE.ret);               // ของที่จำไว้ขึ้นทันที
+    const f = await adjLists();
+    if (my === ADJ_STEP.n && f.inv && f.inv.success && document.getElementById('adj-pick-invoice')) adjRenderPickInvoice(kind, f.inv, f.ret);
+    return;
+  }
+  const tok = plModalWait('ออก' + K.label + ' — เลือกใบแจ้งหนี้ที่จะอ้างถึง');
+  const f = await adjLists();
   if (plModalStale(tok)) return;
-  if (!r.success) { plModalClose(); toast(r.message, true); return; }
+  if (!f.inv || !f.inv.success) { plModalClose(); toast((f.inv && f.inv.message) || 'โหลดใบแจ้งหนี้ไม่สำเร็จ', true); return; }
+  adjRenderPickInvoice(kind, f.inv, f.ret);
+}
+function adjRenderPickInvoice(kind, r, rg){
+  const K = ADJ_UI[kind] || ADJ_UI.credit;
   const pendByOrder = {};
-  adjPendingReturns(rg).forEach(g => { pendByOrder[String(g.salesOrderId)] = g.returnNo; });
+  (kind === 'credit' ? adjPendingReturns(rg) : []).forEach(g => { pendByOrder[String(g.salesOrderId)] = g.returnNo; });
   const ivs = kind === 'debit' ? (r.data || []).filter(iv => iv.status !== 'void')
                                : adjCreditableInvoices(r.data);
-  plModal('<h3>ออก'+K.label+' — เลือกใบแจ้งหนี้ที่จะอ้างถึง</h3>' +
+  plModal('<h3 id="adj-pick-invoice">ออก'+K.label+' — เลือกใบแจ้งหนี้ที่จะอ้างถึง</h3>' +
     '<p class="form-hint">' + (kind === 'debit'
       ? 'เพิ่มหนี้ได้ทุกใบที่ยังไม่ถูกยกเลิก (คิดเงินขาดรู้ทีหลังได้เสมอ)'
       : 'แสดงเฉพาะใบที่ยังลดไม่เต็มยอด — ใบที่รับเงินครบแล้วก็ลดได้') + '</p>' +
@@ -11431,7 +11475,7 @@ async function adjPickInvoice(kind){
         (back ? '<br><span class="tag tag-warn">มีใบรับคืน '+esc(back)+' รออยู่ — ควรออกจากใบนั้นแทน</span>' : '') + '</td>' +
         '<td class="mono-data">'+esc(iv.invoiceDate)+'</td><td class="mono-data">฿'+bahtPlain(iv.total)+'</td>' +
         '<td class="mono-data">฿'+bahtPlain(iv.outstanding)+'</td>' +
-        '<td><button class="btn btn-sm" onclick="adjPick('+iv.id+',\''+kind+'\')">เลือก</button></td></tr>'; }).join('') +
+        '<td><button class="btn btn-sm" onmouseenter="cnPrefetch('+iv.id+',\''+kind+'\')" onclick="adjPick('+iv.id+',\''+kind+'\')">เลือก</button></td></tr>'; }).join('') +
       '</tbody></table></div>'
       : '<p class="form-hint">ไม่มีใบแจ้งหนี้ที่'+K.verb+'หนี้ได้</p>') +
     '<div class="form-actions">' +
@@ -11465,12 +11509,31 @@ const openDebitNoteForm = id => openAdjustNoteForm(id, 'debit');
    backend เดินทางเดียวกันทั้งสองแบบ ต่างกันแค่คู่บัญชี (คืนเงิน ไม่ใช่ลดลูกหนี้ — 49_credit_notes.gs) */
 const openCreditNoteForSale = (orderId, roundId) =>
   openAdjustNoteForm({ salesOrderId: orderId, deliveryRoundId: roundId || '' }, 'credit');
+/* ★ โหลดร่างใบลดหนี้ล่วงหน้าตอนเมาส์ค้างบนปุ่ม "เลือก" (หลักเดียวกับ sodPrefetch) — ร่างต้องอ่านบิลจากไฟล์ตัวแทน
+   ช้า ~4-5 วิ ถ้ารอตอนกดคนจะเห็นวงหมุนทุกครั้ง · ใช้ครั้งเดียวแล้วทิ้ง และอายุไม่เกิน 60 วิ */
+const CN_PRE = new Map();
+const cnPreKey = (src, kind) => kind + '|' + JSON.stringify(src);
+function cnPrefetch(src, kind){
+  const s = (src && typeof src === 'object') ? src : { invoiceId: src };
+  const k = cnPreKey(s, kind), e = CN_PRE.get(k);
+  if (e && (e.p || Date.now() - e.ts < 60000)) return;
+  const ent = { ts: Date.now(), p: null, r: null };
+  ent.p = callApi('getArCreditNoteDraft', Object.assign({ kind: kind }, s), { quiet: true })
+    .then(r => { ent.r = r; ent.p = null; ent.ts = Date.now(); if (!r || !r.success) CN_PRE.delete(k); })
+    .catch(() => { CN_PRE.delete(k); });
+  CN_PRE.set(k, ent);
+}
 async function openAdjustNoteForm(src, kind){
   const K = ADJ_UI[kind] || ADJ_UI.credit;
   // รับได้ทั้งเลขใบแจ้งหนี้ (ของเดิม) และก้อน { salesOrderId, deliveryRoundId } ของบิลขายสด
   CN_SRC = (src && typeof src === 'object') ? src : { invoiceId: src };
   const tok = plModalWait('ออก' + K.label, 'กำลังดึงรายการและราคาที่ขายจริงจากบิล…');
-  const d = await callApi('getArCreditNoteDraft', Object.assign({ kind: kind }, CN_SRC));
+  const pre = CN_PRE.get(cnPreKey(CN_SRC, kind));
+  let d;
+  if (pre && pre.p) { await pre.p; d = pre.r; }                           // กำลังโหลดล่วงหน้าอยู่ → รอตัวเดิม ไม่ยิงซ้ำ
+  else if (pre && pre.r && Date.now() - pre.ts < 60000) d = pre.r;        // โหลดไว้แล้ว → ใช้ได้เลย
+  CN_PRE.delete(cnPreKey(CN_SRC, kind));                                  // ใช้ครั้งเดียว — ออกใบแล้วตัวเลขจะเปลี่ยน
+  if (!d || !d.success) d = await callApi('getArCreditNoteDraft', Object.assign({ kind: kind }, CN_SRC));
   if (plModalStale(tok)) return;
   if (!d.success) { plModalClose(); toast(d.message, true); return; }
   if (K.capped && !(d.invoice.creditable > 0)) { plModalClose(); toast('ใบแจ้งหนี้นี้ถูกลดหนี้เต็มจำนวนไปแล้ว', true); return; }

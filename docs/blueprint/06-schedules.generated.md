@@ -13,7 +13,7 @@
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
 | Backend (Apps Script) | 64 ไฟล์ `.gs` | 21,120 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,859 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,922 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 3,399 |
 | ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
 | Action | 19 มือถือ + 233 แอดมิน |  |
@@ -626,7 +626,7 @@
 | `.dev/test-pricelist-parser.js` | หน่วย (ไม่ยิงเน็ต) | 16 |
 | `.dev/test-pricing-engine.js` | หน่วย (ไม่ยิงเน็ต) | 415 |
 | `.dev/test-product-categories.js` | หน่วย (ไม่ยิงเน็ต) | 77 |
-| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,082 |
+| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,083 |
 | `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 374 |
 | `.dev/test-roles.js` | หน่วย (ไม่ยิงเน็ต) | 239 |
 | `.dev/test-sale-by-label.js` | หน่วย (ไม่ยิงเน็ต) | 76 |
