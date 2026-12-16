@@ -1993,7 +1993,22 @@ function loadHtml2Canvas(){
     sc.onload = ok; sc.onerror = () => { H2C_LOAD = null; bad(new Error('โหลดตัวสร้างภาพไม่ได้ (ตรวจอินเทอร์เน็ต)')); }; document.head.appendChild(sc); });
   return H2C_LOAD;
 }
-let IMG = { blob: null, url: '', name: 'summary.png' };
+let IMG = { blob: null, url: '', name: 'summary.png', title: '' };
+/* หน้าต่างดูภาพ (ใช้ร่วมกัน: ใบสรุป BLITZ และรูปใบสั่งขาย) — แชร์ผ่านเมนูเครื่องได้ก็โชว์ปุ่ม ไม่ได้ก็กดค้างที่รูป */
+async function showImageSheet(canvas, name, title, shareLabel){
+  const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+  if (!blob) throw new Error('สร้างภาพไม่สำเร็จ');
+  IMG.name = name; IMG.title = title;
+  if (IMG.url) URL.revokeObjectURL(IMG.url);
+  IMG.blob = blob; IMG.url = URL.createObjectURL(blob);
+  const img = $('bz-img-el'); img.alt = title;
+  img.src = canvas.toDataURL('image/png');   // data URL — กดค้างบันทึกรูปได้ในเบราว์เซอร์ฝังตัวของ LINE มากกว่า blob:
+  $('bz-img').classList.remove('hidden');
+  const f = new File([blob], IMG.name, { type: 'image/png' });
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [f] }));
+  const sb = $('bz-img-share'); sb.classList.toggle('hidden', !canShare); sb.textContent = shareLabel;
+  $('bz-img').querySelector('.hint').innerHTML = canShare ? 'แตะ "' + shareLabel + '" หรือ <b>กดค้างที่รูป</b> แล้วเลือกบันทึกรูปภาพ' : '<b>กดค้างที่รูป</b> แล้วเลือกบันทึกรูปภาพ';
+}
 async function bzSumSaveImage(){
   const btn = $('bz-sum-save'); if (btn && btn.disabled) return;
   pressBusy(btn, true);
@@ -2003,24 +2018,14 @@ async function bzSumSaveImage(){
     /* ★ แผ่นถูกยืดเต็มจอ (flex) — ตัดภาพให้เหลือเท่าเนื้อหาจริง ไม่งั้นได้ภาพมีพื้นขาวว่างท้ายยาวเท่าจอ */
     const last = el.lastElementChild, h = last ? Math.ceil(last.getBoundingClientRect().bottom - el.getBoundingClientRect().top) + 8 : el.scrollHeight;
     const canvas = await html2canvas(el, { scale: 3, backgroundColor: '#ffffff', useCORS: true, logging: false, height: h, windowHeight: Math.max(h, window.innerHeight) });
-    const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
-    if (!blob) throw new Error('สร้างภาพไม่สำเร็จ');
     const d = new Date(), pad = n => String(n).padStart(2, '0');
-    IMG.name = 'สรุปยอดขาย-BLITZ-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.png';
-    if (IMG.url) URL.revokeObjectURL(IMG.url);
-    IMG.blob = blob; IMG.url = URL.createObjectURL(blob);
-    $('bz-img-el').src = canvas.toDataURL('image/png');   // data URL — กดค้างบันทึกรูปได้ในเบราว์เซอร์ฝังตัวของ LINE มากกว่า blob:
-    $('bz-img').classList.remove('hidden');
-    const f = new File([blob], IMG.name, { type: 'image/png' });
-    const canShare = !!(navigator.canShare && navigator.canShare({ files: [f] }));
-    $('bz-img-share').classList.toggle('hidden', !canShare);
-    $('bz-img').querySelector('.hint').innerHTML = canShare ? 'แตะ "แชร์ / บันทึก" หรือ <b>กดค้างที่รูป</b> แล้วเลือกบันทึกรูปภาพ' : '<b>กดค้างที่รูป</b> แล้วเลือกบันทึกรูปภาพ';
+    await showImageSheet(canvas, 'สรุปยอดขาย-BLITZ-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.png', 'สรุปยอดขาย BLITZ RANGER', 'แชร์ / บันทึก');
   } catch (e) { toast('บันทึกภาพไม่ได้: ' + e.message, 'err'); }
   finally { pressBusy(btn, false); }
 }
 async function bzImgShare(){
   if (!IMG.blob) return;
-  try { await navigator.share({ files: [new File([IMG.blob], IMG.name, { type: 'image/png' })], title: 'สรุปยอดขาย BLITZ RANGER' }); }
+  try { await navigator.share({ files: [new File([IMG.blob], IMG.name, { type: 'image/png' })], title: IMG.title }); }
   catch (e) { if (e && e.name !== 'AbortError') toast('แชร์ไม่ได้ — กดค้างที่รูปเพื่อบันทึกแทน', 'err'); }   // ผู้ใช้กดยกเลิกเอง (AbortError) ไม่ต้องบอกอะไร
 }
 function bzImgClose(){ $('bz-img').classList.add('hidden'); }
@@ -2729,6 +2734,32 @@ async function openSaleDetail(code){
     renderSaleDetail(r);
   } catch (e) { $('sd-body').innerHTML = '<div class="empty">โหลดไม่ได้ (' + esc(e.message) + ')</div>'; }
 }
+/* ══════════════ ส่งรูปใบสั่งขายให้ร้าน (16 ธ.ค. 2026) ══════════════
+   วาดจากเนื้อหาเดียวกับหน้ารายละเอียดบิล (ตัวเลขชุดเดียวกับที่พิมพ์) ตัดปุ่มและข้อความเตือนภายในออก แล้วเติมหัว/ท้ายใบ
+   ★ สองจังหวะโดยตั้งใจ: กดทำรูป → เห็นรูปก่อน → กดส่ง (navigator.share ต้องเรียกทันทีหลังการกด และคนส่งควรเห็นก่อนว่าส่งอะไร)
+   ★ เฉพาะใบที่ยืนยันแล้ว — กติกาเดียวกับปุ่มพิมพ์ ใบร่างยังเปลี่ยนได้ ไม่ควรถึงมือร้าน */
+async function saleShareImage(btn){
+  const r = LAST_SALE_DETAIL; if (!r || !r.order) return;
+  const o = r.order;
+  let box;
+  pressBusy(btn, true);
+  try {
+    await loadHtml2Canvas();
+    box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:-10000px;top:0;width:390px;padding:12px;background:#fff';
+    const body = $('sd-body').cloneNode(true); body.removeAttribute('id');
+    body.querySelectorAll('.no-print, :scope > .note').forEach(el => el.remove());
+    body.querySelectorAll('.card').forEach(el => { el.style.boxShadow = 'none'; });
+    box.innerHTML = '<div style="text-align:center;margin-bottom:10px"><div style="font-size:19px;font-weight:700">ใบสั่งขาย</div>' +
+      '<div style="font-size:12px;color:#5B6B84">ผู้ขาย: ' + esc([ME.name, ME.tenantId].filter(Boolean).join(' · ')) + '</div></div>';
+    box.appendChild(body);
+    box.insertAdjacentHTML('beforeend', '<div style="text-align:center;font-size:11px;color:#5B6B84;margin-top:10px">เอกสารนี้ไม่ใช่ใบกำกับภาษี / ใบเสร็จรับเงิน</div>');
+    document.body.appendChild(box);
+    const canvas = await html2canvas(box, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, windowHeight: Math.max(box.offsetHeight, window.innerHeight) });
+    await showImageSheet(canvas, 'ใบสั่งขาย-' + String(showCode(o.code)).replace(/[^\wก-๙.-]+/g, '-') + '.png', 'ใบสั่งขาย ' + showCode(o.code), 'ส่งเข้า LINE / แชร์');
+  } catch (e) { toast('ทำรูปไม่ได้: ' + e.message, 'err'); }
+  finally { if (box) box.remove(); pressBusy(btn, false); }
+}
 function closeSaleDetail(){
   $('tab-saledetail').classList.remove('active');
   $('tab-' + TAB).classList.add('active');
@@ -2790,7 +2821,9 @@ function renderSaleDetail(r){
        ใบร่างยังแก้ได้และศูนย์ยังไม่เห็น ยื่นให้ลูกค้าไปคือให้หลักฐานที่ยังเปลี่ยนได้ ซึ่งแย่กว่าไม่ให้เลย */
     (o.status === 'draft'
       ? '<div class="note no-print" style="margin-top:12px">ยืนยันใบสั่งขายก่อน จึงจะพิมพ์ให้ลูกค้าเก็บไว้เป็นหลักฐานได้</div>'
-      : '<button class="btn btn-primary btn-block no-print" style="margin-top:12px" onclick="window.print()">🖨️ พิมพ์ใบสั่งขายให้ลูกค้า / บันทึกเป็น PDF</button>');
+      : '<button class="btn btn-primary btn-block no-print" style="margin-top:12px" onclick="saleShareImage(this)">ส่งรูปใบสั่งขายให้ร้าน</button>' +
+        '<button class="btn btn-block no-print" style="margin-top:8px" onclick="window.print()">🖨️ พิมพ์ใบสั่งขายให้ลูกค้า / บันทึกเป็น PDF</button>');
+  if (o.status !== 'draft') loadHtml2Canvas().catch(() => {});   // โหลดรอไว้ กดแล้วได้รูปเร็ว
 }
 
 /* ยืนยัน/ยกเลิกใบสั่งขายของตัวเอง (1 ต.ค. 2026) — ต้องออนไลน์ ไม่เข้าคิวออฟไลน์
