@@ -82,11 +82,6 @@
   .mepop .segtog button{ padding:6px 11px; min-height:32px; }
   .mepop .mp-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:9px; font-size:13.5px; }
   .mepop .mp-install{ margin-top:10px; }
-  .pwa-card{ display:flex; align-items:center; gap:10px; margin-bottom:12px; }
-  .pwa-card img{ width:40px; height:40px; border-radius:10px; flex:0 0 auto; }
-  .pwa-card .t{ flex:1; min-width:0; line-height:1.35; } .pwa-card .t b{ display:block; } .pwa-card .t .muted{ font-size:12px; }
-  .pwa-card .btn{ flex:0 0 auto; }
-  .pwa-card .x{ flex:0 0 auto; border:0; background:none; color:var(--ink-faint); font-size:16px; padding:8px 2px; cursor:pointer; }
   .pwa-qr{ width:240px; max-width:80%; image-rendering:pixelated; }
   .pwa-link{ font-size:12px; overflow-wrap:anywhere; user-select:all; }
   .net{ font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--green-soft); color:var(--green); }
@@ -683,13 +678,6 @@
     </div>
     <!-- กราฟรายทีม: ทุกคนเห็น (ไม่ต้องเป็นผู้อำนวยการ) · อ่านจากตารางสรุป blitz_chart ที่ backend เตรียมไว้ทุก 5 นาที -->
     <div class="bz-paper hidden" id="home-chart"></div>
-    <!-- ชวนติดตั้งแอป — ซ่อนเมื่อเปิดจากแอปที่ติดตั้งแล้ว หรือผู้ใช้กดปิดการ์ด (ปุ่มในเมนูรูปโปรไฟล์ยังอยู่) -->
-    <div class="card pwa-card hidden" id="home-install">
-      <img src="icons/icon-192.png" alt="" id="hi-icon">
-      <div class="t"><b>ติดตั้งแอปลงเครื่อง</b><span class="muted">มีไอคอนบนหน้าจอ เปิดได้ทันที</span></div>
-      <button type="button" class="btn btn-primary btn-sm" onclick="pwaInstall()">ติดตั้ง</button>
-      <button type="button" class="x" aria-label="ปิดการ์ดนี้" onclick="pwaCardOff()">✕</button>
-    </div>
     <h2>ใบสั่งขายวันนี้</h2>
     <div class="kpis">
       <div class="kpi"><div class="v" id="k-bills">-</div><div class="l">บิล</div></div>
@@ -1064,13 +1052,7 @@ function closeMeMenu(){ const pop = $('me-pop'); if (!pop || pop.classList.conta
    เปิดอยู่ในแอปที่ติดตั้งแล้ว = ไม่โชว์ปุ่ม */
 const pwaStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const pwaIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-function pwaPaint(){
-  const on = pwaStandalone();
-  const b = $('mp-install'); if (b) b.classList.toggle('hidden', on);
-  const c = $('home-install'); if (c) c.classList.toggle('hidden', on || !!lsGet('pwa_card_off', false));
-  if (ENV === 'uat' && $('hi-icon')) $('hi-icon').src = 'icons/icon-192-uat.png';
-}
-function pwaCardOff(){ lsSet('pwa_card_off', true); pwaPaint(); toast('ติดตั้งได้ภายหลังจากเมนูรูปโปรไฟล์'); }
+function pwaPaint(){ const b = $('mp-install'); if (b) b.classList.toggle('hidden', pwaStandalone()); }
 /* ── ลิงก์/QR ติดตั้ง — ?go=install ──
    openExternalBrowser=1 = เปิดจาก LINE แล้วให้ออกไปเบราว์เซอร์จริง (ติดตั้งในเบราว์เซอร์ของแอป LINE ไม่ได้)
    สแกน QR ด้วยกล้องมือถือจะเปิด Safari/Chrome อยู่แล้ว · ลิงก์ไม่พกสิทธิ์อะไร ใครเปิดก็ได้แค่แอปที่ต้องล็อกอิน LINE */
@@ -1138,7 +1120,7 @@ async function pwaInstall(){
   pwaHelp('ติดตั้งแอปลงเครื่อง',
     ['เปิดหน้านี้ใน <b>Chrome</b>', 'กดเมนู <b>⋮</b> มุมขวาบน', 'เลือก <b>ติดตั้งแอป</b> หรือ <b>เพิ่มลงในหน้าจอหลัก</b>', 'ถ้าไม่เห็นตัวเลือกนี้ แปลว่าอาจติดตั้งไว้แล้ว ให้หาไอคอนในหน้ารวมแอป']);
 }
-window.addEventListener('appinstalled', () => { window.PWA_PROMPT = null; ['mp-install', 'home-install'].forEach(id => { const b = $(id); if (b) b.classList.add('hidden'); }); toast('ติดตั้งแล้ว เปิดจากไอคอนบนหน้าจอได้เลย', 'ok'); });
+window.addEventListener('appinstalled', () => { window.PWA_PROMPT = null; const b = $('mp-install'); if (b) b.classList.add('hidden'); toast('ติดตั้งแล้ว เปิดจากไอคอนบนหน้าจอได้เลย', 'ok'); });
 function toggleMeMenu(ev){
   if (ev) ev.stopPropagation();
   const pop = $('me-pop'); if (!pop) return;
@@ -1415,7 +1397,6 @@ function enterApp(){
   if (cached) DATA = cached.data;
   hcRestore(); hcPaint();   // กราฟจากครั้งก่อนขึ้นทันที แล้ว loadDashboard ค่อยอัปเดตทับ
   paintBlitzCards();
-  pwaPaint();
   gotoTab('home');
   /* ★ ไม่มีการ์ด "อนุมัติผู้ใช้งาน" บนหน้าแรกแล้ว (เจ้าของระบบสั่ง 28 พ.ย. 2026): ผู้อนุมัติที่ไม่ใช่ผู้อำนวยการ BLITZ ให้อนุมัติผ่านแอปแอดมิน
      ผู้อำนวยการอนุมัติจากเมนูผู้อำนวยการ · ลิงก์จากการ์ดในกลุ่ม LINE ยังเปิดหน้าอนุมัติได้เหมือนเดิม · จึงไม่ต้องถาม getApproverContext ตอนเปิดแอปอีก */
