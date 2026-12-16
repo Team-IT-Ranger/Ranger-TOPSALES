@@ -1086,11 +1086,68 @@ function pwaQrLib(){
   if (window.qrcode) return Promise.resolve(window.qrcode);
   return new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; sc.onload = () => ok(window.qrcode); sc.onerror = () => bad(new Error('โหลดตัวสร้าง QR ไม่สำเร็จ')); document.head.appendChild(sc); });
 }
-async function pwaQrInto(el){
+/* ── QR เป็นรูป PNG (16 ธ.ค. 2026) — วาดเอง (ไลบรารีให้ GIF) กดค้างบันทึกได้ และมีปุ่มบันทึกเป็น "แผ่น" ที่มีไอคอน ชื่อแอป QR ลิงก์
+   ★ เตรียมรูปไว้ตั้งแต่ตอนแสดง QR — navigator.share ต้องเรียกทันทีหลังการกด ถ้ามัวสร้างรูปตอนกด เบราว์เซอร์จะปฏิเสธ
+   ★ ทางบันทึก: มือถือที่แชร์ไฟล์ได้ = เมนูแชร์ของเครื่อง (เลือก "บันทึกรูปภาพ") · นอกนั้น = ดาวน์โหลด
+     · ในแอป LINE ดาวน์โหลดไม่ได้ = โชว์แผ่นให้กดค้างบันทึกแทน (ไม่มีปุ่มที่กดแล้วเงียบ) */
+let PWA_POSTER = null;
+function pwaQrCanvas(q, cell){
+  const n = q.getModuleCount(), m = 4, c = document.createElement('canvas'); c.width = c.height = (n + m * 2) * cell;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) x.fillRect((k + m) * cell, (r + m) * cell, cell, cell);
+  return c;
+}
+async function pwaPoster(q){
+  const uat = ENV === 'uat', W = 1080, H = 1440, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), font = (w, s) => w + ' ' + s + 'px Sarabun, sans-serif';
+  try { await Promise.all([document.fonts.load(font(700, 56)), document.fonts.load(font(400, 32))]); } catch (e) {}
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, 0, W, 360); g.addColorStop(0, '#4E8DFF'); g.addColorStop(1, '#2257D6'); x.fillStyle = g; x.fillRect(0, 0, W, 360);
   try {
-    const make = await pwaQrLib(), q = make(0, 'M'); q.addData(pwaInstallUrl()); q.make();
-    el.innerHTML = '<img class="pwa-qr" alt="QR ติดตั้งแอป" src="' + q.createDataURL(8, 16) + '">';
-  } catch (e) { el.innerHTML = '<div class="muted">' + e.message + ' — ส่งลิงก์ด้านล่างให้แทนได้</div>'; }
+    const im = new Image(); im.src = 'icons/icon-192' + (uat ? '-uat' : '') + '.png'; await im.decode();
+    x.save(); x.beginPath(); if (x.roundRect) x.roundRect((W - 190) / 2, 40, 190, 190, 42); else x.rect((W - 190) / 2, 40, 190, 190); x.clip(); x.drawImage(im, (W - 190) / 2, 40, 190, 190); x.restore();
+  } catch (e) {}
+  x.textAlign = 'center';
+  x.fillStyle = '#fff'; x.font = font(700, 58); x.fillText('Ranger TOPSALES' + (uat ? ' (UAT)' : ''), W / 2, 312);
+  x.fillStyle = '#0F1B2D'; x.font = font(700, 54); x.fillText('สแกนเพื่อติดตั้งโปรแกรม', W / 2, 452);
+  const qc = pwaQrCanvas(q, Math.floor(760 / (q.getModuleCount() + 8))); x.drawImage(qc, Math.round((W - qc.width) / 2), 490);
+  let y = 490 + qc.height + 46;
+  x.fillStyle = '#0F1B2D'; x.font = font(400, 34); x.fillText('ใช้กล้องมือถือสแกน แล้วกด “ติดตั้ง”', W / 2, y);
+  x.fillStyle = '#5B6B84'; x.font = font(400, 28);
+  let line = '';
+  for (const ch of pwaInstallUrl()) { if (x.measureText(line + ch).width > W - 120) { y += 40; x.fillText(line, W / 2, y); line = ''; } line += ch; }
+  x.fillText(line, W / 2, y + 40);
+  return c;
+}
+function pwaFile(p){ try { return new File([p.blob], p.name, { type: 'image/png' }); } catch (e) { return null; } }
+function pwaCanShare(p){ const f = pwaFile(p); try { return !!(f && pwaPhone() && navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } }
+async function pwaSaveQr(){
+  const p = PWA_POSTER; if (!p) return;
+  if (pwaCanShare(p)) {
+    try { await navigator.share({ files: [pwaFile(p)] }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }   // ผู้ใช้ปิดเมนูแชร์เอง = จบ · อย่างอื่น = ลองดาวน์โหลดต่อ
+  }
+  const a = document.createElement('a'), href = URL.createObjectURL(p.blob); a.href = href; a.download = p.name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(href), 4000);
+  toast('บันทึกรูป QR แล้ว — ดูในโฟลเดอร์ดาวน์โหลด', 'ok');
+}
+async function pwaQrInto(el){
+  let q;
+  try {
+    const make = await pwaQrLib(); q = make(0, 'M'); q.addData(pwaInstallUrl()); q.make();
+  } catch (e) { el.innerHTML = '<div class="muted">' + e.message + ' — ส่งลิงก์ด้านล่างให้แทนได้</div>'; return; }
+  el.innerHTML = '<img class="pwa-qr" alt="QR ติดตั้งแอป" src="' + pwaQrCanvas(q, 8).toDataURL('image/png') + '">' +
+    '<button type="button" class="btn btn-block no-print" data-pwa-save style="margin:4px 0 8px" disabled>กำลังเตรียมรูป…</button>';
+  try {
+    const c = await pwaPoster(q), blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    PWA_POSTER = { blob, name: 'TOPSALES' + (ENV === 'uat' ? '-UAT' : '') + '-install-qr.png' };
+    if (/\bLine\//i.test(navigator.userAgent) && !pwaCanShare(PWA_POSTER)) {
+      el.innerHTML = '<img alt="QR ติดตั้งแอป" style="width:260px;max-width:90%" src="' + c.toDataURL('image/png') + '"><div class="muted" style="margin:6px 0">กดค้างที่รูปเพื่อบันทึก</div>';
+      return;
+    }
+    const b = el.querySelector('[data-pwa-save]'); if (!b) return;
+    b.disabled = false; b.textContent = 'บันทึก QR เป็นรูปภาพ (PNG)'; b.onclick = pwaSaveQr;
+  } catch (e) { const b = el.querySelector('[data-pwa-save]'); if (b) b.remove(); }
 }
 const pwaLinkHtml = () => '<div class="muted pwa-link">' + pwaInstallUrl() + '</div>' +
   '<button type="button" class="btn btn-block no-print" style="margin-top:8px" onclick="pwaCopyLink()">คัดลอกลิงก์</button>';
