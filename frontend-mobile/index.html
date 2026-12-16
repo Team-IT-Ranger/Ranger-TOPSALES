@@ -107,6 +107,7 @@
   @media (prefers-reduced-motion:reduce){ .btn.lq::after{ animation:none; display:none; } }
   .pwa-qr{ width:240px; max-width:80%; image-rendering:pixelated; }
   .pwa-link{ font-size:12px; overflow-wrap:anywhere; user-select:all; }
+  .pwa-poster{ display:block; margin:0 auto; max-width:90%; max-height:52vh; border:1px solid var(--border); border-radius:10px; -webkit-touch-callout:default; }
   .net{ font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--green-soft); color:var(--green); }
   .net.off{ background:var(--orange-soft); color:var(--orange); }
   .net-busy{ display:inline-flex; align-items:center; flex:0 0 auto; }
@@ -1088,8 +1089,10 @@ function pwaQrLib(){
 }
 /* ── QR เป็นรูป PNG (16 ธ.ค. 2026) — วาดเอง (ไลบรารีให้ GIF) กดค้างบันทึกได้ และมีปุ่มบันทึกเป็น "แผ่น" ที่มีไอคอน ชื่อแอป QR ลิงก์
    ★ เตรียมรูปไว้ตั้งแต่ตอนแสดง QR — navigator.share ต้องเรียกทันทีหลังการกด ถ้ามัวสร้างรูปตอนกด เบราว์เซอร์จะปฏิเสธ
-   ★ ทางบันทึก: มือถือที่แชร์ไฟล์ได้ = เมนูแชร์ของเครื่อง (เลือก "บันทึกรูปภาพ") · นอกนั้น = ดาวน์โหลด
-     · ในแอป LINE ดาวน์โหลดไม่ได้ = โชว์แผ่นให้กดค้างบันทึกแทน (ไม่มีปุ่มที่กดแล้วเงียบ) */
+   ★★ ให้เข้าแกลเลอรีต้องแยกตามเครื่อง (ผู้ใช้แจ้ง 16 ธ.ค. 2026 ว่าไม่เข้า):
+     · Android = ดาวน์โหลดตรงๆ (ลงโฟลเดอร์ Download ซึ่งแกลเลอรีเห็น) — เมนูแชร์ของ Android ไม่มี "บันทึกลงแกลเลอรี"
+     · iPhone = เมนูแชร์ แล้วเลือก "บันทึกรูปภาพ" — ดาวน์โหลดบน iPhone ลงแอปไฟล์ ไม่ใช่แอปรูปภาพ
+     · บนมือถือรูปที่เห็นคือตัวแผ่นเอง กดค้างบันทึกได้เป็นทางสำรองเสมอ · ในแอป LINE เหลือทางนี้ทางเดียว */
 let PWA_POSTER = null;
 function pwaQrCanvas(q, cell){
   const n = q.getModuleCount(), m = 4, c = document.createElement('canvas'); c.width = c.height = (n + m * 2) * cell;
@@ -1123,13 +1126,13 @@ function pwaFile(p){ try { return new File([p.blob], p.name, { type: 'image/png'
 function pwaCanShare(p){ const f = pwaFile(p); try { return !!(f && pwaPhone() && navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } }
 async function pwaSaveQr(){
   const p = PWA_POSTER; if (!p) return;
-  if (pwaCanShare(p)) {
+  if (pwaIOS() && pwaCanShare(p)) {
     try { await navigator.share({ files: [pwaFile(p)] }); return; }
     catch (e) { if (e && e.name === 'AbortError') return; }   // ผู้ใช้ปิดเมนูแชร์เอง = จบ · อย่างอื่น = ลองดาวน์โหลดต่อ
   }
   const a = document.createElement('a'), href = URL.createObjectURL(p.blob); a.href = href; a.download = p.name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(href), 4000);
-  toast('บันทึกรูป QR แล้ว — ดูในโฟลเดอร์ดาวน์โหลด', 'ok');
+  toast(/Android/i.test(navigator.userAgent) ? 'ดาวน์โหลดแล้ว — เปิดแกลเลอรี ดูอัลบั้ม Download' : 'บันทึกรูป QR แล้ว — ดูในโฟลเดอร์ดาวน์โหลด', 'ok');
 }
 async function pwaQrInto(el){
   let q;
@@ -1141,9 +1144,12 @@ async function pwaQrInto(el){
   try {
     const c = await pwaPoster(q), blob = await new Promise(r => c.toBlob(r, 'image/png'));
     PWA_POSTER = { blob, name: 'TOPSALES' + (ENV === 'uat' ? '-UAT' : '') + '-install-qr.png' };
-    if (/\bLine\//i.test(navigator.userAgent) && !pwaCanShare(PWA_POSTER)) {
-      el.innerHTML = '<img alt="QR ติดตั้งแอป" style="width:260px;max-width:90%" src="' + c.toDataURL('image/png') + '"><div class="muted" style="margin:6px 0">กดค้างที่รูปเพื่อบันทึก</div>';
-      return;
+    if (pwaPhone()) {   // บนมือถือโชว์ตัวแผ่นเลย — กดค้างที่รูปแล้วบันทึกเข้าแกลเลอรีได้โดยไม่ต้องพึ่งปุ่ม
+      const inLine = /\bLine\//i.test(navigator.userAgent), noBtn = inLine && !(pwaIOS() && pwaCanShare(PWA_POSTER));
+      const hint = noBtn ? 'กดค้างที่รูปแล้วเลือกบันทึก' : pwaIOS() ? 'กดปุ่มแล้วเลือก <b>บันทึกรูปภาพ</b> หรือกดค้างที่รูปแล้วเลือกบันทึก' : 'หรือกดค้างที่รูปแล้วเลือก <b>ดาวน์โหลดรูปภาพ</b>';
+      el.innerHTML = '<img class="pwa-poster" alt="QR ติดตั้งแอป" src="' + c.toDataURL('image/png') + '">' +
+        (noBtn ? '' : '<button type="button" class="btn btn-block no-print" data-pwa-save style="margin:6px 0 4px"></button>') +
+        '<div class="muted no-print" style="margin-bottom:8px;font-size:12px">' + hint + '</div>';
     }
     const b = el.querySelector('[data-pwa-save]'); if (!b) return;
     b.disabled = false; b.textContent = 'บันทึก QR เป็นรูปภาพ (PNG)'; b.onclick = pwaSaveQr;
