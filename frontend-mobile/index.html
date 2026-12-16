@@ -82,6 +82,7 @@
   .mepop .segtog button{ padding:6px 11px; min-height:32px; }
   .mepop .mp-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:9px; font-size:13.5px; }
   .mepop .mp-install{ margin-top:10px; }
+  .mepop .mp-install:disabled{ background:var(--surface-2); color:var(--ink-faint); border:1px solid var(--border); box-shadow:none; text-shadow:none; opacity:1; cursor:default; }
   .pwa-qr{ width:240px; max-width:80%; image-rendering:pixelated; }
   .pwa-link{ font-size:12px; overflow-wrap:anywhere; user-select:all; }
   .net{ font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--green-soft); color:var(--green); }
@@ -655,8 +656,8 @@
         <div class="mp-h"><b id="mp-name">-</b><span class="muted" id="mp-sub"></span></div>
         <div class="mp-row"><span>มุมมอง</span>
           <div class="segtog" id="dens-seg" role="group" aria-label="มุมมอง"><button type="button" data-v="normal" onclick="setDensity('normal')">ปกติ</button><button type="button" data-v="compact" onclick="setDensity('compact')">กระชับ</button></div></div>
-        <button type="button" class="btn btn-block mp-install hidden" id="mp-install" onclick="pwaInstall()">ติดตั้งแอปลงเครื่อง</button>
-        <button type="button" class="btn btn-block mp-install" onclick="pwaShowQr()">QR ให้เพื่อนสแกนติดตั้ง</button>
+        <button type="button" class="btn btn-primary btn-block mp-install" id="mp-install" onclick="pwaInstall()">ติดตั้งโปรแกรม</button>
+        <button type="button" class="btn btn-block mp-install" onclick="pwaShowQr()">QR ติดตั้งโปรแกรม</button>
       </div>
       <div class="mestatus">
       <!-- ★ วงแหวนเล็กข้างป้ายออนไลน์ = กำลังคุยกับเซิร์ฟเวอร์อยู่ (ทำหน้าที่เดียวกับป้าย "กำลังอัปเดต…" ของแอปแอดมิน)
@@ -1049,10 +1050,10 @@ applyDensity(lsGet('density', 'compact'));   // ค่าเริ่มต้�
 function closeMeMenu(){ const pop = $('me-pop'); if (!pop || pop.classList.contains('hidden')) return; pop.classList.add('hidden'); const c = $('me-chip'); if (c) c.setAttribute('aria-expanded', 'false'); }
 /* ── ติดตั้งแอปลงเครื่อง ──
    Android/Chrome มีหน้าต่างติดตั้งของระบบ (beforeinstallprompt) · iPhone ไม่มี ต้องบอกขั้นตอนใน Safari
-   เปิดอยู่ในแอปที่ติดตั้งแล้ว = ไม่โชว์ปุ่ม */
+   ★ ปุ่มในเมนูรูปโปรไฟล์แสดงเสมอ (เจ้าของระบบ 16 ธ.ค. 2026 หาปุ่มไม่เจอเพราะเคยซ่อนเมื่อเปิดจากแอปที่ติดตั้งแล้ว) — ติดตั้งแล้วปุ่มเป็นสีเทากดไม่ได้ */
 const pwaStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const pwaIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-function pwaPaint(){ const b = $('mp-install'); if (b) b.classList.toggle('hidden', pwaStandalone()); }
+function pwaPaint(){ const b = $('mp-install'); if (!b) return; const on = pwaStandalone(); b.disabled = on; b.textContent = on ? 'ติดตั้งโปรแกรมแล้ว' : 'ติดตั้งโปรแกรม'; }
 /* ── ลิงก์/QR ติดตั้ง — ?go=install ──
    openExternalBrowser=1 = เปิดจาก LINE แล้วให้ออกไปเบราว์เซอร์จริง (ติดตั้งในเบราว์เซอร์ของแอป LINE ไม่ได้)
    สแกน QR ด้วยกล้องมือถือจะเปิด Safari/Chrome อยู่แล้ว · ลิงก์ไม่พกสิทธิ์อะไร ใครเปิดก็ได้แค่แอปที่ต้องล็อกอิน LINE */
@@ -1112,7 +1113,7 @@ function pwaHelpClose(){ const d = $('pwa-help'); if (d) d.remove(); }
 async function pwaInstall(){
   closeMeMenu();
   if (/\bLine\//i.test(navigator.userAgent)) return pwaHelp('ติดตั้งจากในแอป LINE ไม่ได้',
-    ['เปิดแอปขายใหม่ แล้วเลือก <b>เปิดในเบราว์เซอร์ภายนอก</b>', 'เปิดเมนูรูปโปรไฟล์ แล้วกด <b>ติดตั้งแอปลงเครื่อง</b> อีกครั้ง']);
+    ['เปิดแอปขายใหม่ แล้วเลือก <b>เปิดในเบราว์เซอร์ภายนอก</b>', 'เปิดเมนูรูปโปรไฟล์ แล้วกด <b>ติดตั้งโปรแกรม</b> อีกครั้ง']);
   const p = window.PWA_PROMPT;
   if (p) { window.PWA_PROMPT = null; p.prompt(); return; }
   if (pwaIOS()) return pwaHelp('ติดตั้งบน iPhone / iPad',
@@ -1120,7 +1121,7 @@ async function pwaInstall(){
   pwaHelp('ติดตั้งแอปลงเครื่อง',
     ['เปิดหน้านี้ใน <b>Chrome</b>', 'กดเมนู <b>⋮</b> มุมขวาบน', 'เลือก <b>ติดตั้งแอป</b> หรือ <b>เพิ่มลงในหน้าจอหลัก</b>', 'ถ้าไม่เห็นตัวเลือกนี้ แปลว่าอาจติดตั้งไว้แล้ว ให้หาไอคอนในหน้ารวมแอป']);
 }
-window.addEventListener('appinstalled', () => { window.PWA_PROMPT = null; const b = $('mp-install'); if (b) b.classList.add('hidden'); toast('ติดตั้งแล้ว เปิดจากไอคอนบนหน้าจอได้เลย', 'ok'); });
+window.addEventListener('appinstalled', () => { window.PWA_PROMPT = null; toast('ติดตั้งแล้ว เปิดจากไอคอนบนหน้าจอได้เลย', 'ok'); });
 function toggleMeMenu(ev){
   if (ev) ev.stopPropagation();
   const pop = $('me-pop'); if (!pop) return;
