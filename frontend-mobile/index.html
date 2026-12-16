@@ -83,6 +83,28 @@
   .mepop .mp-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:9px; font-size:13.5px; }
   .mepop .mp-install{ margin-top:10px; }
   .mepop .mp-install:disabled{ background:var(--surface-2); color:var(--ink-faint); border:1px solid var(--border); box-shadow:none; text-shadow:none; opacity:1; cursor:default; }
+  /* ★ ปุ่มติดตั้งแบบ liquid glass (เจ้าของระบบสั่ง 16 ธ.ค. 2026 "วาววับ") — เงาสะท้อนบน (::before) + แสงกวาดผ่าน (::after)
+     ★ ใช้กับปุ่มติดตั้ง/QR เท่านั้น ไม่ใช่ปุ่มที่ยิง API (::after ของ .btn.is-busy เป็นวงหมุน ทับกันจะหาย)
+     ★ ติดตั้งแล้ว (:disabled) = เทาเรียบตามกฎ .mepop .mp-install:disabled ด้านบน และปิดเงา/แสงกวาด */
+  .btn.lq{ position:relative; overflow:hidden; isolation:isolate; display:flex; align-items:center; justify-content:center; gap:8px; min-height:44px;
+    border-radius:999px; border:1px solid rgba(255,255,255,.7); color:#fff; font-weight:700; letter-spacing:.2px; text-shadow:0 1px 2px rgba(12,24,80,.45);
+    -webkit-backdrop-filter:blur(10px) saturate(180%); backdrop-filter:blur(10px) saturate(180%); }
+  .btn.lq-blue{ background:radial-gradient(110% 130% at 12% 0%, rgba(150,225,255,.95), rgba(150,225,255,0) 52%), radial-gradient(90% 150% at 100% 100%, rgba(150,95,255,.85), rgba(150,95,255,0) 62%), linear-gradient(180deg,#4E8DFF,#2257D6);
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.95), inset 0 -7px 12px rgba(150,210,255,.45), 0 0 0 1px rgba(43,99,217,.28), 0 10px 18px -7px rgba(43,99,217,.75); }
+  .btn.lq-aurora{ background:radial-gradient(100% 140% at 10% 0%, rgba(125,230,255,.9), rgba(125,230,255,0) 50%), radial-gradient(90% 140% at 100% 100%, rgba(255,176,90,.95), rgba(255,176,90,0) 60%), linear-gradient(120deg,#6A5CFF,#C24FE0 52%,#F4609A);
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.95), inset 0 -7px 12px rgba(255,190,225,.5), 0 0 0 1px rgba(170,80,220,.28), 0 10px 18px -7px rgba(190,70,200,.7); }
+  .btn.lq::before{ content:''; position:absolute; z-index:-1; left:7%; right:7%; top:2px; height:44%; border-radius:999px; pointer-events:none;
+    background:linear-gradient(180deg, rgba(255,255,255,.72), rgba(255,255,255,.04)); }
+  .btn.lq::after{ content:''; position:absolute; top:-30%; bottom:-30%; left:-45%; width:32%; transform:skewX(-22deg); pointer-events:none;
+    background:linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation:lqSweep 3.4s ease-in-out infinite; }
+  .btn.lq-aurora::after{ animation-delay:.45s; }
+  @keyframes lqSweep{ 0%,55%{ left:-45%; } 90%,100%{ left:125%; } }
+  .btn.lq:active{ transform:scale(.97); filter:brightness(1.08) saturate(1.15); }
+  .btn.lq:disabled::before, .btn.lq:disabled::after{ display:none; }
+  .btn.lq:disabled{ -webkit-backdrop-filter:none; backdrop-filter:none; }
+  .lq-ic{ width:18px; height:18px; flex:0 0 auto; filter:drop-shadow(0 1px 1px rgba(12,24,80,.4)); }
+  .btn.lq:disabled .lq-ic{ filter:none; }
+  @media (prefers-reduced-motion:reduce){ .btn.lq::after{ animation:none; display:none; } }
   .pwa-qr{ width:240px; max-width:80%; image-rendering:pixelated; }
   .pwa-link{ font-size:12px; overflow-wrap:anywhere; user-select:all; }
   .net{ font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--green-soft); color:var(--green); }
@@ -656,8 +678,8 @@
         <div class="mp-h"><b id="mp-name">-</b><span class="muted" id="mp-sub"></span></div>
         <div class="mp-row"><span>มุมมอง</span>
           <div class="segtog" id="dens-seg" role="group" aria-label="มุมมอง"><button type="button" data-v="normal" onclick="setDensity('normal')">ปกติ</button><button type="button" data-v="compact" onclick="setDensity('compact')">กระชับ</button></div></div>
-        <button type="button" class="btn btn-primary btn-block mp-install" id="mp-install" onclick="pwaInstall()">ติดตั้งโปรแกรม</button>
-        <button type="button" class="btn btn-block mp-install" onclick="pwaShowQr()">QR ติดตั้งโปรแกรม</button>
+        <button type="button" class="btn btn-block mp-install lq lq-blue" id="mp-install" onclick="pwaInstall()"><svg class="lq-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16"/></svg><span>ติดตั้งโปรแกรม</span></button>
+        <button type="button" class="btn btn-block mp-install lq lq-aurora" onclick="pwaShowQr()"><svg class="lq-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h3v3h-3zM20 14v1M14 20h1M19 19h1v1h-1z"/></svg><span>QR ติดตั้งโปรแกรม</span></button>
       </div>
       <div class="mestatus">
       <!-- ★ วงแหวนเล็กข้างป้ายออนไลน์ = กำลังคุยกับเซิร์ฟเวอร์อยู่ (ทำหน้าที่เดียวกับป้าย "กำลังอัปเดต…" ของแอปแอดมิน)
@@ -1053,7 +1075,8 @@ function closeMeMenu(){ const pop = $('me-pop'); if (!pop || pop.classList.conta
    ★ ปุ่มในเมนูรูปโปรไฟล์แสดงเสมอ (เจ้าของระบบ 16 ธ.ค. 2026 หาปุ่มไม่เจอเพราะเคยซ่อนเมื่อเปิดจากแอปที่ติดตั้งแล้ว) — ติดตั้งแล้วปุ่มเป็นสีเทากดไม่ได้ */
 const pwaStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const pwaIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-function pwaPaint(){ const b = $('mp-install'); if (!b) return; const on = pwaStandalone(); b.disabled = on; b.textContent = on ? 'ติดตั้งโปรแกรมแล้ว' : 'ติดตั้งโปรแกรม'; }
+const PWA_IC = { down: '<svg class="lq-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16"/></svg>', check: '<svg class="lq-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>' };
+function pwaPaint(){ const b = $('mp-install'); if (!b) return; const on = pwaStandalone(); b.disabled = on; b.innerHTML = (on ? PWA_IC.check : PWA_IC.down) + '<span>' + (on ? 'ติดตั้งโปรแกรมแล้ว' : 'ติดตั้งโปรแกรม') + '</span>'; }
 /* ── ลิงก์/QR ติดตั้ง — ?go=install ──
    openExternalBrowser=1 = เปิดจาก LINE แล้วให้ออกไปเบราว์เซอร์จริง (ติดตั้งในเบราว์เซอร์ของแอป LINE ไม่ได้)
    สแกน QR ด้วยกล้องมือถือจะเปิด Safari/Chrome อยู่แล้ว · ลิงก์ไม่พกสิทธิ์อะไร ใครเปิดก็ได้แค่แอปที่ต้องล็อกอิน LINE */
@@ -1097,7 +1120,7 @@ function renderInstall(){
   if (/\bLine\//i.test(navigator.userAgent)) body = '<p style="margin:0">ติดตั้งจากในแอป LINE ไม่ได้ กดเมนู <b>⋮</b> แล้วเลือก <b>เปิดในเบราว์เซอร์</b></p>' +
     '<a class="btn btn-primary btn-block" style="margin-top:10px;text-decoration:none" href="' + pwaInstallUrl() + '">เปิดในเบราว์เซอร์</a>';
   else if (pwaIOS()) body = '<ol style="padding-left:20px;margin:0;line-height:1.9"><li>เปิดหน้านี้ใน <b>Safari</b></li><li>กดปุ่ม <b>แชร์</b> (สี่เหลี่ยมมีลูกศรชี้ขึ้น)</li><li>เลือก <b>เพิ่มไปยังหน้าจอโฮม</b> แล้วกด <b>เพิ่ม</b></li><li>เปิดจากไอคอนบนหน้าจอ แล้วล็อกอิน LINE หนึ่งครั้ง</li></ol>';
-  else body = '<button type="button" class="btn btn-primary btn-block" onclick="pwaInstall()">ติดตั้งแอป</button><p class="muted" style="margin:10px 0 0">ติดตั้งแล้วเปิดจากไอคอนบนหน้าจอ และล็อกอิน LINE หนึ่งครั้ง</p>';
+  else body = '<button type="button" class="btn btn-block lq lq-blue" onclick="pwaInstall()">' + PWA_IC.down + '<span>ติดตั้งโปรแกรม</span></button><p class="muted" style="margin:10px 0 0">ติดตั้งแล้วเปิดจากไอคอนบนหน้าจอ และล็อกอิน LINE หนึ่งครั้ง</p>';
   box.innerHTML = head + '<div class="card">' + body + open + '</div>';
   show('scr-install');
 }
@@ -1121,7 +1144,26 @@ async function pwaInstall(){
   pwaHelp('ติดตั้งแอปลงเครื่อง',
     ['เปิดหน้านี้ใน <b>Chrome</b>', 'กดเมนู <b>⋮</b> มุมขวาบน', 'เลือก <b>ติดตั้งแอป</b> หรือ <b>เพิ่มลงในหน้าจอหลัก</b>', 'ถ้าไม่เห็นตัวเลือกนี้ แปลว่าอาจติดตั้งไว้แล้ว ให้หาไอคอนในหน้ารวมแอป']);
 }
-window.addEventListener('appinstalled', () => { window.PWA_PROMPT = null; toast('ติดตั้งแล้ว เปิดจากไอคอนบนหน้าจอได้เลย', 'ok'); });
+window.addEventListener('appinstalled', () => { window.PWA_PROMPT = null; lsSet('pwa_installed_at', Date.now()); toast('ติดตั้งแล้ว เปิดจากไอคอนบนหน้าจอได้เลย', 'ok'); pwaReport(); });
+/* ── log ว่าใครติดตั้ง (backend/63_app_installs.gs) ──
+   รู้ว่าติดตั้งได้สองทาง: เปิดจากไอคอน (standalone · ทุกเครื่อง) หรือ Android ยิง appinstalled
+   ส่งหลังล็อกอินเท่านั้น (ต้องรู้ว่าใคร) · วันละครั้งต่อเครื่อง · เงียบสนิท: ไม่อยู่ใน MUTATING (ไม่มีวงบันทึกบังจอ) พังก็ไม่กวนการขาย */
+let PWA_REPORTING = false;
+async function pwaReport(){
+  if (PWA_REPORTING || !ME || !ME.lineUserId || !navigator.onLine) return;
+  if ($('scr-app').classList.contains('hidden')) return;                      // ยังไม่เข้าแอป = ยังไม่รู้ว่าได้รับอนุมัติ
+  const source = pwaStandalone() ? 'standalone' : (lsGet('pwa_installed_at', null) ? 'installed' : '');
+  if (!source) return;
+  const key = 'pwa_log_' + ME.lineUserId, mark = new Date().toDateString() + '|' + source;
+  if (lsGet(key, null) === mark) return;
+  let deviceId = lsGet('device_id', null);
+  if (!deviceId) { deviceId = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); lsSet('device_id', deviceId); }
+  PWA_REPORTING = true;
+  try {
+    const r = await api('logAppInstall', { deviceId, source, platform: pwaIOS() ? 'ios' : /Android/i.test(navigator.userAgent) ? 'android' : 'desktop', userAgent: navigator.userAgent }, 20000);
+    if (r && r.success) lsSet(key, mark);                                      // backend เก่ายังไม่มี action → ไม่จด ลองใหม่ครั้งหน้า
+  } catch (e) {} finally { PWA_REPORTING = false; }
+}
 function toggleMeMenu(ev){
   if (ev) ev.stopPropagation();
   const pop = $('me-pop'); if (!pop) return;
@@ -1402,6 +1444,7 @@ function enterApp(){
   /* ★ ไม่มีการ์ด "อนุมัติผู้ใช้งาน" บนหน้าแรกแล้ว (เจ้าของระบบสั่ง 28 พ.ย. 2026): ผู้อนุมัติที่ไม่ใช่ผู้อำนวยการ BLITZ ให้อนุมัติผ่านแอปแอดมิน
      ผู้อำนวยการอนุมัติจากเมนูผู้อำนวยการ · ลิงก์จากการ์ดในกลุ่ม LINE ยังเปิดหน้าอนุมัติได้เหมือนเดิม · จึงไม่ต้องถาม getApproverContext ตอนเปิดแอปอีก */
   if (navigator.onLine) refreshData(true);   // เปิดจาก cache ทันที แล้วค่อยดึงของใหม่เบื้องหลัง
+  setTimeout(pwaReport, 4000);               // หลังหน้าแรกโหลดแล้ว ไม่แย่งคิวกับข้อมูลที่ผู้ใช้รอ
 }
 
 /* ══════════════ BLITZ RANGER — ป้ายทีม + แดชบอร์ดผู้อำนวยการ (backend/62_blitz.gs) ══════════════

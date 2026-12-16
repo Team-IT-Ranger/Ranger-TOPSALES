@@ -12,11 +12,11 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 64 ไฟล์ `.gs` | 21,120 |
+| Backend (Apps Script) | 65 ไฟล์ `.gs` | 21,168 |
 | แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,931 |
-| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,506 |
-| ตารางข้อมูล | 74 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
-| Action | 19 มือถือ + 233 แอดมิน |  |
+| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,549 |
+| ตารางข้อมูล | 75 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
+| Action | 20 มือถือ + 233 แอดมิน |  |
 
 ## B. ไฟล์ backend — ผังพื้นแบบละเอียด
 
@@ -24,12 +24,12 @@
 
 | ไฟล์ | บรรทัด | หัวเรื่องในไฟล์ |
 |---|---|---|
-| `00_setup_sheets.gs` | 598 | SETUP: CENTRAL SHEET |
+| `00_setup_sheets.gs` | 600 | SETUP: CENTRAL SHEET |
 | `01_config.gs` | 26 | CONFIG |
 | `02_helpers.gs` | 534 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 260 | AUTH |
-| `05_router.gs` | 362 | ROUTER |
+| `05_router.gs` | 364 | ROUTER |
 | `06_bootstrap.gs` | 351 | BOOTSTRAP / DASHBOARD (Mobile App) |
 | `07_sales.gs` | 440 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
@@ -87,6 +87,7 @@
 | `60_sales_facts.gs` | 245 | ยอดขายรายบรรทัด — แหล่งความจริงชุดเดียวของทั้งระบบ |
 | `61_staff_approval.gs` | 564 | อนุมัติผู้ใช้งานแอปมือถือผ่าน LINE (25 พ.ย. 2026) |
 | `62_blitz.gs` | 1,431 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
+| `63_app_installs.gs` | 44 | LOG การติดตั้งโปรแกรมแอปมือถือ (16 ธ.ค. 2026) |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -112,6 +113,7 @@
 | `getSaleDetail` | `06_bootstrap.gs` | — |  |
 | `listMyCustomerRequests` | `46_customer_requests.gs` | — |  |
 | `listShopTypesMobile` | `46_customer_requests.gs` | — |  |
+| `logAppInstall` | `63_app_installs.gs` | — |  |
 | `markCustomerRequestSeen` | `46_customer_requests.gs` | — |  |
 | `quoteSale` | `07_sales.gs` | — |  |
 | `recordSale` | `07_sales.gs` | — | requestId |
@@ -379,6 +381,7 @@
 | `ap_bills` | 18 |  | `record_id` `tenant_id` `bill_no` `vendor_invoice_no` `vendor_id` `po_id` `gr_id` `bill_date` `due_date` `subtotal_ex_vat` `vat_amount` `total` `paid_amount` `status` `journal_id` `note` `created_by` `created_at` |
 | `ap_payment_allocations` | 4 |  | `record_id` `payment_id` `bill_id` `amount` |
 | `ap_payments` | 13 |  | `record_id` `tenant_id` `payment_no` `vendor_id` `payment_date` `amount` `method` `bank_account` `note` `status` `journal_id` `created_by` `created_at` |
+| `app_installs` | 10 |  | `record_id` `line_user_id` `display_name` `tenant_id` `device_id` `platform` `source` `user_agent` `first_seen_at` `last_seen_at` |
 | `approval_flow_steps` | 7 | ✓ | `record_id` `flow_id` `step_no` `name` `approver_type` `approver_ref` `required_approvals` |
 | `approval_flows` | 9 | ✓ | `record_id` `tenant_id` `doc_type` `name` `min_amount` `max_amount` `is_active` `note` `created_at` |
 | `ar_credit_note_items` | 11 |  | `record_id` `note_id` `credit_note_id` `order_item_id` `product_id` `unit_code` `unit_factor` `qty` `unit_price` `amount` `tax_status` |
@@ -599,6 +602,7 @@
 | สคริปต์ | ชนิด | บรรทัด |
 |---|---|---|
 | `.dev/test-address-refs.js` | หน่วย (ไม่ยิงเน็ต) | 148 |
+| `.dev/test-app-install.js` | หน่วย (ไม่ยิงเน็ต) | 50 |
 | `.dev/test-barcode.js` | หน่วย (ไม่ยิงเน็ต) | 111 |
 | `.dev/test-blitz.js` | หน่วย (ไม่ยิงเน็ต) | 992 |
 | `.dev/test-bot-line.js` | หน่วย (ไม่ยิงเน็ต) | 698 |

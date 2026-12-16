@@ -38,6 +38,8 @@ var CENTRAL_SHEETS = {
      เหมือน admin_user_tenants: เป็นแอดมินกรอก admin_user_id · เป็นพนักงานขายกรอก line_user_id
      ★ คนละตารางกับ admin_user_tenants โดยตั้งใจ — อันนั้นแค่ "ย่อรายการ" ไม่ใช่ "ให้สิทธิ์" (ดูหัวไฟล์ 61_staff_approval.gs) */
   staff_approvers: ['record_id','admin_user_id','line_user_id','tenant_id','created_at','created_by'],
+  /* ★ ใครติดตั้งโปรแกรมแอปมือถือ (63_app_installs.gs) — หนึ่งแถวต่อ (คน × เครื่อง) */
+  app_installs: ['record_id','line_user_id','display_name','tenant_id','device_id','platform','source','user_agent','first_seen_at','last_seen_at'],
   /* ★ แคมเปญ BLITZ RANGER (62_blitz.gs) — แคมเปญ → ทีม → สมาชิก · บิลถูกติด campaign_id/team_id ตอนบันทึก (ภาพนิ่ง)
      cash_price ว่าง = เปิด (บังคับราคาเงินสดทุกบิล) · สต็อกทีมอยู่ใน van_stock ของตัวแทน คีย์ `TEAM:<แคมเปญ>:<ทีม>` */
   blitz_campaigns: ['record_id','code','name','tenant_id','start_date','end_date','status','cash_price','created_at','created_by'],
