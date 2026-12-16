@@ -82,6 +82,13 @@
   .mepop .segtog button{ padding:6px 11px; min-height:32px; }
   .mepop .mp-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding-top:9px; font-size:13.5px; }
   .mepop .mp-install{ margin-top:10px; }
+  .pwa-card{ display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .pwa-card img{ width:40px; height:40px; border-radius:10px; flex:0 0 auto; }
+  .pwa-card .t{ flex:1; min-width:0; line-height:1.35; } .pwa-card .t b{ display:block; } .pwa-card .t .muted{ font-size:12px; }
+  .pwa-card .btn{ flex:0 0 auto; }
+  .pwa-card .x{ flex:0 0 auto; border:0; background:none; color:var(--ink-faint); font-size:16px; padding:8px 2px; cursor:pointer; }
+  .pwa-qr{ width:240px; max-width:80%; image-rendering:pixelated; }
+  .pwa-link{ font-size:12px; overflow-wrap:anywhere; user-select:all; }
   .net{ font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--green-soft); color:var(--green); }
   .net.off{ background:var(--orange-soft); color:var(--orange); }
   .net-busy{ display:inline-flex; align-items:center; flex:0 0 auto; }
@@ -513,6 +520,9 @@
   <div id="load-extra"></div>
 </div>
 
+<!-- ═══ ติดตั้งแอป (ลิงก์/QR ?go=install) — ไม่ต้องล็อกอิน เนื้อหาวาดโดย renderInstall() ═══ -->
+<div class="center-screen hidden" id="scr-install"></div>
+
 <!-- ═══ สมัครใช้งาน (ยังไม่มีในระบบ) ═══ -->
 <div class="center-screen hidden" id="scr-register">
   <div class="card stack">
@@ -651,6 +661,7 @@
         <div class="mp-row"><span>มุมมอง</span>
           <div class="segtog" id="dens-seg" role="group" aria-label="มุมมอง"><button type="button" data-v="normal" onclick="setDensity('normal')">ปกติ</button><button type="button" data-v="compact" onclick="setDensity('compact')">กระชับ</button></div></div>
         <button type="button" class="btn btn-block mp-install hidden" id="mp-install" onclick="pwaInstall()">ติดตั้งแอปลงเครื่อง</button>
+        <button type="button" class="btn btn-block mp-install" onclick="pwaShowQr()">QR ให้เพื่อนสแกนติดตั้ง</button>
       </div>
       <div class="mestatus">
       <!-- ★ วงแหวนเล็กข้างป้ายออนไลน์ = กำลังคุยกับเซิร์ฟเวอร์อยู่ (ทำหน้าที่เดียวกับป้าย "กำลังอัปเดต…" ของแอปแอดมิน)
@@ -672,6 +683,13 @@
     </div>
     <!-- กราฟรายทีม: ทุกคนเห็น (ไม่ต้องเป็นผู้อำนวยการ) · อ่านจากตารางสรุป blitz_chart ที่ backend เตรียมไว้ทุก 5 นาที -->
     <div class="bz-paper hidden" id="home-chart"></div>
+    <!-- ชวนติดตั้งแอป — ซ่อนเมื่อเปิดจากแอปที่ติดตั้งแล้ว หรือผู้ใช้กดปิดการ์ด (ปุ่มในเมนูรูปโปรไฟล์ยังอยู่) -->
+    <div class="card pwa-card hidden" id="home-install">
+      <img src="icons/icon-192.png" alt="" id="hi-icon">
+      <div class="t"><b>ติดตั้งแอปลงเครื่อง</b><span class="muted">มีไอคอนบนหน้าจอ เปิดได้ทันที</span></div>
+      <button type="button" class="btn btn-primary btn-sm" onclick="pwaInstall()">ติดตั้ง</button>
+      <button type="button" class="x" aria-label="ปิดการ์ดนี้" onclick="pwaCardOff()">✕</button>
+    </div>
     <h2>ใบสั่งขายวันนี้</h2>
     <div class="kpis">
       <div class="kpi"><div class="v" id="k-bills">-</div><div class="l">บิล</div></div>
@@ -866,7 +884,7 @@ const lsGet = (k, def) => { try { const v = localStorage.getItem(LSK(k)); return
 const lsSet = (k, v) => { try { localStorage.setItem(LSK(k), JSON.stringify(v)); } catch (e) {} };
 function toast(msg, kind){ const t = $('toast'); t.textContent = msg; t.className = 'toast' + (kind ? ' ' + kind : ''); t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => { t.style.display = 'none'; }, 3200); }
 function show(id){
-  ['scr-loading','scr-register','scr-pending','scr-app','scr-approve','scr-blitz','scr-director'].forEach(x => $(x).classList.toggle('hidden', x !== id));
+  ['scr-loading','scr-install','scr-register','scr-pending','scr-app','scr-approve','scr-blitz','scr-director'].forEach(x => $(x).classList.toggle('hidden', x !== id));
   /* ★ แถบเมนูหลักเป็น app footer — โชว์ทุกหน้าต่างในแอป (แอปหลัก · เมนูผู้อำนวยการ · แดชบอร์ด BLITZ · หน้าอนุมัติ) เจ้าของระบบสั่ง 28 พ.ย. 2026
      ยกเว้นหน้าที่ยังไม่มีแอปให้กลับไป: โหลด/ลงทะเบียน/รออนุมัติ และผู้ที่ไม่ใช่พนักงานขาย (ผู้อำนวยการ/ผู้อนุมัติที่เข้าจากลิงก์ ไม่มีบทบาทในแอป)
      รู้ว่าเป็นพนักงานจาก ME.role (หรือที่จำไว้ในเครื่อง) — กดแท็บแล้วเข้า #scr-app ซึ่งต้องมีข้อมูลพนักงาน */
@@ -1046,7 +1064,60 @@ function closeMeMenu(){ const pop = $('me-pop'); if (!pop || pop.classList.conta
    เปิดอยู่ในแอปที่ติดตั้งแล้ว = ไม่โชว์ปุ่ม */
 const pwaStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const pwaIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-function pwaPaint(){ const b = $('mp-install'); if (b) b.classList.toggle('hidden', pwaStandalone()); }
+function pwaPaint(){
+  const on = pwaStandalone();
+  const b = $('mp-install'); if (b) b.classList.toggle('hidden', on);
+  const c = $('home-install'); if (c) c.classList.toggle('hidden', on || !!lsGet('pwa_card_off', false));
+  if (ENV === 'uat' && $('hi-icon')) $('hi-icon').src = 'icons/icon-192-uat.png';
+}
+function pwaCardOff(){ lsSet('pwa_card_off', true); pwaPaint(); toast('ติดตั้งได้ภายหลังจากเมนูรูปโปรไฟล์'); }
+/* ── ลิงก์/QR ติดตั้ง — ?go=install ──
+   openExternalBrowser=1 = เปิดจาก LINE แล้วให้ออกไปเบราว์เซอร์จริง (ติดตั้งในเบราว์เซอร์ของแอป LINE ไม่ได้)
+   สแกน QR ด้วยกล้องมือถือจะเปิด Safari/Chrome อยู่แล้ว · ลิงก์ไม่พกสิทธิ์อะไร ใครเปิดก็ได้แค่แอปที่ต้องล็อกอิน LINE */
+const pwaInstallUrl = () => location.origin + location.pathname + '?go=install&openExternalBrowser=1';
+const pwaPhone = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || pwaIOS();
+function pwaQrLib(){
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  return new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; sc.onload = () => ok(window.qrcode); sc.onerror = () => bad(new Error('โหลดตัวสร้าง QR ไม่สำเร็จ')); document.head.appendChild(sc); });
+}
+async function pwaQrInto(el){
+  try {
+    const make = await pwaQrLib(), q = make(0, 'M'); q.addData(pwaInstallUrl()); q.make();
+    el.innerHTML = '<img class="pwa-qr" alt="QR ติดตั้งแอป" src="' + q.createDataURL(8, 16) + '">';
+  } catch (e) { el.innerHTML = '<div class="muted">' + e.message + ' — ส่งลิงก์ด้านล่างให้แทนได้</div>'; }
+}
+const pwaLinkHtml = () => '<div class="muted pwa-link">' + pwaInstallUrl() + '</div>' +
+  '<button type="button" class="btn btn-block no-print" style="margin-top:8px" onclick="pwaCopyLink()">คัดลอกลิงก์</button>';
+function pwaCopyLink(){
+  const fail = () => toast('คัดลอกไม่ได้ กดค้างที่ลิงก์เพื่อคัดลอก', 'err');
+  try { navigator.clipboard.writeText(pwaInstallUrl()).then(() => toast('คัดลอกลิงก์แล้ว', 'ok'), fail); } catch (e) { fail(); }
+}
+function pwaShowQr(){
+  closeMeMenu(); pwaHelpClose();
+  const d = document.createElement('div'); d.className = 'sheet-bg'; d.id = 'pwa-help';
+  d.innerHTML = '<div class="sheet" style="text-align:center"><h3>สแกนเพื่อติดตั้งแอป' + (ENV === 'uat' ? ' (UAT ทดสอบ)' : '') + '</h3><div id="pwa-qr-box"><div class="muted">กำลังสร้าง QR…</div></div>' +
+    pwaLinkHtml() + '<button type="button" class="btn btn-primary btn-block" style="margin-top:8px" onclick="pwaHelpClose()">ปิด</button></div>';
+  d.addEventListener('click', e => { if (e.target === d) pwaHelpClose(); });
+  document.body.appendChild(d);
+  pwaQrInto($('pwa-qr-box'));
+}
+function renderInstall(){
+  const box = $('scr-install'), uat = ENV === 'uat', icon = 'icons/icon-192' + (uat ? '-uat' : '') + '.png';
+  const head = '<img src="' + icon + '" alt="" style="width:96px;height:96px;border-radius:22px"><h2 style="margin:0">Ranger TOPSALES' + (uat ? ' (UAT)' : '') + '</h2>';
+  const open = '<button type="button" class="btn btn-block no-print" style="margin-top:8px" onclick="location.href=location.pathname">ใช้งานในเบราว์เซอร์โดยไม่ติดตั้ง</button>';
+  if (!pwaPhone()) {   // เปิดบนคอม = หน้า QR ไว้ให้ทีมสแกน หรือพิมพ์ติดที่ศูนย์
+    box.innerHTML = head + '<div class="card" style="text-align:center"><p style="margin:0 0 8px">ใช้กล้องมือถือสแกน แล้วกด <b>ติดตั้ง</b></p><div id="pwa-qr-box"><div class="muted">กำลังสร้าง QR…</div></div>' + pwaLinkHtml() +
+      '<button type="button" class="btn btn-primary btn-block no-print" style="margin-top:8px" onclick="window.print()">พิมพ์ QR</button>' + open + '</div>';
+    show('scr-install'); pwaQrInto($('pwa-qr-box')); return;
+  }
+  let body;
+  if (/\bLine\//i.test(navigator.userAgent)) body = '<p style="margin:0">ติดตั้งจากในแอป LINE ไม่ได้ กดเมนู <b>⋮</b> แล้วเลือก <b>เปิดในเบราว์เซอร์</b></p>' +
+    '<a class="btn btn-primary btn-block" style="margin-top:10px;text-decoration:none" href="' + pwaInstallUrl() + '">เปิดในเบราว์เซอร์</a>';
+  else if (pwaIOS()) body = '<ol style="padding-left:20px;margin:0;line-height:1.9"><li>เปิดหน้านี้ใน <b>Safari</b></li><li>กดปุ่ม <b>แชร์</b> (สี่เหลี่ยมมีลูกศรชี้ขึ้น)</li><li>เลือก <b>เพิ่มไปยังหน้าจอโฮม</b> แล้วกด <b>เพิ่ม</b></li><li>เปิดจากไอคอนบนหน้าจอ แล้วล็อกอิน LINE หนึ่งครั้ง</li></ol>';
+  else body = '<button type="button" class="btn btn-primary btn-block" onclick="pwaInstall()">ติดตั้งแอป</button><p class="muted" style="margin:10px 0 0">ติดตั้งแล้วเปิดจากไอคอนบนหน้าจอ และล็อกอิน LINE หนึ่งครั้ง</p>';
+  box.innerHTML = head + '<div class="card">' + body + open + '</div>';
+  show('scr-install');
+}
 function pwaHelp(title, steps){
   pwaHelpClose();
   const d = document.createElement('div'); d.className = 'sheet-bg'; d.id = 'pwa-help';
@@ -1067,7 +1138,7 @@ async function pwaInstall(){
   pwaHelp('ติดตั้งแอปลงเครื่อง',
     ['เปิดหน้านี้ใน <b>Chrome</b>', 'กดเมนู <b>⋮</b> มุมขวาบน', 'เลือก <b>ติดตั้งแอป</b> หรือ <b>เพิ่มลงในหน้าจอหลัก</b>', 'ถ้าไม่เห็นตัวเลือกนี้ แปลว่าอาจติดตั้งไว้แล้ว ให้หาไอคอนในหน้ารวมแอป']);
 }
-window.addEventListener('appinstalled', () => { window.PWA_PROMPT = null; const b = $('mp-install'); if (b) b.classList.add('hidden'); toast('ติดตั้งแอปแล้ว', 'ok'); });
+window.addEventListener('appinstalled', () => { window.PWA_PROMPT = null; ['mp-install', 'home-install'].forEach(id => { const b = $(id); if (b) b.classList.add('hidden'); }); toast('ติดตั้งแล้ว เปิดจากไอคอนบนหน้าจอได้เลย', 'ok'); });
 function toggleMeMenu(ev){
   if (ev) ev.stopPropagation();
   const pop = $('me-pop'); if (!pop) return;
@@ -1177,6 +1248,10 @@ async function boot(){
       const sn = lsGet('bzsnap', null);
       if (sn && sn.r && sn.r.campaign) openBlitz({ from: 'boot', snap: sn });
     }
+  }
+  if (DEEPLINK && DEEPLINK.go === 'install') {   // ลิงก์/QR ติดตั้ง — ก่อน LIFF: ติดตั้งได้โดยยังไม่ต้องล็อกอิน
+    DEEPLINK = null;
+    if (!pwaStandalone()) return renderInstall();   // เปิดจากแอปที่ติดตั้งแล้ว (iOS รุ่นเก่าจำ URL นี้) = เข้าแอปตามปกติ
   }
   try {
     // โหมดทดสอบ (UAT เท่านั้น): เปิดในเบราว์เซอร์ธรรมดาด้วย ?devLineUserId=... แทน LINE — production ไม่มีทางเข้านี้
@@ -1340,6 +1415,7 @@ function enterApp(){
   if (cached) DATA = cached.data;
   hcRestore(); hcPaint();   // กราฟจากครั้งก่อนขึ้นทันที แล้ว loadDashboard ค่อยอัปเดตทับ
   paintBlitzCards();
+  pwaPaint();
   gotoTab('home');
   /* ★ ไม่มีการ์ด "อนุมัติผู้ใช้งาน" บนหน้าแรกแล้ว (เจ้าของระบบสั่ง 28 พ.ย. 2026): ผู้อนุมัติที่ไม่ใช่ผู้อำนวยการ BLITZ ให้อนุมัติผ่านแอปแอดมิน
      ผู้อำนวยการอนุมัติจากเมนูผู้อำนวยการ · ลิงก์จากการ์ดในกลุ่ม LINE ยังเปิดหน้าอนุมัติได้เหมือนเดิม · จึงไม่ต้องถาม getApproverContext ตอนเปิดแอปอีก */
