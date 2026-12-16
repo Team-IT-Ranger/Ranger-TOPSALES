@@ -281,6 +281,25 @@ function tenantRowsWhere(tenantId, tab, colName, value, one) {
   return out;
 }
 
+/* แบบ tenantRowsWhere แต่หาได้หลายค่าในการอ่านครั้งเดียว (คอลัมน์ค้นหนึ่งรอบ + ช่วงแถวหนึ่งรอบ) */
+function tenantRowsWhereIn(tenantId, tab, colName, values) {
+  var sh = tenantSheet(tenantId, tab);
+  var last = sh.getLastRow();
+  if (last < 2 || !values.length) return [];
+  var hdr = _sheetHeaders(sh, tenantId + '|' + tab);
+  var col = hdr.indexOf(colName);
+  if (col === -1) return [];
+  var want = {};
+  values.forEach(function(v) { want[String(v)] = true; });
+  var keys = sh.getRange(1, col + 1, last, 1).getValues();
+  var rows = [];
+  for (var i = 1; i < last; i++) if (want[String(keys[i][0])]) rows.push(i + 1);
+  if (!rows.length) return [];
+  var from = rows[0], block = sh.getRange(from, 1, rows[rows.length - 1] - from + 1, hdr.length).getValues();
+  return rows.filter(function(r) { return block[r - from][0] !== '' && block[r - from][0] !== null; })
+    .map(function(r) { return _rowToObj(hdr, block[r - from]); });
+}
+
 /**
  * "ท้ายตาราง n แถวสุดท้าย" — ไว้หาของใหม่ล่าสุด (บิลวันนี้ / บิลล่าสุดของฉัน) โดยไม่ลากทั้งทะเบียนมา
  * ตารางที่ต่อท้ายตามเวลา (sales_orders, order_items) แถวใหม่อยู่ท้ายเสมอ — บิลแก้ในที่เดิม ไม่ย้ายแถว

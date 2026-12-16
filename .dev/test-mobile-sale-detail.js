@@ -98,5 +98,14 @@ eq('  หัวใบตามตัวแทนของคนเปิด', [d
 eq('  ไม่ส่งเลขบัญชีธนาคารไปที่มือถือ', 'bankAccountNo' in doc.issuer, false);
 eq('  รหัสและเลขภาษีของร้าน', [doc.order.customerCode, doc.order.customerTaxId], ['C001', '1234567890123']);
 
+console.log('\n── รายการบิลล่าสุดแนบรายละเอียดมาด้วย (เปิดใบได้ทันที) ──');
+const rec = ctx.getRecentSales(DRIVER_A, { limit: 15, details: 8 });
+const mineCodes = rec.data.map(o => o.code);
+eq('  มีรายละเอียดครบทุกใบในรายการ', Object.keys(rec.details).sort(), mineCodes.slice(0, 8).sort());
+eq('  ใบของคนอื่นไม่ติดมา', !!rec.details['SO-T1-202609-0002'], false);
+eq('  รูปเดียวกับ getSaleDetail เป๊ะ (หน้าจอเทียบว่าของเปลี่ยนไหม)',
+  JSON.stringify(rec.details['SO-T1-202609-0001']), JSON.stringify(ctx.getSaleDetail(DRIVER_A, { orderCode: 'SO-T1-202609-0001' })));
+eq('  ไม่ขอรายละเอียด = ไม่ส่ง (แอปรุ่นเก่า)', 'details' in ctx.getRecentSales(DRIVER_A, { limit: 15 }), false);
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

@@ -260,10 +260,10 @@ function getRecentSales(user, payload) {
   /* ★ อ่านท้ายตารางพอให้ได้ของ "ฉัน" ครบ limit ใบ (ขยาย ×4 ถ้ายังไม่ครบ) — เดิมลากทั้งทะเบียนบิลมาทุกครั้งที่เปิดหน้าแรก
      แถวใหม่อยู่ท้ายตารางเสมอ จึงได้ชุดเดียวกับการเรียงทั้งตารางแล้วตัด limit · ถึงหัวตารางแล้วไม่ครบก็คือครบเท่าที่มี */
   var mineOf = function(rows) { return rows.filter(function(o) { return String(o.sale_by) === String(user.lineUserId); }); };
-  var orders = mineOf(_tailUntil(user.tenantId, 'sales_orders', 300, function(rows) { return mineOf(rows).length >= limit; }))
+  var mine = mineOf(_tailUntil(user.tenantId, 'sales_orders', 300, function(rows) { return mineOf(rows).length >= limit; }))
     .sort(function(a, b) { return safeDateStr(b.created_at).localeCompare(safeDateStr(a.created_at)); })
-    .slice(0, limit)
-    .map(function(o) { return {
+    .slice(0, limit);
+  var orders = mine.map(function(o) { return {
       code: o.order_code,
       customer: custName[String(o.customer_id)] || 'ลูกค้าทั่วไป',
       payment: o.payment_method,
@@ -277,7 +277,23 @@ function getRecentSales(user, payload) {
       centerEditedAt: safeDateStr(o.center_edited_at)
     }; });
 
-  return { success: true, data: orders };
+  var out = { success: true, data: orders };
+  /* ★ แนบรายละเอียดของใบใหม่สุดไปด้วย (16 ธ.ค. 2026 — เปิดบิลช้ามาก) หน้าจอเปิดใบจากข้อมูลนี้ได้ทันที ไม่ต้องยิงรอใหม่ทีละใบ
+     ดึงรายการสินค้าของทุกใบด้วยการอ่านครั้งเดียว · แนบไม่สำเร็จห้ามล้มรายการ หน้าจอเปิดใบแบบเดิมได้ */
+  var want = Math.min(parseInt(payload.details) || 0, 10);
+  if (want && mine.length) {
+    try {
+      var top = mine.slice(0, want);
+      var itemsByOrder = {};
+      tenantRowsWhereIn(user.tenantId, 'order_items', 'order_id', top.map(function(o) { return o.record_id; })).forEach(function(it) {
+        (itemsByOrder[String(it.order_id)] || (itemsByOrder[String(it.order_id)] = [])).push(it);
+      });
+      var lookup = _saleDetailLookup(user);
+      out.details = {};
+      top.forEach(function(o) { out.details[o.order_code] = _saleDetailDto(user, o, itemsByOrder[String(o.record_id)] || [], lookup); });
+    } catch (e) { Logger.log('getRecentSales details: ' + e.message); }
+  }
+  return out;
 }
 
 // รายละเอียดบิลใบเดียว (ดูซ้ำ/พิมพ์ซ้ำจากแอปมือถือ) — payload: { orderCode }
@@ -293,12 +309,26 @@ function getSaleDetail(user, payload) {
   });
   if (!order) return { success: false, message: 'ไม่พบบิลนี้ หรือไม่ใช่บิลของท่าน' };
   var orderItemRows = tenantRowsWhere(user.tenantId, 'order_items', 'order_id', order.record_id);
+  return _saleDetailDto(user, order, orderItemRows, _saleDetailLookup(user));
+}
 
+/* ของที่ใช้ร่วมกันทุกใบ (อ่านครั้งเดียว) กับการประกอบคำตอบหนึ่งใบ — getSaleDetail และ getRecentSales ต้องได้รูปเดียวกันเป๊ะ */
+function _saleDetailLookup(user) {
   var products = {};
   centralObjects('products').forEach(function(p) { products[String(p.record_id)] = p; });
   var customers = {};
   centralObjects('customers').forEach(function(c) { customers[String(c.record_id)] = c; });
-  var cust = customers[String(order.customer_id)];
+  /* หัวใบสั่งขายที่ส่ง/พิมพ์ให้ร้าน (ตัวแทน = หัวของตัวแทน · ขายตรง = บริษัท) — ดึงไม่ได้ห้ามล้มการเปิดดูบิล หน้าจอมีทางสำรอง */
+  var issuer = null;
+  try {
+    var co = _docIssuer(null, user.tenantId);
+    issuer = { name: co.name || '', taxId: String(co.taxId || ''), branchCode: String(co.branchCode || ''), address: co.address || '', phone: co.phone || '', logoUrl: co.logoUrl || '' };
+  } catch (e) { Logger.log('getSaleDetail issuer: ' + e.message); }
+  return { products: products, customers: customers, issuer: issuer };
+}
+
+function _saleDetailDto(user, order, orderItemRows, lookup) {
+  var products = lookup.products, cust = lookup.customers[String(order.customer_id)];
 
   var vat = _orderVat(order);   // อ่านภาพนิ่งภาษีที่บันทึกไว้ตอนขาย ไม่คำนวณใหม่ (guide VAT ข้อ 4)
   var items = orderItemRows
@@ -319,15 +349,8 @@ function getSaleDetail(user, payload) {
     .forEach(function(it) { var p = products[String(it.product_id)]; var taxStatus = String(it.tax_status || '') || productTaxStatus(p);
       var lt = parseFloat(it.line_total) || 0; preDiscountExVat += taxStatus === TAX_VAT ? lt / (1 + vat.rate) : lt; });
   preDiscountExVat = _round2(preDiscountExVat);
-  /* หัวใบสั่งขายที่ส่ง/พิมพ์ให้ร้าน (ตัวแทน = หัวของตัวแทน · ขายตรง = บริษัท) — ดึงไม่ได้ห้ามล้มการเปิดดูบิล หน้าจอมีทางสำรอง */
-  var issuer = null;
-  try {
-    var co = _docIssuer(null, user.tenantId);
-    issuer = { name: co.name || '', taxId: String(co.taxId || ''), branchCode: String(co.branchCode || ''), address: co.address || '', phone: co.phone || '', logoUrl: co.logoUrl || '' };
-  } catch (e) { Logger.log('getSaleDetail issuer: ' + e.message); }
-
   return { success: true,
-    issuer: issuer,
+    issuer: lookup.issuer,
     order: {
       code: order.order_code, customer: cust ? customerFullName(cust) : 'ลูกค้าทั่วไป', customerPhone: cust ? cust.phone : '',
       customerCode: cust ? String(cust.customer_code || '') : '', customerTaxId: cust ? String(cust.tax_id || '') : '', customerBranch: cust ? String(cust.tax_branch_code || '') : '',

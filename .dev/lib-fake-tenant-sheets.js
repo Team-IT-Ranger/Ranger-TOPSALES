@@ -25,7 +25,7 @@ function install(ctx, tables, stats) {
         getValues: () => { bump(nr * nc); const out = []; for (let i = 0; i < nr; i++) out.push((rows[r - 1 + i] || []).slice(c - 1, c - 1 + nc)); return out; } }; }
     };
   };
-  ['_sheetHeaders', '_rowToObj', 'sheetObjectsOf', 'tenantObjects', 'tenantRowsWhere', 'tenantRowById', 'tenantTailObjects', '_tailUntil']
+  ['_sheetHeaders', '_rowToObj', 'sheetObjectsOf', 'tenantObjects', 'tenantRowsWhere', 'tenantRowsWhereIn', 'tenantRowById', 'tenantTailObjects', '_tailUntil']
     .forEach(n => vm.runInContext(grab(n), ctx, { filename: '02_helpers.gs#' + n }));
   vm.runInContext('var _hdrMemo = {};', ctx);
   return stats;

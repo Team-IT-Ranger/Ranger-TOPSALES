@@ -2766,7 +2766,7 @@ async function loadDashboard(){
   const waiting = ['h-recent', 'h-top'].filter(id => { const b = $(id); return b && !b.querySelector('.row'); });
   waiting.forEach(id => { $(id).innerHTML = tnkWait(72, '', 44); });
   try {
-    const [r, rs] = await Promise.all([api('getDashboard', {}), api('getRecentSales', { limit: 15 })]);
+    const [r, rs] = await Promise.all([api('getDashboard', {}), api('getRecentSales', { limit: 15, details: 8 })]);
     if (r.success) {
       $('k-bills').textContent = r.bills || 0; $('k-rev').textContent = baht(r.revenue); $('k-visits').textContent = r.visits || 0;
       // ยอดเก็บเงินจริง (รวมภาษี) — คนละตัวกับยอดขายก่อนภาษีด้านบน เซลส์ต้องเห็นทั้งคู่
@@ -2775,7 +2775,7 @@ async function loadDashboard(){
         ? r.topProducts.map((t, i) => '<div class="row"><span>'+(i+1)+'. '+esc(t.name)+'</span><b>'+esc(t.sold)+'</b></div>').join('')
         : '<div class="empty">ยังไม่มีใบสั่งขายวันนี้</div>';
     }
-    if (rs.success) { RECENT_SALES = rs.data || []; lsSet('recent_' + ME.lineUserId, RECENT_SALES); renderRecentSales(); }
+    if (rs.success) { RECENT_SALES = rs.data || []; lsSet('recent_' + ME.lineUserId, RECENT_SALES); renderRecentSales(); if (rs.details) sdSave(rs.details); }
   } catch (e) {}
   finally { waiting.forEach(id => { const b = $(id); if (b && b.querySelector('.tnk-wait')) b.innerHTML = '<div class="empty">-</div>'; }); }
 }
@@ -2814,19 +2814,65 @@ function renderHome(){
    ไม่ใช้ระบบเอกสาร 6 แบบของแอดมิน (doc-print.js) — หน้าจอนี้ให้คนขับดูเอง · ฉบับที่ถึงมือร้าน (รูป/พิมพ์/PDF) คือ saleDocHtml() ด้านล่าง
    พิมพ์ด้วย window.print() ของเบราว์เซอร์ (ดู @media print ใน <style>) */
 function unitLabelForItem(it){ const p = prodById(it.productId); return p ? unitOf(p, it.unitCode).unitLabel : (it.unitCode || 'ชิ้น'); }
-async function openSaleDetail(code){
+/* ★ เปิดบิลต้องไม่รอ (16 ธ.ค. 2026 — "เปิดดูรายละเอียดบิลช้ามาก") คำขอหนึ่งครั้งของ Apps Script ใช้หลายวินาที
+   จึงจำรายละเอียดของใบใหม่ๆ ไว้ในเครื่อง (หน้าแรกดึงมาพร้อมรายการบิลล่าสุด) เปิดแล้ววาดทันที แล้วอัปเดตทับเบื้องหลัง
+   ★ ข้อมูลที่เก่าเกิน 2 นาที: ดูได้ แต่ปุ่มส่ง/พิมพ์/ยืนยัน/ยกเลิกล็อกจนกว่าข้อมูลสดมา — ของที่ถึงมือร้านต้องเป็นของล่าสุด */
+const SD_KEEP = 20, SD_FRESH_MS = 2 * 60 * 1000;
+let SD_SEQ = 0, SD_OPEN = '';
+const sdKey = () => 'sdc_' + ME.lineUserId;
+function sdGet(code){ return lsGet(sdKey(), {})[code] || null; }
+function sdSave(entries){
+  const all = lsGet(sdKey(), {}), now = Date.now();
+  Object.keys(entries).forEach(c => { all[c] = { t: now, r: entries[c] }; });
+  const keep = {};
+  Object.keys(all).sort((a, b) => all[b].t - all[a].t).slice(0, SD_KEEP).forEach(c => { keep[c] = all[c]; });
+  lsSet(sdKey(), keep);
+}
+function sdDrop(code){ const all = lsGet(sdKey(), {}); if (all[code]) { delete all[code]; lsSet(sdKey(), all); } }
+/* ยังไม่เคยมีรายละเอียดในเครื่อง → โชว์สิ่งที่รู้จากรายการบิลไปก่อน ไม่ปล่อยจอว่างมีแต่วงหมุน */
+function sdPlaceholder(code){
+  const o = RECENT_SALES.find(x => x.code === code);
+  return (o ? '<div class="card stack"><div class="row"><b>' + esc(showCode(o.code)) + '</b><span class="note">' + esc(o.time) + '</span></div>' +
+      (o.statusLabel ? '<div class="row"><span>สถานะ</span><b>' + esc(o.statusLabel) + '</b></div>' : '') +
+      '<div class="row"><span>ลูกค้า</span><span>' + esc(o.customer) + '</span></div>' +
+      '<div class="row"><b>ยอดรวม</b><b class="mono">฿' + baht(o.total) + '</b></div></div>' : '') +
+    tnkWait(120, 'กำลังโหลดรายการสินค้า…', 56);
+}
+function sdShow(r, stale, note){
+  LAST_SALE_DETAIL = r;   // เก็บไว้ให้ปุ่มแก้ไขใช้ ไม่ต้องยิงขอใหม่
+  renderSaleDetail(r);
+  if (!stale) return;
+  $('sd-body').querySelectorAll('button').forEach(b => { b.disabled = true; });
+  $('sd-print').innerHTML = ''; LAST_SALE_DETAIL = null;
+  $('sd-body').insertAdjacentHTML('afterbegin', '<div class="note" style="margin-bottom:8px;text-align:center">' + (note || 'กำลังอัปเดตข้อมูลล่าสุด… ปุ่มจะกดได้เมื่ออัปเดตเสร็จ') + '</div>');
+}
+async function openSaleDetail(code, opt){
   document.querySelectorAll('#scr-app .screen').forEach(s => s.classList.remove('active'));   // เฉพาะแท็บในแอปหลัก — ดูหมายเหตุที่ gotoTab
   $('tab-saledetail').classList.add('active');
-  $('sd-body').innerHTML = tnkWait(120, 'กำลังโหลด…', 56);
   $('sd-print').innerHTML = ''; LAST_SALE_DETAIL = null;   // ห้ามเหลือใบก่อนหน้าไว้ให้พิมพ์/ส่งผิดใบ
   scrollTo(0, 0);
-  if (!navigator.onLine) { $('sd-body').innerHTML = '<div class="empty">ต้องออนไลน์ถึงจะเปิดดูรายละเอียดบิลได้</div>'; return; }
+  const seq = ++SD_SEQ; SD_OPEN = code;
+  if (opt && opt.changed) sdDrop(code);   // เพิ่งแก้ใบนี้เอง ห้ามโชว์ของเดิม
+  const hit = sdGet(code), fresh = !!hit && Date.now() - hit.t < SD_FRESH_MS;
+  if (hit) sdShow(hit.r, !fresh);
+  else $('sd-body').innerHTML = sdPlaceholder(code);
+  if (!navigator.onLine) {
+    if (hit) sdShow(hit.r, true, 'ออฟไลน์ — เป็นข้อมูลที่เปิดดูครั้งก่อน');
+    else $('sd-body').innerHTML = '<div class="empty">ต้องออนไลน์ถึงจะเปิดดูรายละเอียดบิลได้</div>';
+    return;
+  }
+  const here = () => seq === SD_SEQ && SD_OPEN === code && $('tab-saledetail').classList.contains('active');
   try {
     const r = await api('getSaleDetail', { orderCode: code });
-    if (!r.success) { $('sd-body').innerHTML = '<div class="empty">' + esc(r.message) + '</div>'; return; }
-    LAST_SALE_DETAIL = r;   // เก็บไว้ให้ปุ่มแก้ไขใช้ ไม่ต้องยิงขอใหม่
-    renderSaleDetail(r);
-  } catch (e) { $('sd-body').innerHTML = '<div class="empty">โหลดไม่ได้ (' + esc(e.message) + ')</div>'; }
+    if (!r.success) { sdDrop(code); if (here()) { $('sd-print').innerHTML = ''; LAST_SALE_DETAIL = null; $('sd-body').innerHTML = '<div class="empty">' + esc(r.message) + '</div>'; } return; }
+    sdSave({ [code]: r });
+    // ของเหมือนเดิมและแสดงแบบใช้งานได้อยู่แล้ว = ไม่วาดใหม่ (จอไม่กระตุก ปุ่มที่กำลังกดไม่หาย)
+    if (here() && !(fresh && JSON.stringify(hit.r) === JSON.stringify(r))) sdShow(r, false);
+  } catch (e) {
+    if (!here()) return;
+    if (hit) sdShow(hit.r, !fresh, 'อัปเดตไม่ได้ (' + esc(e.message) + ') — ปิดแล้วเปิดใบใหม่อีกครั้ง');
+    else $('sd-body').innerHTML = '<div class="empty">โหลดไม่ได้ (' + esc(e.message) + ')</div>';
+  }
 }
 /* ══════════════ ใบสั่งขายสำหรับร้านค้า (16 ธ.ค. 2026) ══════════════
    แม่แบบเดียวใช้ทั้งรูปที่ส่งเข้า LINE และฉบับพิมพ์/บันทึก PDF (#sd-print) — ตัวเลขชุดเดียวกับหน้ารายละเอียดบิล ไม่คิดใหม่
@@ -3041,9 +3087,9 @@ function renderSaleDetail(r){
       ? '<div class="note no-print" style="margin-top:12px">ยืนยันใบสั่งขายก่อน จึงจะพิมพ์ให้ลูกค้าเก็บไว้เป็นหลักฐานได้</div>'
       : '<button class="btn btn-block no-print" style="margin-top:12px" onclick="salePrint()">🖨️ พิมพ์ใบสั่งขายให้ลูกค้า / บันทึกเป็น PDF</button>' +
         '<button type="button" class="btn btn-block lq lq-line lq-big no-print" style="margin-top:18px" onclick="saleShareImage(this)"><svg class="lq-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5L21 3z"/></svg>ส่งรูปใบสั่งขายให้ร้านค้า</button>');
-  $('sd-print').innerHTML = o.status === 'draft' ? '' : saleDocPages(r);   // ฉบับพิมพ์/PDF (ซ่อนบนจอ)
-  // ฟอนต์เพิ่งโหลดเสร็จ ความสูงบรรทัดเปลี่ยนได้ จึงแบ่งหน้าใหม่อีกรอบ
-  if (o.status !== 'draft' && document.fonts) document.fonts.ready.then(() => { if (LAST_SALE_DETAIL === r) $('sd-print').innerHTML = saleDocPages(r); });
+  /* ฉบับพิมพ์/PDF (ซ่อนบนจอ) — สร้างหลังจอวาดเสร็จและฟอนต์พร้อม จะได้ไม่ขวางการเปิดใบ (salePrint สร้างซ้ำก่อนพิมพ์อยู่แล้ว) */
+  $('sd-print').innerHTML = '';
+  if (o.status !== 'draft') (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => setTimeout(() => { if (LAST_SALE_DETAIL === r) $('sd-print').innerHTML = saleDocPages(r); }, 30));
   if (o.status !== 'draft') loadHtml2Canvas().catch(() => {});   // โหลดรอไว้ กดแล้วได้รูปเร็ว
 }
 
@@ -3055,7 +3101,7 @@ async function confirmThisSale(code){
   const r = await api('confirmSalesOrder', { orderCode: code });
   toast(r.message || (r.success ? 'ยืนยันแล้ว' : 'ยืนยันไม่สำเร็จ'), !r.success);
   // ★ เลขที่เอกสารเพิ่งถูกออกให้ตอนยืนยัน — ต้องเปิดด้วยเลขใหม่ ไม่ใช่รหัสชั่วคราวเดิม
-  if (r.success) { refreshData(true); openSaleDetail(r.orderCode || code); }
+  if (r.success) { sdDrop(code); refreshData(true); openSaleDetail(r.orderCode || code, { changed: true }); }
 }
 /* แก้ไขร่าง = ยกเลิกใบเดิม แล้วยกรายการกลับเข้าตะกร้าให้แก้ต่อ (1 ต.ค. 2026)
    ★ ทำแบบนี้แทนการเขียน "แก้ไขบรรทัดบิล" ฝั่งมือถือทั้งชุด เพราะใบร่างยังไม่มีใครเห็นและยังไม่กันของ
@@ -3108,7 +3154,7 @@ async function cancelThisSale(code){
   if (reason === null) return;
   const r = await api('cancelMySalesOrder', { orderCode: code, reason: reason });
   toast(r.message || (r.success ? 'ยกเลิกแล้ว' : 'ยกเลิกไม่สำเร็จ'), !r.success);
-  if (r.success) openSaleDetail(code);
+  if (r.success) openSaleDetail(code, { changed: true });
 }
 
 /* ══════════════ คิวบิลออฟไลน์ ══════════════ */
@@ -3550,7 +3596,7 @@ async function submitSale(){
        (ใบที่ยังไม่กดยืนยัน = ศูนย์ยังมองไม่เห็น ถ้าไม่พาไปดูตรงนี้มีสิทธิ์ค้างเป็นร่างทิ้งไว้)
        ขายจากรถไม่ต้องเปิด — จบตั้งแต่บันทึกแล้ว ไม่มีอะไรให้ยืนยันต่อ */
     // บิล BLITZ ส่งเข้าศูนย์แล้วทันที (ไม่ใช่ร่าง) และขายรัวๆ — ไม่เปิดหน้าบิลคั่นระหว่างบิล
-    if (sale.fulfillmentType === 'office_delivery' && r.orderCode && navigator.onLine && !isBlitzSeller()) openSaleDetail(r.orderCode);
+    if (sale.fulfillmentType === 'office_delivery' && r.orderCode && navigator.onLine && !isBlitzSeller()) openSaleDetail(r.orderCode, { changed: true });
   } finally { pressBusy(btn, false); btn.innerHTML = label; renderCartBar(); }
 }
 function afterSale(){
@@ -3558,6 +3604,7 @@ function afterSale(){
   if (!OFFICE && !isBlitzSeller()) CART.forEach(c => { const p = prodById(c.productId); if (p) p.vanStock -= c.qty * unitOf(p, c.unitCode).unitFactor; });
   const bought = DATA.customers.find(x => Number(x.id) === Number($('s-cust').value)); if (bought) bought.lastSaleAt = ymd(new Date());
   lsSet('boot_' + ME.lineUserId, Object.assign(lsGet('boot_' + ME.lineUserId, { ts: Date.now() }), { data: DATA }));
+  if (EDIT_ORDER_CODE) sdDrop(EDIT_ORDER_CODE);   // ใบที่เพิ่งแก้ ของที่จำไว้ใช้ไม่ได้แล้ว
   EDIT_ORDER_CODE = null; renderEditBanner();   // ออกจากโหมดแก้ไขเมื่อบันทึกเสร็จ
   const dv = $('s-deliv'); if (dv) dv.value = '';   // ไม่ให้บิลถัดไปติดวันนัดส่งของบิลก่อนมา
   CART = []; QUOTE = null; FREE_OFF = new Set(); SELL_MODE = 'pick'; renderProducts(); renderCartBar();

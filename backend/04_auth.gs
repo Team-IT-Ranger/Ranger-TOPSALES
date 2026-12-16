@@ -81,7 +81,13 @@ function checkUser(lineUid) {
   var expCol = (data[0] || []).indexOf('expires_at');
   for (var i = 1; i < data.length; i++) {
     if (data[i][0] === lineUid) {
-      sheet.getRange(i + 1, 6).setValue(new Date()); // last_login
+      /* last_login: เขียนลงชีตไม่เกิน 10 นาทีครั้ง — การเขียนทุกคำขอทำให้ทุกหน้าของแอปมือถือช้าลง */
+      var seen = null;
+      try { seen = CacheService.getScriptCache(); } catch (e) {}
+      if (!seen || !seen.get('lastlogin_' + lineUid)) {
+        sheet.getRange(i + 1, 6).setValue(new Date());
+        if (seen) seen.put('lastlogin_' + lineUid, '1', 600);
+      }
       var exp = expCol === -1 ? '' : _saDateStr(data[i][expCol]);
       return {
         exists: true,
