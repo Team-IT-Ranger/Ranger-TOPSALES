@@ -40,6 +40,9 @@ var CENTRAL_SHEETS = {
   staff_approvers: ['record_id','admin_user_id','line_user_id','tenant_id','created_at','created_by'],
   /* ★ ใครติดตั้งโปรแกรมแอปมือถือ (63_app_installs.gs) — หนึ่งแถวต่อ (คน × เครื่อง) */
   app_installs: ['record_id','line_user_id','display_name','tenant_id','device_id','platform','source','user_agent','first_seen_at','last_seen_at'],
+  /* ★ พิกัดร้าน (64_shop_locations.gs) — log ทุกการเขียนพร้อมค่าเดิม · preview = รายการเติมย้อนหลังให้คนตรวจก่อน (ล้างแล้วเขียนใหม่ทุกครั้ง) */
+  customer_location_log: ['record_id','customer_id','tenant_id','lat','lng','accuracy','old_lat','old_lng','source','by_line_user_id','by_name','created_at'],
+  customer_location_preview: ['record_id','use','customer_code','name','tenant_id','confidence','points','days','lat','lng','map_url','customer_id'],
   /* ★ แคมเปญ BLITZ RANGER (62_blitz.gs) — แคมเปญ → ทีม → สมาชิก · บิลถูกติด campaign_id/team_id ตอนบันทึก (ภาพนิ่ง)
      cash_price ว่าง = เปิด (บังคับราคาเงินสดทุกบิล) · สต็อกทีมอยู่ใน van_stock ของตัวแทน คีย์ `TEAM:<แคมเปญ>:<ทีม>` */
   blitz_campaigns: ['record_id','code','name','tenant_id','start_date','end_date','status','cash_price','created_at','created_by'],

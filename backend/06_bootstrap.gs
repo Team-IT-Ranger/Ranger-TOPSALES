@@ -13,6 +13,8 @@ function mobileCustomerRow(c, d) {
     id: parseInt(c.record_id), code: c.customer_code || '', name: customerFullName(c), groupId: parseInt(c.group_id) || 0,
     phone: c.phone || '', address: c.address || '',
     lat: parseFloat(c.lat) || 0, lng: parseFloat(c.lng) || 0,
+    // วันที่ซื้อล่าสุด (ว่าง = ยังไม่มีประวัติในระบบ) — ใช้กับ "ร้านใกล้ฉัน" ว่าร้านไหนหายไปนาน
+    lastSaleAt: c.last_sale_at ? safeDateStr(c.last_sale_at).substring(0, 10) : '',
     // เครดิตประจำร้าน + สถานะ: แอปมือถือใช้ตั้งค่าเริ่มต้นช่องชำระเงิน และกันการเปิดบิลเชื่อให้ร้านที่ถูกระงับ
     paymentType: c.payment_type || 'cash', termsDays: parseInt(c.payment_terms_days) || 0,
     creditBlocked: String(c.status || '').toLowerCase() === CUSTOMER_STATUS_BLOCKED,

@@ -31,7 +31,9 @@ var ACTION_MAP = {
   // กราฟสรุปรายทีมของแคมเปญ BLITZ บนหน้าแรก — ทุกคนในตัวแทนที่มีแคมเปญเห็นได้ (62_blitz.gs · อ่านจากตาราง blitz_chart)
   getBlitzChart:           getBlitzChart,
   // log ว่าใครติดตั้งโปรแกรมลงเครื่อง (63_app_installs.gs)
-  logAppInstall:           logAppInstall
+  logAppInstall:           logAppInstall,
+  // พนักงานบันทึกพิกัดร้านตอนอยู่หน้าร้าน (64_shop_locations.gs)
+  saveShopLocation:        saveShopLocation
 };
 
 // ── อนุมัติผู้ใช้งานแอปมือถือ (61_staff_approval.gs) ──

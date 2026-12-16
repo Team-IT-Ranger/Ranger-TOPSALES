@@ -12,11 +12,11 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 65 ไฟล์ `.gs` | 21,168 |
+| Backend (Apps Script) | 66 ไฟล์ `.gs` | 21,328 |
 | แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,931 |
-| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,645 |
-| ตารางข้อมูล | 75 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
-| Action | 20 มือถือ + 233 แอดมิน |  |
+| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,769 |
+| ตารางข้อมูล | 77 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
+| Action | 21 มือถือ + 233 แอดมิน |  |
 
 ## B. ไฟล์ backend — ผังพื้นแบบละเอียด
 
@@ -24,13 +24,13 @@
 
 | ไฟล์ | บรรทัด | หัวเรื่องในไฟล์ |
 |---|---|---|
-| `00_setup_sheets.gs` | 600 | SETUP: CENTRAL SHEET |
+| `00_setup_sheets.gs` | 603 | SETUP: CENTRAL SHEET |
 | `01_config.gs` | 26 | CONFIG |
 | `02_helpers.gs` | 534 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 260 | AUTH |
-| `05_router.gs` | 364 | ROUTER |
-| `06_bootstrap.gs` | 351 | BOOTSTRAP / DASHBOARD (Mobile App) |
+| `05_router.gs` | 366 | ROUTER |
+| `06_bootstrap.gs` | 353 | BOOTSTRAP / DASHBOARD (Mobile App) |
 | `07_sales.gs` | 440 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
 | `09_visits.gs` | 31 | VISITS (Mobile App) |
@@ -88,6 +88,7 @@
 | `61_staff_approval.gs` | 564 | อนุมัติผู้ใช้งานแอปมือถือผ่าน LINE (25 พ.ย. 2026) |
 | `62_blitz.gs` | 1,431 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
 | `63_app_installs.gs` | 44 | LOG การติดตั้งโปรแกรมแอปมือถือ (16 ธ.ค. 2026) |
+| `64_shop_locations.gs` | 153 | พิกัดร้านค้า (16 ธ.ค. 2026 — ใช้กับ "ร้านใกล้ฉัน" ในแอปมือถือ) |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -118,6 +119,7 @@
 | `quoteSale` | `07_sales.gs` | — |  |
 | `recordSale` | `07_sales.gs` | — | requestId |
 | `restockVan` | `08_stock.gs` | — | requestId |
+| `saveShopLocation` | `64_shop_locations.gs` | — |  |
 | `submitCount` | `08_stock.gs` | — | requestId |
 | `submitCustomerRequest` | `46_customer_requests.gs` | — | requestId |
 
@@ -404,6 +406,8 @@
 | `customer_groups` | 3 | ✓ | `record_id` `name` `description` |
 | `customer_list_members` | 4 | ✓ | `record_id` `list_id` `customer_id` `added_at` |
 | `customer_lists` | 6 | ✓ | `record_id` `name` `tenant_id` `note` `created_at` `created_by` |
+| `customer_location_log` | 12 |  | `record_id` `customer_id` `tenant_id` `lat` `lng` `accuracy` `old_lat` `old_lng` `source` `by_line_user_id` `by_name` `created_at` |
+| `customer_location_preview` | 12 |  | `record_id` `use` `customer_code` `name` `tenant_id` `confidence` `points` `days` `lat` `lng` `map_url` `customer_id` |
 | `customer_requests` | 28 |  | `record_id` `request_no` `tenant_id` `status` `requested_by` `requested_by_name` `requested_at` `name` `address` `tax_id` `contact_name` `phone` `payment_type` `credit_limit` `shop_type_id` `lat` `lng` `note` `group_id` `customer_id` `customer_code` `reject_reason` `decided_by` `decided_by_name` `decided_at` `seen_at` `created_at` `updated_at` |
 | `customers` | 41 | ✓ | `record_id` `customer_code` `name_prefix` `name` `name_2` `tenant_id` `group_id` `channel_id` `shop_type_id` `sales_mode` `area_code` `salesman_line_user_id` `contact_name` `phone` `email` `tax_id` `tax_branch_code` `tax_type` `address` `subdistrict_id` `district_id` `province_id` `postcode` `lat` `lng` `ship_to_address` `payment_type` `payment_terms_days` `credit_limit` `status` `is_active` `inactive_at` `note` `attributes` `external_code` `external_system` `last_sale_at` `created_at` `created_by` `updated_at` `updated_by` |
 | `discount_rules` | 19 | ✓ | `record_id` `name` `scope` `product_group_id` `product_id` `trigger_group_ids` `trigger_product_ids` `customer_group_id` `min_qty` `min_amount` `type` `value` `free_product_id` `free_qty` `priority` `stackable` `date_start` `date_end` `is_active` |
@@ -638,6 +642,7 @@
 | `.dev/test-sales.js` | หน่วย (ไม่ยิงเน็ต) | 266 |
 | `.dev/test-sheet-cache.js` | หน่วย (ไม่ยิงเน็ต) | 114 |
 | `.dev/test-sheet-write-perf.js` | หน่วย (ไม่ยิงเน็ต) | 76 |
+| `.dev/test-shop-locations.js` | หน่วย (ไม่ยิงเน็ต) | 88 |
 | `.dev/test-staff-approval.js` | หน่วย (ไม่ยิงเน็ต) | 365 |
 | `.dev/test-unit-rescale.js` | หน่วย (ไม่ยิงเน็ต) | 56 |
 | `.dev/test-user-promotion.js` | หน่วย (ไม่ยิงเน็ต) | 136 |

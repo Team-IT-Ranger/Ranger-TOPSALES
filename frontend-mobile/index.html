@@ -747,7 +747,8 @@
         <select class="inp" id="s-cust" onchange="cartChanged()"></select>
         <!-- ★ หนี้ค้างของร้าน — ต้องเห็น "ตอนยืนอยู่หน้าร้าน" ไม่ใช่ตอนกลับถึงศูนย์
              ตัวเลขมากับ bootstrap (06_bootstrap.gs) จึงไม่ต้องยิงคำขอเพิ่มตอนเลือกร้าน -->
-        <div id="s-cust-debt" class="cust-debt" style="display:none"></div></div>
+        <div id="s-cust-debt" class="cust-debt" style="display:none"></div>
+        <div id="s-cust-pin"></div></div>
       <!-- ★ 8 ต.ค. 2026 เจ้าของระบบสั่ง: ปุ่มสลับแบบเดียวกับหน้าบิลขายฝั่งแอดมิน ทั้งชุดจ่ายเงินและชุดส่งของ
            และวางให้อยู่ระนาบเดียวกัน — เป็นสองคำถามของบิลใบเดียวกัน คนขายตอบพร้อมกันเสมอ
            ★ ของเดิมชุดส่งของเป็น "ช่องติ๊ก ส่งจากสำนักงาน" ซึ่งบอกออกมาทางเดียว อีกทางคนต้องแปลเอง
@@ -802,12 +803,14 @@
 
   <!-- เยี่ยมร้าน -->
   <section class="screen" id="tab-visit">
+    <button type="button" class="btn btn-block" style="margin-bottom:12px" onclick="openNear()"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s4.4-4 4.4-7a4.4 4.4 0 0 0-8.8 0c0 3 4.4 7 4.4 7z"/><circle cx="8" cy="6.9" r="1.5"/></svg>ร้านใกล้ฉันที่ยังไม่ได้ซื้อ</button>
     <div class="card stack" style="margin-bottom:12px">
       <div class="field">
         <!-- ★ เปิดร้านใหม่จากหน้าเยี่ยมร้านได้เลย (28 พ.ย. 2026) — ใช้ฟอร์มตัวเดียวกับหน้าขาย (openNewShopFromSell) ไม่ได้ทำฟอร์มชุดที่สอง -->
         <div class="field-row"><label for="v-cust">ร้านค้า</label><span style="flex:1"></span>
           <button type="button" class="btn btn-sm btn-primary btn-newshop" onclick="openNewShopFromSell('visit')">+ เปิดร้านใหม่</button></div>
-        <select class="inp" id="v-cust"></select></div>
+        <select class="inp" id="v-cust" onchange="renderShopPin('v-cust', 'v-cust-pin')"></select>
+        <div id="v-cust-pin"></div></div>
       <button class="btn btn-primary btn-block" id="v-checkin" onclick="doCheckIn()"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s4.4-4 4.4-7a4.4 4.4 0 0 0-8.8 0c0 3 4.4 7 4.4 7z"/><circle cx="8" cy="6.9" r="1.5"/></svg>เช็คอิน</button>
       <div id="v-active" class="hidden"><span class="pill good">เช็คอินแล้ว</span> <span id="v-active-name"></span></div>
     </div>
@@ -848,7 +851,25 @@
       <div style="display:flex;gap:8px"><button class="btn" style="flex:1" onclick="toggleAddCust(false)">ยกเลิก</button><button class="btn btn-green" style="flex:2" id="c-save" onclick="submitCust()">ส่งคำขอ</button></div>
     </div>
     <div id="c-reqs" class="stack" style="margin-bottom:12px"></div>
+    <button type="button" class="btn btn-block" style="margin-bottom:12px" onclick="openNear()"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s4.4-4 4.4-7a4.4 4.4 0 0 0-8.8 0c0 3 4.4 7 4.4 7z"/><circle cx="8" cy="6.9" r="1.5"/></svg>ร้านใกล้ฉันที่ยังไม่ได้ซื้อ</button>
     <div class="stack" id="c-list"></div>
+  </section>
+
+  <!-- ร้านใกล้ฉันที่ยังไม่ได้ซื้อ (16 ธ.ค. 2026) — เปิดจากแท็บลูกค้า/เยี่ยมร้าน ไม่อยู่ในแท็บล่าง -->
+  <section class="screen" id="tab-near">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+      <button class="btn btn-sm" onclick="closeNear()">← กลับ</button>
+      <h2 style="margin:0;flex:1">ร้านใกล้ฉัน</h2>
+      <button class="btn btn-sm" id="near-gps-btn" onclick="locateNear()"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s4.4-4 4.4-7a4.4 4.4 0 0 0-8.8 0c0 3 4.4 7 4.4 7z"/><circle cx="8" cy="6.9" r="1.5"/></svg>ตำแหน่งใหม่</button>
+    </div>
+    <div class="seg" id="near-days" style="margin-bottom:8px">
+      <button data-d="7" onclick="setNearDays(7)">7 วัน</button>
+      <button data-d="14" onclick="setNearDays(14)">14 วัน</button>
+      <button data-d="30" onclick="setNearDays(30)">30 วัน</button>
+      <button data-d="0" onclick="setNearDays(0)">ทุกร้าน</button>
+    </div>
+    <div class="muted" id="near-info" style="margin-bottom:10px"></div>
+    <div class="stack" id="near-list"></div>
   </section>
 
   <!-- รายละเอียดบิล / พิมพ์ซ้ำ (2026-09-30 เจ้าของระบบสั่ง — เปิดจากการ์ด "บิลล่าสุดของฉัน" ที่หน้าแรก
@@ -931,14 +952,14 @@ let DATA = { products: [], customers: [] };
      2) action เดียวกันที่ยังค้างอยู่ ถูกบล็อกก่อนถึง network
      3) บิล/สต็อกแนบ requestId ที่สร้าง "ตอนประกอบข้อมูล" ครั้งเดียว — ส่งซ้ำกี่รอบเซิร์ฟเวอร์ก็บันทึกใบเดียว
         สำคัญมากกับคิวออฟไลน์: บิลในคิวพก requestId เดิมติดตัวไปด้วย การส่งซ้ำจึงไม่เกิดใบที่สอง */
-const MUTATING = new Set(['recordSale','restockVan','submitCount','addCustomer','checkInVisit','addVisitNote','addCompetitor','confirmSalesOrder','cancelMySalesOrder','submitCustomerRequest','decideStaffApproval','saveBlitzMemberMobile','removeBlitzMemberMobile']);
+const MUTATING = new Set(['recordSale','restockVan','submitCount','addCustomer','checkInVisit','addVisitNote','addCompetitor','confirmSalesOrder','cancelMySalesOrder','submitCustomerRequest','decideStaffApproval','saveBlitzMemberMobile','removeBlitzMemberMobile','saveShopLocation']);
 const INFLIGHT = new Set();
 const newRequestId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 function pressBusy(btn, on){ if (!btn) return; btn.classList.toggle('is-busy', on); tnkBusy(btn, on); }   // tnkBusy ใส่/เอาวงแหวน และ disable/enable ปุ่มให้ในคำสั่งเดียว
 
 /* วงแหวนกลางจอตอนบันทึก — นับซ้อนได้ (ส่งคิวหลายบิลติดกัน) · รอ 150 ms ก่อนขึ้น คำขอที่เร็วมากไม่กะพริบ
    ปิดช้า 120 ms กันวงกะพริบระหว่างบิลในคิว · ตาข่ายกันค้าง 80 วิ (เกินเวลารอสูงสุดของ recordSale 60 วิ) */
-const SAVE_LABELS = { recordSale: 'กำลังบันทึกการขาย…', confirmSalesOrder: 'กำลังยืนยันใบสั่งขาย…', cancelMySalesOrder: 'กำลังยกเลิกใบสั่งขาย…',
+const SAVE_LABELS = { saveShopLocation: 'กำลังบันทึกพิกัดร้าน…', recordSale: 'กำลังบันทึกการขาย…', confirmSalesOrder: 'กำลังยืนยันใบสั่งขาย…', cancelMySalesOrder: 'กำลังยกเลิกใบสั่งขาย…',
   submitCustomerRequest: 'กำลังส่งคำขอเปิดร้านใหม่…', addCustomer: 'กำลังบันทึกร้านค้า…', decideStaffApproval: 'กำลังบันทึกผลอนุมัติ…',
   restockVan: 'กำลังบันทึกการเบิกของ…', submitCount: 'กำลังบันทึกการนับสต็อก…', checkInVisit: 'กำลังเช็คอิน…' };
 let SAVE_WAIT_N = 0, SAVE_SHOW_T = 0, SAVE_HIDE_T = 0, SAVE_SAFE_T = 0;
@@ -2940,6 +2961,7 @@ const isCaseCode = c => /^(CT|CASE)$/i.test(String(c || ''));
    ★ ตัวเลขนี้เก่าได้ถึง 10 นาที (อายุแคช bootstrap) จึงใช้ "เพื่อให้เห็น" เท่านั้น
      การกั้นจริงคิดใหม่ทุกครั้งที่กดบันทึกฝั่งเซิร์ฟเวอร์ (creditSaleGate) ไม่ได้เชื่อตัวเลขนี้ */
 function renderCustDebt(){
+  renderShopPin('s-cust', 's-cust-pin');
   const box = $('s-cust-debt'); if (!box) return;
   const id = Number($('s-cust').value) || 0;
   const c = DATA.customers.find(x => Number(x.id) === id);
@@ -3334,6 +3356,7 @@ async function submitSale(){
 function afterSale(){
   // ตัดสต็อกบนรถในเครื่องทันที (ไม่รอ refresh) — ขายออฟไลน์ต่อได้โดยไม่เกินของจริง
   if (!OFFICE && !isBlitzSeller()) CART.forEach(c => { const p = prodById(c.productId); if (p) p.vanStock -= c.qty * unitOf(p, c.unitCode).unitFactor; });
+  const bought = DATA.customers.find(x => Number(x.id) === Number($('s-cust').value)); if (bought) bought.lastSaleAt = ymd(new Date());
   lsSet('boot_' + ME.lineUserId, Object.assign(lsGet('boot_' + ME.lineUserId, { ts: Date.now() }), { data: DATA }));
   EDIT_ORDER_CODE = null; renderEditBanner();   // ออกจากโหมดแก้ไขเมื่อบันทึกเสร็จ
   const dv = $('s-deliv'); if (dv) dv.value = '';   // ไม่ให้บิลถัดไปติดวันนัดส่งของบิลก่อนมา
@@ -3398,6 +3421,7 @@ function renderVisit(){
   sel.value = VISIT ? String(VISIT.customerId) : cur;
   $('v-active').classList.toggle('hidden', !VISIT);
   if (VISIT) $('v-active-name').textContent = VISIT.name;
+  renderShopPin('v-cust', 'v-cust-pin');
   ['v-note-card', 'v-comp-card'].forEach(id => { $(id).style.opacity = VISIT ? 1 : .5; $(id).style.pointerEvents = VISIT ? '' : 'none'; });
 }
 async function doCheckIn(){
@@ -3426,13 +3450,113 @@ async function submitComp(){
   } catch (e) { toast('บันทึกไม่ได้: ' + e.message, 'err'); }
 }
 
+/* ══════════════ พิกัดร้าน + ร้านใกล้ฉันที่ยังไม่ได้ซื้อ (16 ธ.ค. 2026) ══════════════
+   พิกัดร้านมาจากสองทาง: เติมย้อนหลังจากบิล/เช็คอิน (หลังบ้าน) และปุ่มนี้ที่พนักงานกดตอนยืนอยู่หน้าร้าน */
+function ymd(d){ const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+function daysSince(s){
+  const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(s || ''); if (!m) return null;
+  return Math.round((new Date().setHours(0, 0, 0, 0) - new Date(+m[1], m[2] - 1, +m[3])) / 86400000);
+}
+function metersBetween(a, b){
+  const d = Math.PI / 180, x = Math.sin((b.lat - a.lat) * d / 2), y = Math.sin((b.lng - a.lng) * d / 2);
+  return 12742000 * Math.asin(Math.sqrt(x * x + Math.cos(a.lat * d) * Math.cos(b.lat * d) * y * y));
+}
+const distText = m => m < 1000 ? Math.round(m / 10) * 10 + ' ม.' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' กม.';
+function gpsErrorText(err){ return err === 1 ? 'ยังไม่อนุญาตให้ใช้ตำแหน่ง — เปิดสิทธิ์ตำแหน่งของเบราว์เซอร์แล้วลองใหม่' : 'จับตำแหน่งไม่ได้ — ออกไปที่โล่งแล้วลองใหม่'; }
+function renderShopPin(selId, boxId){
+  const box = $(boxId), sel = $(selId); if (!box || !sel) return;
+  const c = DATA.customers.find(x => Number(x.id) === Number(sel.value));
+  box.innerHTML = c && !c.lat ? '<button type="button" class="btn btn-sm" style="margin-top:8px" onclick="saveShopGps(' + Number(c.id) + ', this)">บันทึกพิกัดร้านนี้</button> <span class="note">กดตอนอยู่หน้าร้าน</span>' : '';
+}
+async function saveShopGps(cid, btn){
+  const c = DATA.customers.find(x => Number(x.id) === Number(cid)); if (!c) return;
+  if (!navigator.onLine) return toast('ต้องมีสัญญาณจึงจะบันทึกพิกัดได้', 'err');
+  pressBusy(btn, true);
+  try {
+    const g = await getGPS({ fresh: true, timeout: 12000 });
+    if (g.lat === '') return toast(gpsErrorText(g.err), 'err');
+    if (!(g.acc <= 100)) return toast('สัญญาณ GPS ยังไม่แม่น (±' + Math.round(g.acc) + ' ม.) — ออกไปที่โล่งแล้วลองใหม่', 'err');
+    if (!confirm('บันทึกตำแหน่งที่คุณยืนอยู่ตอนนี้ (±' + Math.round(g.acc) + ' ม.) เป็นพิกัดของ "' + c.name + '"\nกดตกลงเมื่อคุณอยู่หน้าร้านนี้จริง')) return;
+    const body = { customerId: c.id, lat: g.lat, lng: g.lng, accuracy: g.acc };
+    let r = await api('saveShopLocation', body);
+    if (r.needConfirm) { if (!confirm(r.message)) return; r = await api('saveShopLocation', Object.assign({ overwrite: true }, body)); }
+    if (!r.success) return toast(r.message, 'err');
+    c.lat = r.lat; c.lng = r.lng;
+    lsSet('boot_' + ME.lineUserId, Object.assign(lsGet('boot_' + ME.lineUserId, { ts: Date.now() }), { data: DATA }));
+    toast('บันทึกพิกัดร้านแล้ว', 'ok');
+    renderShopPin('s-cust', 's-cust-pin'); renderShopPin('v-cust', 'v-cust-pin');
+    if (TAB === 'cust') renderCustomers();
+    if ($('tab-near').classList.contains('active')) renderNear();
+  } catch (e) { toast('บันทึกพิกัดไม่ได้: ' + e.message, 'err'); }
+  finally { pressBusy(btn, false); }
+}
+const NEAR = { days: 14, pos: null, at: 0, err: 0, busy: false };
+function openNear(){
+  document.querySelectorAll('#scr-app .screen').forEach(s => s.classList.toggle('active', s.id === 'tab-near'));
+  NEAR.days = Number(lsGet('near_days', 14));
+  scrollTo(0, 0);
+  renderNear();
+  if (!NEAR.pos || Date.now() - NEAR.at > 60000) locateNear();
+}
+function closeNear(){ gotoTab(TAB); }
+async function locateNear(){
+  if (NEAR.busy) return;
+  NEAR.busy = true; NEAR.err = 0; pressBusy($('near-gps-btn'), true); renderNear();
+  const g = await getGPS({ fresh: true, timeout: 12000 });
+  NEAR.busy = false; pressBusy($('near-gps-btn'), false);
+  if (g.lat !== '') { NEAR.pos = { lat: g.lat, lng: g.lng }; NEAR.at = Date.now(); } else NEAR.err = g.err || 2;
+  renderNear();
+}
+function setNearDays(d){ NEAR.days = d; lsSet('near_days', d); renderNear(); }
+function renderNear(){
+  const all = DATA.customers, pinned = all.filter(c => c.lat && c.lng);
+  const hasDate = all.some(c => c.lastSaleAt !== undefined);   // หลังบ้านรุ่นเก่าไม่ส่งวันที่มา = ไม่กรอง
+  $('near-days').classList.toggle('hidden', !hasDate);
+  $('near-days').querySelectorAll('button').forEach(b => b.classList.toggle('on', Number(b.dataset.d) === NEAR.days));
+  const info = $('near-info'), box = $('near-list');
+  const coverage = 'ร้านที่มีพิกัด ' + pinned.length + ' จาก ' + all.length + ' ร้าน';
+  if (!pinned.length) { info.textContent = coverage; box.innerHTML = '<div class="empty">ยังไม่มีร้านที่มีพิกัด — ตอนอยู่หน้าร้าน เลือกร้านแล้วกด "บันทึกพิกัดร้านนี้"</div>'; return; }
+  if (!NEAR.pos) {
+    info.textContent = coverage;
+    box.innerHTML = NEAR.busy ? tnkWait(120, 'กำลังจับตำแหน่ง…', 56) : '<div class="empty">' + esc(NEAR.err ? gpsErrorText(NEAR.err) : 'ยังไม่ได้ตำแหน่ง') + '</div>';
+    return;
+  }
+  const match = pinned.filter(c => { const n = daysSince(c.lastSaleAt); return !hasDate || !NEAR.days || n === null || n >= NEAR.days; })
+    .map(c => ({ c: c, m: metersBetween(NEAR.pos, { lat: Number(c.lat), lng: Number(c.lng) }) }))
+    .sort((a, b) => a.m - b.m);
+  info.textContent = coverage + ' · ตรงเงื่อนไข ' + match.length + ' ร้าน' + (match.length > 30 ? ' (แสดง 30 ร้านที่ใกล้ที่สุด)' : '') +
+    (hasDate && NEAR.days ? ' · ไม่ได้ซื้ออย่างน้อย ' + NEAR.days + ' วัน' : '');
+  box.innerHTML = match.length ? match.slice(0, 30).map(x => {
+    const c = x.c, n = daysSince(c.lastSaleAt), id = Number(c.id);
+    const last = !hasDate ? '' : ' · ' + (n === null ? 'ยังไม่มีประวัติซื้อในระบบ' : n <= 0 ? 'ซื้อวันนี้' : 'ซื้อล่าสุด ' + n + ' วันก่อน');
+    return '<div class="prod"><div style="display:flex;justify-content:space-between;gap:8px"><div class="nm" style="min-width:0">' + esc(c.name) + '</div><b style="flex:none">' + distText(x.m) + '</b></div>' +
+      '<div class="sub">' + esc(c.address || '-') + last + '</div>' +
+      (Number(c.debt) > 0 ? '<div class="sub" style="color:#8C2F2F">ค้างชำระ ฿' + baht(c.debt) + '</div>' : '') +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' +
+      '<button type="button" class="btn btn-sm" onclick="navShop(' + id + ')">นำทาง</button>' +
+      '<button type="button" class="btn btn-sm btn-primary" onclick="sellToShop(' + id + ')">ขาย</button>' +
+      (c.phone ? '<a class="btn btn-sm" href="tel:' + esc(String(c.phone).replace(/[^0-9+]/g, '')) + '">โทร</a>' : '') +
+      '<span style="flex:1"></span><button type="button" class="btn btn-sm" onclick="saveShopGps(' + id + ', this)">แก้พิกัด</button></div></div>';
+  }).join('') : '<div class="empty">ไม่มีร้านที่ตรงเงื่อนไข — ลองลดจำนวนวัน หรือเลือก "ทุกร้าน"</div>';
+}
+function navShop(cid){ const c = DATA.customers.find(x => Number(x.id) === cid); if (c) gmNav(c.lat, c.lng); }
+function sellToShop(cid){
+  const c = DATA.customers.find(x => Number(x.id) === cid); if (!c) return;
+  const cur = Number($('s-cust').value) || 0;
+  if (CART.length && cur !== cid && !confirm('มีสินค้าในตะกร้าอยู่ — เปลี่ยนร้านของบิลนี้เป็น "' + c.name + '"?')) return;
+  gotoTab('sell');
+  $('s-cust-q').value = ''; renderCustSelect(); $('s-cust').value = String(cid); cartChanged();
+}
+
 /* ══════════════ ลูกค้า ══════════════ */
 let CUST_GPS = { lat: '', lng: '' };
 function renderCustomers(){
   const q = $('c-q').value.trim().toLowerCase();
   const list = DATA.customers.filter(c => !q || String(c.name).toLowerCase().includes(q) || String(c.phone || '').includes(q));
-  $('c-list').innerHTML = list.length ? list.map(c => '<div class="prod"><div style="display:flex;justify-content:space-between;gap:8px"><div><div class="nm">'+esc(c.name)+'</div><div class="sub">'+esc(c.phone || '-')+' · '+esc(c.address || '-')+'</div></div>' +
-    (c.lat ? '<a class="btn btn-sm" href="https://maps.google.com/?q='+encodeURIComponent(c.lat+','+c.lng)+'" target="_blank" rel="noopener"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s4.4-4 4.4-7a4.4 4.4 0 0 0-8.8 0c0 3 4.4 7 4.4 7z"/><circle cx="8" cy="6.9" r="1.5"/></svg>แผนที่</a>' : '') + '</div></div>').join('')
+  $('c-list').innerHTML = list.length ? list.map(c => '<div class="prod"><div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><div class="nm">'+esc(c.name)+'</div><div class="sub">'+esc(c.phone || '-')+' · '+esc(c.address || '-')+'</div></div>' +
+    '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex:none">' +
+    (c.lat ? '<a class="btn btn-sm" href="https://maps.google.com/?q='+encodeURIComponent(c.lat+','+c.lng)+'" target="_blank" rel="noopener"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s4.4-4 4.4-7a4.4 4.4 0 0 0-8.8 0c0 3 4.4 7 4.4 7z"/><circle cx="8" cy="6.9" r="1.5"/></svg>แผนที่</a>' : '') +
+    '<button type="button" class="btn btn-sm" onclick="saveShopGps('+Number(c.id)+', this)">' + (c.lat ? 'แก้พิกัด' : 'บันทึกพิกัด') + '</button></div></div></div>').join('')
     : '<div class="empty">' + (DATA.customers.length ? 'ไม่พบลูกค้า' : 'ยังไม่มีลูกค้า — กด + เพิ่ม หรือ Sync ที่หน้าแรก') + '</div>';
 }
 function toggleAddCust(on){
