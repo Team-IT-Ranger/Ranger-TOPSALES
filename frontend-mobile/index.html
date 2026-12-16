@@ -84,7 +84,7 @@
   .mepop .mp-install{ margin-top:10px; }
   .mepop .mp-install:disabled{ background:var(--surface-2); color:var(--ink-faint); border:1px solid var(--border); box-shadow:none; text-shadow:none; opacity:1; cursor:default; }
   /* ★ ปุ่มติดตั้งแบบ liquid glass (เจ้าของระบบสั่ง 16 ธ.ค. 2026 "วาววับ") — เงาสะท้อนบน (::before) + แสงกวาดผ่าน (::after)
-     ★ ใช้กับปุ่มติดตั้ง/QR เท่านั้น ไม่ใช่ปุ่มที่ยิง API (::after ของ .btn.is-busy เป็นวงหมุน ทับกันจะหาย)
+     ★ ใช้กับปุ่มติดตั้ง/QR และปุ่มส่งรูปใบสั่งขาย · ระหว่างรอ (.is-busy) ปิดแสงกวาดและเงาตัวอักษร ไม่งั้นตัวอักษรที่ซ่อนยังเห็นเป็นเงา
      ★ ติดตั้งแล้ว (:disabled) = เทาเรียบตามกฎ .mepop .mp-install:disabled ด้านบน และปิดเงา/แสงกวาด */
   .btn.lq{ position:relative; overflow:hidden; isolation:isolate; display:flex; align-items:center; justify-content:center; gap:8px; min-height:44px;
     border-radius:999px; border:1px solid rgba(255,255,255,.7); color:#fff; font-weight:700; letter-spacing:.2px; text-shadow:0 1px 2px rgba(12,24,80,.45);
@@ -95,6 +95,12 @@
     box-shadow:inset 0 1px 1px rgba(255,255,255,.95), inset 0 -7px 12px rgba(255,190,225,.5), 0 0 0 1px rgba(170,80,220,.28), 0 10px 18px -7px rgba(190,70,200,.7); }
   .btn.lq::before{ content:''; position:absolute; z-index:-1; left:7%; right:7%; top:2px; height:44%; border-radius:999px; pointer-events:none;
     background:linear-gradient(180deg, rgba(255,255,255,.72), rgba(255,255,255,.04)); }
+  .btn.lq-line{ background:radial-gradient(110% 130% at 10% 0%, rgba(170,255,225,.95), rgba(170,255,225,0) 52%), radial-gradient(90% 150% at 100% 100%, rgba(40,190,255,.85), rgba(40,190,255,0) 62%), linear-gradient(180deg,#16D56A,#039E4B);
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.95), inset 0 -7px 12px rgba(190,255,215,.5), 0 0 0 1px rgba(3,158,75,.3), 0 12px 22px -8px rgba(3,170,90,.8); }
+  .btn.lq-big{ min-height:56px; font-size:16.5px; }
+  .btn.lq-big .lq-ic{ width:21px; height:21px; }
+  .btn.lq.is-busy{ text-shadow:none; }
+  .btn.lq.is-busy::after{ display:none; }
   .btn.lq::after{ content:''; position:absolute; top:-30%; bottom:-30%; left:-45%; width:32%; transform:skewX(-22deg); pointer-events:none;
     background:linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation:lqSweep 3.4s ease-in-out infinite; }
   .btn.lq-aurora::after{ animation-delay:.45s; }
@@ -302,14 +308,67 @@
   body.density-compact .kpi .v{ font-size:16px; }
   body.density-compact .inp{ padding:8px 10px; font-size:14px; }
   body.density-compact h2{ font-size:16px; margin:2px 0 10px; }
-  /* ★ พิมพ์ซ้ำ/บันทึก PDF จากมือถือ (2026-09-30) — ใช้ window.print() ของเบราว์เซอร์ตรงๆ ไม่มีเอนจิ้นเอกสาร
-     เหมือนฝั่งแอดมิน (doc-print.js) เพราะบริบทคนละแบบ: อันนี้คือใบสรุปให้คนขับเปิดดู/ส่งลูกค้าดูเอง
-     ไม่ใช่เอกสารทางการ 6 แบบของสำนักงาน — ซ่อนทุกอย่างของแอป เหลือแต่ #sd-body ตอนสั่งพิมพ์ */
+  /* ★ ใบสั่งขายสำหรับร้านค้า (saleDocHtml) — ใช้ทั้งรูปที่ส่งและฉบับพิมพ์ · คลาสของตัวเองทั้งหมด (.sdoc*) โหมดกระชับ/ธีมของแอปจึงไม่กระทบ
+     ★ html2canvas ไม่รองรับ filter/conic-gradient — ใช้เฉพาะสีพื้น เส้นขอบ และ linear-gradient */
+  .sdoc{ background:#fff; color:#17233B; font-size:13px; line-height:1.55; padding:16px; }
+  .sdoc .r{ text-align:right; } .sdoc .c{ text-align:center; } .sdoc .b{ font-weight:700; }
+  .sdoc-head{ display:flex; align-items:center; gap:12px; padding:16px; border-radius:14px; color:#fff; background:linear-gradient(120deg,#12336F,#2257D6 58%,#6A5CFF); }
+  .sdoc-logo{ width:58px; height:58px; object-fit:contain; flex:0 0 auto; background:#fff; border-radius:12px; padding:4px; }
+  .sdoc-co{ min-width:0; font-size:11.5px; line-height:1.5; }
+  .sdoc-coname{ font-size:17px; font-weight:700; line-height:1.35; margin-bottom:2px; }
+  .sdoc-title{ display:flex; justify-content:space-between; align-items:flex-end; gap:10px; padding:14px 2px 10px; border-bottom:3px solid #2257D6; }
+  .sdoc-h{ font-size:26px; font-weight:700; line-height:1.2; color:#12336F; }
+  .sdoc-en{ font-size:10.5px; font-weight:700; color:#8A97B1; }
+  .sdoc-no{ text-align:right; font-size:11.5px; color:#5B6B84; }
+  .sdoc-no b{ display:block; font-size:15px; color:#2257D6; }
+  .sdoc-void{ margin-top:10px; padding:8px; border:2px solid #C0392B; border-radius:8px; color:#C0392B; font-size:16px; font-weight:700; text-align:center; }
+  .sdoc-boxes{ display:flex; gap:10px; margin:12px 0; }
+  .sdoc-box{ flex:1 1 0; min-width:0; padding:10px 12px; border-radius:10px; background:#F4F7FD; border:1px solid #DFE7F6; font-size:12px; overflow-wrap:anywhere; }
+  .sdoc-box.side{ flex:0 0 42%; }
+  .sdoc-cap{ font-size:10.5px; font-weight:700; color:#2257D6; }
+  .sdoc-cust{ font-size:15px; font-weight:700; line-height:1.4; margin:1px 0 2px; }
+  .sdoc-kv{ display:flex; justify-content:space-between; gap:8px; padding:1px 0; }
+  .sdoc-kv span{ color:#6B7A94; white-space:nowrap; }
+  .sdoc-kv b{ text-align:right; }
+  .sdoc-tbl{ width:100%; border-collapse:collapse; font-size:12px; }
+  .sdoc-tbl th{ background:#12336F; color:#fff; font-size:11px; font-weight:700; padding:7px 6px; white-space:nowrap; }
+  .sdoc-tbl th:not(.r):not(.c){ text-align:left; }
+  .sdoc-tbl th:first-child{ border-radius:8px 0 0 0; } .sdoc-tbl th:last-child{ border-radius:0 8px 0 0; }
+  .sdoc-tbl td{ padding:7px 6px; border-bottom:1px solid #E6EBF5; vertical-align:top; }
+  .sdoc-tbl td.r{ white-space:nowrap; }
+  .sdoc-tbl tbody tr:nth-child(even) td{ background:#F8FAFE; }
+  .sdoc-tbl tbody tr.gift td{ background:#EDF9F1; }
+  .sdoc-item{ font-weight:600; line-height:1.4; }
+  .sdoc-code{ font-size:10.5px; color:#8A97B1; }
+  .sdoc-gift{ display:inline-block; padding:0 7px; border-radius:999px; background:#0E9F54; color:#fff; font-size:10px; font-weight:700; }
+  .sdoc .disc{ color:#C2410C; }
+  .sdoc-tnote{ font-size:10.5px; color:#8A97B1; margin-top:4px; }
+  .sdoc-sum{ margin:6px 0 8px auto; width:72%; }
+  .sdoc-sumrow{ display:flex; justify-content:space-between; gap:10px; padding:3px 6px; }
+  .sdoc-sumrow span:first-child{ color:#5B6B84; }
+  .sdoc-total{ display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 14px; border-radius:12px; color:#fff; background:linear-gradient(120deg,#12336F,#2257D6 60%,#6A5CFF); }
+  .sdoc-tlabel{ font-size:13px; font-weight:700; }
+  .sdoc-words{ font-size:11px; opacity:.9; }
+  .sdoc-tval{ font-size:23px; font-weight:700; white-space:nowrap; }
+  .sdoc-sign{ display:flex; gap:28px; margin-top:44px; text-align:center; font-size:11.5px; color:#5B6B84; }
+  .sdoc-sign > div{ flex:1; }
+  .sdoc-sign .ln{ border-bottom:1px dotted #8A97B1; margin-bottom:6px; }
+  .sdoc-foot{ margin-top:16px; padding-top:10px; border-top:1px solid #E6EBF5; text-align:center; font-size:10.5px; color:#8A97B1; }
+  .sdoc-foot b{ display:block; font-size:12.5px; color:#2257D6; }
+  #sd-print{ display:none; }
+  /* ★ พิมพ์/บันทึก PDF — ออกเฉพาะใบสั่งขาย (#sd-print) · ใบร่างไม่มีฉบับพิมพ์ จึงตกไปพิมพ์หน้าจอตามเดิม */
+  @page{ size:A4; margin:10mm; }
   @media print {
     .env-bar, .top, .tabs, .cartbar, .no-print { display:none !important; }
+    html, body{ background:#fff !important; }
+    .app{ max-width:none; padding:0 !important; }   /* ที่เว้นไว้ให้แถบเมนูล่าง ทำให้ใบยาวมีหน้าเปล่าต่อท้าย · กว้างเต็มกระดาษ */
     .screen{ display:none !important; }
-    #tab-saledetail{ display:block !important; padding:0; }
+    #tab-saledetail{ display:block !important; padding:0 !important; }
     #tab-saledetail #sd-body{ display:block !important; }
+    #tab-saledetail #sd-print:not(:empty){ display:block !important; }
+    #tab-saledetail #sd-print:not(:empty) ~ #sd-body{ display:none !important; }
+    .sdoc{ padding:0; font-size:12.5px; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    .sdoc-tbl tr, .sdoc-total, .sdoc-sign{ break-inside:avoid; }
   }
 
   /* ══════════ ใบสรุปยอดขายโครงการ BLITZ (1 ธ.ค. 2026) — เต็มจอบนมือถือ + พิมพ์/บันทึก PDF ได้ ══════════
@@ -879,6 +938,7 @@
       <button class="btn btn-sm" onclick="closeSaleDetail()">← กลับ</button>
       <h2 style="margin:0">รายละเอียดบิล</h2>
     </div>
+    <div id="sd-print"></div>
     <div id="sd-body"><div class="tnk-wait" style="min-height:120px"><div data-tnk-spin="56"></div><span class="tnk-cap">กำลังโหลด…</span></div></div>
   </section>
 
@@ -2739,13 +2799,14 @@ function renderHome(){
 }
 
 /* ══════════════ รายละเอียดบิล / พิมพ์ซ้ำ (2026-09-30 เจ้าของระบบสั่ง) ══════════════
-   ไม่ใช้ระบบเอกสาร 6 แบบแบบแอดมิน (doc-print.js) — คนละบริบท: นี่คือใบสรุปให้คนขับดูเอง/โชว์ลูกค้า
-   ไม่ใช่เอกสารทางการที่ต้องมีผู้ออกบิล/ช่องลงชื่อ ใช้ window.print() ของเบราว์เซอร์ตรงๆ (ดู @media print ใน <style>) */
+   ไม่ใช้ระบบเอกสาร 6 แบบของแอดมิน (doc-print.js) — หน้าจอนี้ให้คนขับดูเอง · ฉบับที่ถึงมือร้าน (รูป/พิมพ์/PDF) คือ saleDocHtml() ด้านล่าง
+   พิมพ์ด้วย window.print() ของเบราว์เซอร์ (ดู @media print ใน <style>) */
 function unitLabelForItem(it){ const p = prodById(it.productId); return p ? unitOf(p, it.unitCode).unitLabel : (it.unitCode || 'ชิ้น'); }
 async function openSaleDetail(code){
   document.querySelectorAll('#scr-app .screen').forEach(s => s.classList.remove('active'));   // เฉพาะแท็บในแอปหลัก — ดูหมายเหตุที่ gotoTab
   $('tab-saledetail').classList.add('active');
   $('sd-body').innerHTML = tnkWait(120, 'กำลังโหลด…', 56);
+  $('sd-print').innerHTML = ''; LAST_SALE_DETAIL = null;   // ห้ามเหลือใบก่อนหน้าไว้ให้พิมพ์/ส่งผิดใบ
   scrollTo(0, 0);
   if (!navigator.onLine) { $('sd-body').innerHTML = '<div class="empty">ต้องออนไลน์ถึงจะเปิดดูรายละเอียดบิลได้</div>'; return; }
   try {
@@ -2755,9 +2816,87 @@ async function openSaleDetail(code){
     renderSaleDetail(r);
   } catch (e) { $('sd-body').innerHTML = '<div class="empty">โหลดไม่ได้ (' + esc(e.message) + ')</div>'; }
 }
-/* ══════════════ ส่งรูปใบสั่งขายให้ร้าน (16 ธ.ค. 2026) ══════════════
-   วาดจากเนื้อหาเดียวกับหน้ารายละเอียดบิล (ตัวเลขชุดเดียวกับที่พิมพ์) ตัดปุ่มและข้อความเตือนภายในออก แล้วเติมหัว/ท้ายใบ
-   ★ สองจังหวะโดยตั้งใจ: กดทำรูป → เห็นรูปก่อน → กดส่ง (navigator.share ต้องเรียกทันทีหลังการกด และคนส่งควรเห็นก่อนว่าส่งอะไร)
+/* ══════════════ ใบสั่งขายสำหรับร้านค้า (16 ธ.ค. 2026) ══════════════
+   แม่แบบเดียวใช้ทั้งรูปที่ส่งเข้า LINE และฉบับพิมพ์/บันทึก PDF (#sd-print) — ตัวเลขชุดเดียวกับหน้ารายละเอียดบิล ไม่คิดใหม่
+   ★ ไม่ใส่ข้อความภายใน (สถานะงาน · คำเตือนศูนย์แก้ไข) · ★ ห้ามใช้ letter-spacing กับข้อความไทย html2canvas จะวาดสระ/วรรณยุกต์แยกตัว */
+function bahtText(n){
+  const D = ['ศูนย์','หนึ่ง','สอง','สาม','สี่','ห้า','หก','เจ็ด','แปด','เก้า'], P = ['','สิบ','ร้อย','พัน','หมื่น','แสน'];
+  const group = (num, higher) => String(num).split('').map((c, i, a) => {
+    const v = +c, pos = a.length - 1 - i;
+    if (!v) return '';
+    if (pos === 1) return (v === 1 ? '' : v === 2 ? 'ยี่' : D[v]) + 'สิบ';
+    if (pos === 0 && v === 1 && (num >= 10 || higher)) return 'เอ็ด';
+    return D[v] + P[pos];
+  }).join('');
+  const read = num => num >= 1000000 ? read(Math.floor(num / 1000000)) + 'ล้าน' + (num % 1000000 ? group(num % 1000000, true) : '') : group(num, false);
+  const satang = Math.round((Number(n) || 0) * 100), baht_ = Math.floor(satang / 100), s = satang % 100;
+  return (baht_ ? read(baht_) + 'บาท' : (s ? '' : 'ศูนย์บาท')) + (s ? group(s, false) + 'สตางค์' : 'ถ้วน');
+}
+function docDate(s, withTime){
+  const m = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d:\d\d))?/.exec(s || ''); if (!m) return s || '';
+  return new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) + (withTime && m[4] ? ' ' + m[4] : '');
+}
+/* รูปจาก Drive แบบ uc?export=view ไม่ส่ง CORS → html2canvas วาดไม่ได้ · แปลงเป็นที่อยู่ที่ส่ง CORS ให้ */
+function docLogoUrl(u){ const m = /drive\.google\.com\/.*[?&]id=([\w-]+)/.exec(u || ''); return m ? 'https://lh3.googleusercontent.com/d/' + m[1] + '=w240' : (u || ''); }
+function saleDocHtml(r){
+  const o = r.order, co = r.issuer || null;
+  const paid = r.items.filter(it => !it.isFree), free = r.items.filter(it => it.isFree);
+  const exMode = paid.length > 0 && paid.every(it => it.listBreakdown);   // มีราคาตั้งครบ = แสดงราคาก่อน VAT (ราคาก่อนภาษีเป็นตัวตั้งต้น)
+  const hasDisc = exMode && paid.some(it => it.listBreakdown.discountExVat);
+  const vatNote = o.applyVat ? ' (ก่อน VAT)' : '';
+  const unit = it => { const u = String(unitLabelForItem(it)).replace(/\s*\(ยังไม่.*?\)/, ''); return esc({ CT: 'ลัง', PK: 'แพ็ค', PC: 'ชิ้น' }[u] || u); };
+  const void_ = o.status === 'cancelled' || o.status === 'rejected';
+  const line = (i, it, cls, cells) => '<tr class="' + cls + '"><td class="c">' + i + '</td><td><div class="sdoc-item">' + esc(it.name) + '</div>' +
+    '<div class="sdoc-code">' + esc(it.code || '') + (it.isFree ? ' <span class="sdoc-gift">ของแถม</span>' : '') + '</div></td><td class="r">' + it.qty + ' ' + unit(it) + '</td>' + cells + '</tr>';
+  const rows = paid.map((it, i) => { const lb = it.listBreakdown;
+      return line(i + 1, it, '', exMode
+        ? '<td class="r">' + baht(lb.unitPriceExVat) + '</td>' + (hasDisc ? '<td class="r disc">' + (lb.discountExVat ? '−' + baht(lb.discountExVat) : '–') + '</td>' : '') + '<td class="r b">' + baht(lb.netExVat) + '</td>'
+        : '<td class="r">' + baht(it.price) + '</td><td class="r b">' + baht(it.lineTotal) + '</td>'); }).join('') +
+    free.map((it, i) => line(paid.length + i + 1, it, 'gift', '<td class="r">–</td>' + (hasDisc ? '<td class="r">–</td>' : '') + '<td class="r b">ฟรี</td>')).join('');
+  const sum = (label, value, cls) => '<div class="sdoc-sumrow ' + (cls || '') + '"><span>' + label + '</span><span>' + value + '</span></div>';
+  const info = (label, value) => value ? '<div class="sdoc-kv"><span>' + label + '</span><b>' + value + '</b></div>' : '';
+  const branch = b => !b ? '' : /^0+$/.test(b) ? ' (สำนักงานใหญ่)' : ' (สาขา ' + esc(b) + ')';
+  const coName = co && co.name ? co.name : [ME.name, ME.tenantId].filter(Boolean).join(' · ');
+  return '<div class="sdoc">' +
+    '<div class="sdoc-head">' +
+      (co && co.logoUrl ? '<img class="sdoc-logo" crossorigin="anonymous" alt="" src="' + esc(docLogoUrl(co.logoUrl)) + '" onerror="this.remove()">' : '') +
+      '<div class="sdoc-co"><div class="sdoc-coname">' + esc(coName) + '</div>' +
+        (co && co.address ? '<div>' + esc(co.address) + '</div>' : '') +
+        (co && (co.taxId || co.phone) ? '<div>' + [co.taxId ? 'เลขประจำตัวผู้เสียภาษี ' + esc(co.taxId) + branch(co.branchCode) : '', co.phone ? 'โทร ' + esc(co.phone) : ''].filter(Boolean).join(' · ') + '</div>' : '') +
+      '</div></div>' +
+    '<div class="sdoc-title"><div><div class="sdoc-h">ใบสั่งขาย</div><div class="sdoc-en">SALES ORDER</div></div>' +
+      '<div class="sdoc-no"><b>' + esc(showCode(o.code)) + '</b><div>วันที่ ' + esc(docDate(o.createdAt, true)) + '</div></div></div>' +
+    (void_ ? '<div class="sdoc-void">ใบนี้ถูกยกเลิกแล้ว</div>' : '') +
+    '<div class="sdoc-boxes">' +
+      '<div class="sdoc-box"><div class="sdoc-cap">ลูกค้า</div><div class="sdoc-cust">' + esc(o.customer) + '</div>' +
+        (o.customerAddress ? '<div>' + esc(o.customerAddress) + '</div>' : '') +
+        (o.customerPhone ? '<div>โทร ' + esc(o.customerPhone) + '</div>' : '') +
+        (o.customerTaxId ? '<div>เลขผู้เสียภาษี ' + esc(o.customerTaxId) + branch(o.customerBranch) + '</div>' : '') + '</div>' +
+      '<div class="sdoc-box side">' +
+        info('ชำระเงิน', o.paymentMethod === 'cash' ? 'เงินสด' : 'เครดิต') +
+        info('นัดส่ง', o.requestedDeliveryDate ? esc(docDate(o.requestedDeliveryDate)) : '') +
+        info('การจัดส่ง', o.shipRoundNo > 1 ? 'ส่งแล้วบางส่วน' : '') +
+        info('รหัสลูกค้า', esc(o.customerCode || '')) +
+        info('พนักงานขาย', esc(ME.name || '')) + '</div>' +
+    '</div>' +
+    '<table class="sdoc-tbl"><thead><tr><th class="c">#</th><th>รายการสินค้า</th><th class="r">จำนวน</th><th class="r">ราคา/หน่วย</th>' +
+      (hasDisc ? '<th class="r">ส่วนลด</th>' : '') + '<th class="r">จำนวนเงิน</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<div class="sdoc-tnote">' + (o.applyVat ? (exMode ? 'ราคาในตารางยังไม่รวมภาษีมูลค่าเพิ่ม' : 'ราคาในตารางรวมภาษีมูลค่าเพิ่มแล้ว') : '') + '</div>' +
+    '<div class="sdoc-sum">' +
+      sum('รวมเป็นเงิน' + vatNote, baht(o.subtotalAfterProductDiscountExVat)) +
+      (o.billDiscountExVat ? sum('ส่วนลดท้ายบิล' + vatNote, '−' + baht(o.billDiscountExVat), 'disc') : '') +
+      (o.applyVat
+        ? (o.vatMixed ? sum('มูลค่าที่ยกเว้นภาษี', baht(o.exemptAmount)) + sum('มูลค่าที่เสียภาษี', baht(o.taxableExVat))
+                      : (o.billDiscountExVat ? sum('ราคาหลังหักส่วนลด (ก่อน VAT)', baht(o.subtotalExVat)) : '')) +
+          sum('ภาษีมูลค่าเพิ่ม ' + Math.round((o.vatRate != null ? o.vatRate : 0.07) * 100) + '%', baht(o.vatAmount))
+        : '') +
+    '</div>' +
+    '<div class="sdoc-total"><div><div class="sdoc-tlabel">ยอดรวมทั้งสิ้น</div><div class="sdoc-words">(' + bahtText(o.total) + ')</div></div><div class="sdoc-tval">฿' + baht(o.total) + '</div></div>' +
+    '<div class="sdoc-sign"><div><div class="ln"></div>ผู้สั่งซื้อ / ผู้รับสินค้า</div><div><div class="ln"></div>ผู้ขาย</div></div>' +
+    '<div class="sdoc-foot"><b>ขอบคุณที่อุดหนุน</b><div>เอกสารนี้ไม่ใช่ใบกำกับภาษี / ใบเสร็จรับเงิน</div></div>' +
+  '</div>';
+}
+/* ส่งรูปให้ร้าน — สองจังหวะโดยตั้งใจ: กดทำรูป → เห็นรูปก่อน → กดส่ง (navigator.share ต้องเรียกทันทีหลังการกด และคนส่งควรเห็นก่อนว่าส่งอะไร)
    ★ เฉพาะใบที่ยืนยันแล้ว — กติกาเดียวกับปุ่มพิมพ์ ใบร่างยังเปลี่ยนได้ ไม่ควรถึงมือร้าน */
 async function saleShareImage(btn){
   const r = LAST_SALE_DETAIL; if (!r || !r.order) return;
@@ -2767,19 +2906,21 @@ async function saleShareImage(btn){
   try {
     await loadHtml2Canvas();
     box = document.createElement('div');
-    box.style.cssText = 'position:absolute;left:-10000px;top:0;width:390px;padding:12px;background:#fff';
-    const body = $('sd-body').cloneNode(true); body.removeAttribute('id');
-    body.querySelectorAll('.no-print, :scope > .note').forEach(el => el.remove());
-    body.querySelectorAll('.card').forEach(el => { el.style.boxShadow = 'none'; });
-    box.innerHTML = '<div style="text-align:center;margin-bottom:10px"><div style="font-size:19px;font-weight:700">ใบสั่งขาย</div>' +
-      '<div style="font-size:12px;color:#5B6B84">ผู้ขาย: ' + esc([ME.name, ME.tenantId].filter(Boolean).join(' · ')) + '</div></div>';
-    box.appendChild(body);
-    box.insertAdjacentHTML('beforeend', '<div style="text-align:center;font-size:11px;color:#5B6B84;margin-top:10px">เอกสารนี้ไม่ใช่ใบกำกับภาษี / ใบเสร็จรับเงิน</div>');
+    box.style.cssText = 'position:absolute;left:-10000px;top:0;width:520px;background:#fff';
+    box.innerHTML = saleDocHtml(r);
     document.body.appendChild(box);
-    const canvas = await html2canvas(box, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, windowHeight: Math.max(box.offsetHeight, window.innerHeight) });
+    // รอโลโก้โหลดเสร็จก่อนวาด (ไม่เกิน 4 วิ — โหลดไม่ได้ก็ออกใบแบบไม่มีโลโก้)
+    await Promise.all([...box.querySelectorAll('img')].map(im => im.complete ? 0 : new Promise(done => { im.addEventListener('load', done); im.addEventListener('error', done); setTimeout(done, 4000); })));
+    const canvas = await html2canvas(box, { scale: 2.5, backgroundColor: '#ffffff', useCORS: true, logging: false, windowHeight: Math.max(box.offsetHeight, window.innerHeight) });
     await showImageSheet(canvas, 'ใบสั่งขาย-' + String(showCode(o.code)).replace(/[^\wก-๙.-]+/g, '-') + '.png', 'ใบสั่งขาย ' + showCode(o.code), 'ส่งเข้า LINE / แชร์');
   } catch (e) { toast('ทำรูปไม่ได้: ' + e.message, 'err'); }
   finally { if (box) box.remove(); pressBusy(btn, false); }
+}
+function salePrint(){
+  const r = LAST_SALE_DETAIL, old = document.title;
+  if (r && r.order) document.title = 'ใบสั่งขาย-' + showCode(r.order.code);   // ชื่อไฟล์ตอนบันทึกเป็น PDF
+  window.addEventListener('afterprint', () => { document.title = old; }, { once: true });
+  window.print();
 }
 function closeSaleDetail(){
   $('tab-saledetail').classList.remove('active');
@@ -2842,8 +2983,9 @@ function renderSaleDetail(r){
        ใบร่างยังแก้ได้และศูนย์ยังไม่เห็น ยื่นให้ลูกค้าไปคือให้หลักฐานที่ยังเปลี่ยนได้ ซึ่งแย่กว่าไม่ให้เลย */
     (o.status === 'draft'
       ? '<div class="note no-print" style="margin-top:12px">ยืนยันใบสั่งขายก่อน จึงจะพิมพ์ให้ลูกค้าเก็บไว้เป็นหลักฐานได้</div>'
-      : '<button class="btn btn-primary btn-block no-print" style="margin-top:12px" onclick="saleShareImage(this)">ส่งรูปใบสั่งขายให้ร้าน</button>' +
-        '<button class="btn btn-block no-print" style="margin-top:8px" onclick="window.print()">🖨️ พิมพ์ใบสั่งขายให้ลูกค้า / บันทึกเป็น PDF</button>');
+      : '<button class="btn btn-block no-print" style="margin-top:12px" onclick="salePrint()">🖨️ พิมพ์ใบสั่งขายให้ลูกค้า / บันทึกเป็น PDF</button>' +
+        '<button type="button" class="btn btn-block lq lq-line lq-big no-print" style="margin-top:18px" onclick="saleShareImage(this)"><svg class="lq-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5L21 3z"/></svg>ส่งรูปใบสั่งขายให้ร้านค้า</button>');
+  $('sd-print').innerHTML = o.status === 'draft' ? '' : saleDocHtml(r);   // ฉบับพิมพ์/PDF (ซ่อนบนจอ)
   if (o.status !== 'draft') loadHtml2Canvas().catch(() => {});   // โหลดรอไว้ กดแล้วได้รูปเร็ว
 }
 

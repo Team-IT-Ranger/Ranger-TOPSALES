@@ -319,9 +319,18 @@ function getSaleDetail(user, payload) {
     .forEach(function(it) { var p = products[String(it.product_id)]; var taxStatus = String(it.tax_status || '') || productTaxStatus(p);
       var lt = parseFloat(it.line_total) || 0; preDiscountExVat += taxStatus === TAX_VAT ? lt / (1 + vat.rate) : lt; });
   preDiscountExVat = _round2(preDiscountExVat);
+  /* หัวใบสั่งขายที่ส่ง/พิมพ์ให้ร้าน (ตัวแทน = หัวของตัวแทน · ขายตรง = บริษัท) — ดึงไม่ได้ห้ามล้มการเปิดดูบิล หน้าจอมีทางสำรอง */
+  var issuer = null;
+  try {
+    var co = _docIssuer(null, user.tenantId);
+    issuer = { name: co.name || '', taxId: String(co.taxId || ''), branchCode: String(co.branchCode || ''), address: co.address || '', phone: co.phone || '', logoUrl: co.logoUrl || '' };
+  } catch (e) { Logger.log('getSaleDetail issuer: ' + e.message); }
+
   return { success: true,
+    issuer: issuer,
     order: {
       code: order.order_code, customer: cust ? customerFullName(cust) : 'ลูกค้าทั่วไป', customerPhone: cust ? cust.phone : '',
+      customerCode: cust ? String(cust.customer_code || '') : '', customerTaxId: cust ? String(cust.tax_id || '') : '', customerBranch: cust ? String(cust.tax_branch_code || '') : '',
       /* สถานะ + สิทธิ์ของพนักงานกับใบนี้ (1 ต.ค. 2026) — ให้หน้าจอรู้ว่าจะโชว์ปุ่มยืนยัน/ยกเลิกไหม
          ตัดสินจากค่าคงที่ฝั่ง backend (34_sales_status.gs) ไม่ให้หน้าจอตั้งกติกาชุดที่สองขึ้นมาเอง */
       customerId: order.customer_id,   // ใช้ตอน "แก้ไขร่าง" เพื่อเลือกร้านเดิมกลับให้ในหน้าขาย

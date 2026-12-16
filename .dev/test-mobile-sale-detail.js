@@ -89,5 +89,14 @@ const det = ctx.getSaleDetail(DRIVER_A, { orderCode: 'SO-T1-202609-0003' });
 eq('  หน้ารายละเอียดยังบอกว่าใครแก้ เมื่อไหร่',
   [det.order.centerEditedAt, det.order.centerEditedBy], ['2026-10-06 14:30:00', 'แอดมินศูนย์']);
 
+console.log('\n── หัวใบสั่งขายสำหรับร้าน ──');
+eq('  ไม่มีตัวดึงหัวบริษัท = issuer ว่าง แต่ยังเปิดบิลได้', [det.success, det.issuer], [true, null]);
+ctx._docIssuer = (session, tenantId) => ({ name: 'บริษัท ' + tenantId, taxId: '0105551234567', branchCode: '00000', address: 'ชลบุรี', phone: '038', logoUrl: '', bankAccountNo: '123' });
+CENTRAL.customers[0].customer_code = 'C001'; CENTRAL.customers[0].tax_id = '1234567890123';
+const doc = ctx.getSaleDetail(DRIVER_A, { orderCode: 'SO-T1-202609-0001' });
+eq('  หัวใบตามตัวแทนของคนเปิด', [doc.issuer.name, doc.issuer.taxId], ['บริษัท T1', '0105551234567']);
+eq('  ไม่ส่งเลขบัญชีธนาคารไปที่มือถือ', 'bankAccountNo' in doc.issuer, false);
+eq('  รหัสและเลขภาษีของร้าน', [doc.order.customerCode, doc.order.customerTaxId], ['C001', '1234567890123']);
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

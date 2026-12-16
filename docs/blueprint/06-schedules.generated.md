@@ -12,9 +12,9 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 66 ไฟล์ `.gs` | 21,328 |
+| Backend (Apps Script) | 66 ไฟล์ `.gs` | 21,337 |
 | แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,931 |
-| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,769 |
+| แอปมือถือ (LIFF) | `frontend-mobile/` | 3,911 |
 | ตารางข้อมูล | 77 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
 | Action | 21 มือถือ + 233 แอดมิน |  |
 
@@ -30,7 +30,7 @@
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 260 | AUTH |
 | `05_router.gs` | 366 | ROUTER |
-| `06_bootstrap.gs` | 353 | BOOTSTRAP / DASHBOARD (Mobile App) |
+| `06_bootstrap.gs` | 362 | BOOTSTRAP / DASHBOARD (Mobile App) |
 | `07_sales.gs` | 440 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
 | `09_visits.gs` | 31 | VISITS (Mobile App) |
@@ -626,7 +626,7 @@
 | `.dev/test-idempotency.js` | หน่วย (ไม่ยิงเน็ต) | 98 |
 | `.dev/test-line-auth.js` | หน่วย (ไม่ยิงเน็ต) | 129 |
 | `.dev/test-mobile-dashboard.js` | หน่วย (ไม่ยิงเน็ต) | 83 |
-| `.dev/test-mobile-sale-detail.js` | หน่วย (ไม่ยิงเน็ต) | 94 |
+| `.dev/test-mobile-sale-detail.js` | หน่วย (ไม่ยิงเน็ต) | 103 |
 | `.dev/test-owner-tenant.js` | หน่วย (ไม่ยิงเน็ต) | 156 |
 | `.dev/test-package-distribution.js` | หน่วย (ไม่ยิงเน็ต) | 210 |
 | `.dev/test-price-rules.js` | หน่วย (ไม่ยิงเน็ต) | 221 |
