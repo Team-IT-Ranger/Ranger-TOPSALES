@@ -288,22 +288,30 @@ function shipCommitAll(prep, actor) {
   return prep;
 }
 
-/** เขียนแผนของบิล (ลบของเดิมก่อนเสมอ) — prep.plan ว่าง = ล้างแผน */
-function shipWritePlan(tenantId, orderId, plan, actor) {
-  deleteRowsWhere(tenantSheet(tenantId, 'delivery_plan_items'), 'order_id', orderId);
-  deleteRowsWhere(tenantSheet(tenantId, 'delivery_plans'), 'order_id', orderId);
+/** เขียนแผนของบิล — prep.plan ว่าง = ล้างแผน
+ *  ★ ความเร็ว (18 ธ.ค. 2026 — เซลส์แจ้งว่ากดบันทึกแล้วช้ามาก): บน Apps Script แต่ละการอ่าน/เขียนชีตราว 0.3-0.5 วินาที
+ *    รุ่นแรกเขียนทีละรอบ (หารหมายเลข + append + appendMany ต่อรอบ = ~4 ชุดคำสั่ง × จำนวนรอบ) และลบของเดิมทุกครั้งทั้งที่เป็นบิลใหม่
+ *    (deleteRowsWhere อ่านทั้งตาราง ซึ่งโตตามทุกบิลที่เคยแยกส่ง) → ตอนนี้ เขียน "ก้อนเดียวต่อตาราง" จำนวนครั้งที่แตะชีตคงที่ไม่ขึ้นกับจำนวนรอบ
+ *    และข้ามการลบเมื่อไม่มีแผนเดิมให้ลบ (hadPlan=false: บิลใหม่ / ใบที่ไม่เคยมีแผน)
+ *  hadPlan: true = บิลนี้เคยมีแผนอยู่ ต้องลบของเดิมก่อน · ไม่ส่ง = ถือว่ามี (ปลอดภัยไว้ก่อน) */
+function shipWritePlan(tenantId, orderId, plan, actor, hadPlan) {
+  if (hadPlan !== false) {
+    deleteRowsWhere(tenantSheet(tenantId, 'delivery_plan_items'), 'order_id', orderId);
+    deleteRowsWhere(tenantSheet(tenantId, 'delivery_plans'), 'order_id', orderId);
+  }
   if (!plan || !plan.length) return;
-  var now = nowStr();
-  plan.forEach(function(r) {
-    var pid = tenantNextId(tenantId, 'delivery_plans');
+  var now = nowStr(), base = tenantNextId(tenantId, 'delivery_plans');
+  var planRows = [], itemRows = [];
+  plan.forEach(function(r, i) {
+    var pid = base + i;
     var row = shipRowFields(r.ship, r.plannedDate);
     row.record_id = pid; row.order_id = orderId; row.seq = r.seq; row.status = DP_PENDING; row.note = r.note || '';
     row.round_id = ''; row.created_at = now; row.created_by = String(actor || '');
-    tenantAppend(tenantId, 'delivery_plans', row);
-    tenantAppendMany(tenantId, 'delivery_plan_items', r.lines.map(function(l) {
-      return { plan_id: pid, order_id: orderId, product_id: l.productId, unit_code: l.unitCode, qty: l.qty };
-    }));
+    planRows.push(row);
+    r.lines.forEach(function(l) { itemRows.push({ plan_id: pid, order_id: orderId, product_id: l.productId, unit_code: l.unitCode, qty: l.qty }); });
   });
+  tenantAppendMany(tenantId, 'delivery_plans', planRows);
+  tenantAppendMany(tenantId, 'delivery_plan_items', itemRows);
 }
 
 /** แผนทั้งหมดของบิลพร้อมบรรทัด เรียงตามลำดับ · อ่านเฉพาะเมื่อบิลมีธง plan_rounds */
@@ -529,7 +537,7 @@ function saveDeliveryPlan(session, payload) {
       deleteRowsWhere(tenantSheet(tenantId, 'delivery_rounds'), 'order_id', order.record_id);
       order.ship_round_no = '';
     }
-    shipWritePlan(tenantId, order.record_id, v.plan, by);
+    shipWritePlan(tenantId, order.record_id, v.plan, by, parseInt(order.plan_rounds) > 0);
     order.plan_rounds = v.plan.length || '';
     var fields = { plan_rounds: v.plan.length || '', updated_at: now, updated_by: String(session.adminUserId || '') };
     if (cleared) { fields.ship_round_no = ''; fields.backorder_lines = 0; }

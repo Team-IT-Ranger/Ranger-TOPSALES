@@ -391,7 +391,7 @@ function recordSaleAdmin(session, payload) {
       price: 0, line_total: 0, is_free: 1
     });
   });
-  if (shipPrep.plan.length) shipWritePlan(tenantId, orderId, shipPrep.plan, session.displayName || session.username);
+  if (shipPrep.plan.length) shipWritePlan(tenantId, orderId, shipPrep.plan, session.displayName || session.username, false);   // บิลใหม่ ไม่มีของเดิมให้ลบ
   calc.appliedRules.forEach(function(r) {
     tenantAppend(tenantId, 'order_discounts', { record_id: tenantNextId(tenantId, 'order_discounts'), order_id: orderId, rule_id: r.ruleId, rule_name: r.ruleName, type: r.type, value: r.value, free_product_id: '', free_qty: '' });
   });

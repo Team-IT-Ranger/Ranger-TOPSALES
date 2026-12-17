@@ -652,9 +652,12 @@ function _saleDocNos(order) {
  * — พนักงานคนอื่นแตะใบที่ไม่ใช่ของตัวเองไม่ได้ แม้จะอยู่ตัวแทนเดียวกัน
  */
 function _mobileOwnOrder(user, orderCode) {
+  /* ★ เจาะแถวด้วย order_code (อ่านคอลัมน์เดียวก่อน) ไม่อ่านทะเบียนบิลทั้งตาราง — เดิมทุกครั้งที่กดยืนยัน/ยกเลิก/แก้ใบร่าง
+     อ่านทุกเซลล์ของ sales_orders (~50 คอลัมน์ × ทุกบิลที่ตัวแทนเคยขาย) เพื่อหาใบเดียว ยิ่งขายนานยิ่งช้า (ผู้ใช้แจ้ง 18 ธ.ค. 2026 "กดยืนยันช้า")
+     ตัวเดียวกับที่ getSaleDetail ใช้ · ใบที่ order_code ซ้ำกัน ตัวท้ายสุดชนะเหมือนเดิม */
   var found = null;
-  tenantObjects(user.tenantId, 'sales_orders').forEach(function(o) {
-    if (String(o.order_code) === String(orderCode) && String(o.sale_by) === String(user.lineUserId)) found = o;
+  tenantRowsWhere(user.tenantId, 'sales_orders', 'order_code', String(orderCode || '')).forEach(function(o) {
+    if (String(o.sale_by) === String(user.lineUserId)) found = o;
   });
   return found;
 }
@@ -676,7 +679,8 @@ function realOrderCodeFor(tenantId, order) {
 /** มือถือกดยืนยันว่าใบนี้ถูกต้องครบถ้วน → ส่งให้ศูนย์รับงาน */
 function confirmSalesOrder(user, payload) {
   ensureTenantSheetsCurrent(user.tenantId);
-  return _withDocLock(function() {
+  var confirmedRow = null;   // แถวหลังยืนยัน — ใช้ประกอบรายละเอียดบิลส่งกลับ (หลังปล่อยล็อก)
+  var res = _withDocLock(function() {
     var order = _mobileOwnOrder(user, (payload || {}).orderCode);
     if (!order) return { success: false, message: 'ไม่พบบิลนี้ หรือไม่ใช่บิลของท่าน' };
     var from = _soStatusOf(order);
@@ -695,10 +699,20 @@ function confirmSalesOrder(user, payload) {
        (ยกเลิกทีหลังก็หักคืนที่วันเดียวกัน ไม่งั้นยอดสองวันเพี้ยนพร้อมกัน) */
     bumpSalesDaily(user.tenantId, _dOnly(order.created_at), 1, parseFloat(order.total) || 0, orderExVat(order));
     // คืนเลขใหม่ไปด้วย — หน้าจอต้องใช้เลขนี้อ้างอิงต่อ (รหัสชั่วคราวใช้ไม่ได้อีกแล้ว)
+    confirmedRow = Object.assign({}, order, { status: SO_CONFIRMED, order_code: newCode });
     return { success: true, status: SO_CONFIRMED, statusLabel: SO_STATUS_LABELS[SO_CONFIRMED],
       orderCode: newCode, previousCode: order.order_code,
       message: 'ยืนยันแล้ว — เลขที่เอกสาร ' + newCode + ' ส่งให้ศูนย์รับงานเรียบร้อย' };
   });
+  /* ★ คืนรายละเอียดบิลใบใหม่ไปในคำขอเดียวกัน (18 ธ.ค. 2026 — ผู้ใช้แจ้งว่า "ยืนยันแล้วหมุนอีกรอบ")
+     เดิมหน้าจอยิง getSaleDetail ตามหลังอีกคำขอ (ค่าคงที่ ~2 วินาที + เปิดไฟล์ตัวแทนซ้ำ) ทั้งที่เซิร์ฟเวอร์เพิ่งอ่านบิลใบนี้อยู่ในมือ
+     ทำนอกล็อก (ล็อกถือสั้นที่สุด) · ประกอบไม่ได้ห้ามล้มการยืนยัน — หน้าจอตกไปดึงเองตามเดิมเมื่อไม่มี detail */
+  if (res && res.success && confirmedRow && typeof _saleDetailDto === 'function') {
+    try {
+      res.detail = _saleDetailDto(user, confirmedRow, tenantRowsWhere(user.tenantId, 'order_items', 'order_id', confirmedRow.record_id), _saleDetailLookup(user));
+    } catch (e) { Logger.log('confirmSalesOrder: ประกอบรายละเอียดบิลไม่สำเร็จ ' + e.message); }
+  }
+  return res;
 }
 
 /** มือถือยกเลิกใบของตัวเอง (ได้เฉพาะก่อนศูนย์รับงาน) — คืนยอดขายรายวันให้ด้วย

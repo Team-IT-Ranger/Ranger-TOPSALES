@@ -354,8 +354,25 @@ t.sales_orders.push({ record_id: 31, order_code: 'SO-M-2', customer_id: 1, total
   fulfillment_type: 'office_delivery', status: 'accepted', payment_status: 'unpaid', paid_amount: 0,
   sale_by: 'U-SALES-1', created_at: '2026-10-01 09:10:00' });
 
+/* ★ ยืนยันแล้วคืนรายละเอียดบิลใบใหม่ในคำขอเดียว (หน้าจอไม่ต้องยิง getSaleDetail ตามหลัง — ผู้ใช้แจ้งว่ายืนยันแล้วหมุนอีกรอบ 18 ธ.ค. 2026)
+   ตัวประกอบจริงอยู่ที่ 06_bootstrap.gs (ทดสอบใน test-mobile-sale-detail.js) — ที่นี่จำลองเพื่อดูว่า "ส่งแถวที่ยืนยันแล้ว" เข้าไปถูก และพังแล้วไม่ล้มการยืนยัน */
+const seenDto = [];
+ctx._saleDetailLookup = () => ({ lookup: true });
+ctx._saleDetailDto = (user, order, items, lookup) => { seenDto.push({ code: order.order_code, status: order.status, lookup: lookup.lookup }); return { success: true, order: { code: order.order_code, status: order.status } }; };
 let m = ctx.confirmSalesOrder(U1, { orderCode: 'SO-M-1' });
 eq('ร่าง → กดยืนยันได้', [m.success, row(30).status], [true, 'confirmed']);
+eq('★ ยืนยันแล้วคืน detail ของใบใหม่ (เลขจริง + สถานะ confirmed) ไม่ต้องยิงขอซ้ำ',
+  [m.detail && m.detail.order.code === m.orderCode, m.detail && m.detail.order.status, seenDto.length, seenDto[0] && seenDto[0].lookup], [true, 'confirmed', 1, true]);
+eq('  เลขที่ในรายละเอียดไม่ใช่รหัสชั่วคราวเดิม', /^DRAFT-/.test(m.detail.order.code), false);
+eq('  ยืนยันซ้ำ (ทำไปแล้ว) ไม่ประกอบ detail ซ้ำ', [ctx.confirmSalesOrder(U1, { orderCode: 'SO-M-1' }).detail, seenDto.length], [undefined, 1]);
+// ประกอบรายละเอียดไม่สำเร็จ ต้องไม่ทำให้การยืนยัน (ที่เขียนข้อมูลไปแล้ว) ล้มตาม
+t.sales_orders.push({ record_id: 32, order_code: 'SO-M-3', customer_id: 1, total: 100, payment_method: 'credit_term',
+  fulfillment_type: 'office_delivery', status: 'draft', payment_status: 'unpaid', paid_amount: 0,
+  sale_by: 'U-SALES-1', created_at: '2026-10-01 09:20:00' });
+ctx._saleDetailDto = () => { throw new Error('boom'); };
+const m3 = ctx.confirmSalesOrder(U1, { orderCode: 'SO-M-3' });
+eq('★ ประกอบ detail พัง → ยืนยันยังสำเร็จ (แค่ไม่มี detail ให้หน้าจอไปดึงเอง)', [m3.success, m3.detail, row(32).status], [true, undefined, 'confirmed']);
+delete ctx._saleDetailDto; delete ctx._saleDetailLookup;
 eq('  กดยืนยันซ้ำ ตอบว่าทำไปแล้ว ไม่ใช่ error', ctx.confirmSalesOrder(U1, { orderCode: 'SO-M-1' }).alreadyDone, true);
 fails('ใบที่ศูนย์รับงานแล้ว ยืนยันไม่ได้', ctx.confirmSalesOrder(U1, { orderCode: 'SO-M-2' }), /ยืนยันซ้ำไม่ได้/);
 fails('★ ใบของคนอื่น แตะไม่ได้แม้อยู่ตัวแทนเดียวกัน',

@@ -12,9 +12,9 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 67 ไฟล์ `.gs` | 22,046 |
+| Backend (Apps Script) | 67 ไฟล์ `.gs` | 22,067 |
 | แอดมิน (หน้าเว็บ) | `frontend-admin/` | 14,185 |
-| แอปมือถือ (LIFF) | `frontend-mobile/` | 4,251 |
+| แอปมือถือ (LIFF) | `frontend-mobile/` | 4,261 |
 | ตารางข้อมูล | 78 ชีตกลาง + 16 ชีตต่อตัวแทน |  |
 | Action | 21 มือถือ + 238 แอดมิน |  |
 
@@ -31,7 +31,7 @@
 | `04_auth.gs` | 266 | AUTH |
 | `05_router.gs` | 371 | ROUTER |
 | `06_bootstrap.gs` | 395 | BOOTSTRAP / DASHBOARD (Mobile App) |
-| `07_sales.gs` | 452 | SALES (Mobile App — Cash Van) |
+| `07_sales.gs` | 451 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
 | `09_visits.gs` | 31 | VISITS (Mobile App) |
 | `10_master_data.gs` | 449 | MASTER DATA |
@@ -58,7 +58,7 @@
 | `31_sales_rollup.gs` | 108 | สรุปยอดขายรายวัน (rollup) |
 | `32_admin_bootstrap.gs` | 37 | เปิดแอปแอดมินด้วยคำขอเดียว |
 | `33_customers.gs` | 309 | ทะเบียนลูกค้า (customer master) |
-| `34_sales_status.gs` | 977 | สถานะบิลขาย |
+| `34_sales_status.gs` | 991 | สถานะบิลขาย |
 | `35_idempotency.gs` | 84 | กันบันทึกซ้ำ (idempotency) |
 | `36_price_rules.gs` | 451 | สิทธิ์เข้าถึงชุดราคา (price list eligibility) |
 | `37_customer_bulk.gs` | 129 | จัดกลุ่มลูกค้าเป็นชุด (bulk assign) |
@@ -89,7 +89,7 @@
 | `62_blitz.gs` | 1,431 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
 | `63_app_installs.gs` | 44 | LOG การติดตั้งโปรแกรมแอปมือถือ (16 ธ.ค. 2026) |
 | `64_shop_locations.gs` | 153 | พิกัดร้านค้า (16 ธ.ค. 2026 — ใช้กับ "ร้านใกล้ฉัน" ในแอปมือถือ) |
-| `65_ship_split.gs` | 552 | ที่อยู่ส่งของ (ship-to) + แผนแยกส่ง (split ship) — 16 ธ.ค. 2026 |
+| `65_ship_split.gs` | 560 | ที่อยู่ส่งของ (ship-to) + แผนแยกส่ง (split ship) — 16 ธ.ค. 2026 |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -644,10 +644,10 @@
 | `.dev/test-pricing-engine.js` | หน่วย (ไม่ยิงเน็ต) | 415 |
 | `.dev/test-product-categories.js` | หน่วย (ไม่ยิงเน็ต) | 77 |
 | `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,083 |
-| `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 445 |
+| `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 471 |
 | `.dev/test-roles.js` | หน่วย (ไม่ยิงเน็ต) | 239 |
 | `.dev/test-sale-by-label.js` | หน่วย (ไม่ยิงเน็ต) | 76 |
-| `.dev/test-sales-status.js` | หน่วย (ไม่ยิงเน็ต) | 1,149 |
+| `.dev/test-sales-status.js` | หน่วย (ไม่ยิงเน็ต) | 1,166 |
 | `.dev/test-sales.js` | หน่วย (ไม่ยิงเน็ต) | 266 |
 | `.dev/test-sheet-cache.js` | หน่วย (ไม่ยิงเน็ต) | 114 |
 | `.dev/test-sheet-write-perf.js` | หน่วย (ไม่ยิงเน็ต) | 76 |

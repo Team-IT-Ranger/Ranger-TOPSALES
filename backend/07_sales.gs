@@ -262,9 +262,7 @@ function recordSale(user, payload) {
      เดินผ่าน recordSale ตัวเดิมทั้งเส้น จะได้ใช้การคิดราคา/ของแถม/ตรวจสิทธิ์ชุดเดียวกัน ไม่มีตรรกะที่สอง */
   var editing = null;
   if (payload.editOrderCode) {
-    tenantObjects(user.tenantId, 'sales_orders').forEach(function(o) {
-      if (String(o.order_code) === String(payload.editOrderCode) && String(o.sale_by) === String(user.lineUserId)) editing = o;
-    });
+    editing = _mobileOwnOrder(user, payload.editOrderCode);   // เจาะแถวเดียว ไม่อ่านทะเบียนบิลทั้งตาราง (ดู _mobileOwnOrder)
     if (!editing) return { success: false, message: 'ไม่พบใบสั่งขายที่จะแก้ หรือไม่ใช่บิลของท่าน' };
     if (SO_MOBILE_EDITABLE.indexOf(_soStatusOf(editing)) === -1) {
       return { success: false, message: 'ใบนี้อยู่ขั้น "' + SO_STATUS_LABELS[_soStatusOf(editing)] + '" แล้ว แก้ไขเองไม่ได้' };
@@ -364,7 +362,8 @@ function recordSale(user, payload) {
   });
   tenantAppendMany(user.tenantId, 'order_items', itemRows);
   // แผนแยกส่ง: เขียนใหม่ทุกครั้ง (แก้ใบร่างต้องล้างแผนเดิมด้วย) · ใบที่ไม่เคยมีแผนและไม่ได้วางแผนใหม่ ข้ามไปเลย ไม่เปิดตาราง
-  if (shipPrep.plan.length || (editing && parseInt(editing.plan_rounds) > 0)) shipWritePlan(user.tenantId, orderId, shipPrep.plan, user.displayName || user.lineUserId);
+  var hadPlan = !!(editing && parseInt(editing.plan_rounds) > 0);
+  if (shipPrep.plan.length || hadPlan) shipWritePlan(user.tenantId, orderId, shipPrep.plan, user.displayName || user.lineUserId, hadPlan);
   tenantAppendMany(user.tenantId, 'order_discounts', calc.appliedRules.map(function(r) {
     return { order_id: orderId, rule_id: r.ruleId, rule_name: r.ruleName, type: r.type, value: r.value, free_product_id: '', free_qty: '' };
   }));

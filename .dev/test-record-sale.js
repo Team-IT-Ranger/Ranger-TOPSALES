@@ -88,6 +88,8 @@ const ctx = {
   isStockProduct: p => !(p && String(p.is_stock) === 'FALSE'),
   getNextDocNumber: () => 'SO-TEST-0001',
   tenantObjects: (tid, n) => sheets[n].map(r => Object.assign({}, r)),
+  // ตัวจริง (34_sales_status.gs) เจาะแถวด้วย tenantRowsWhere — ที่นี่จำลองผลเดียวกัน: ใบของคนขายคนนี้ที่ order_code ตรง (ตัวท้ายชนะ)
+  _mobileOwnOrder: (user, code) => { let f = null; (sheets.sales_orders || []).forEach(o => { if (String(o.order_code) === String(code) && String(o.sale_by) === String(user.lineUserId)) f = Object.assign({}, o); }); return f; },
   // recordSale อ่านแถวบิลที่เพิ่งเขียนกลับมาเพื่อส่งให้ postCashSaleGl (52_cash_sales_gl.gs)
   tenantRowById: (tid, n, id) => (sheets[n] || []).filter(r => String(r.record_id) === String(id)).pop() || null,
   tenantAppend: (tid, n, row) => sheets[n].push(Object.assign({}, row)),
@@ -436,6 +438,30 @@ console.log('\n── ที่อยู่ส่งของ + แผนแย�
     sheets.delivery_plan_items.filter(x => String(x.product_id) === '101' && x.qty === 3).length], [true, 2, 4, 1]);
   r = ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', editOrderCode: code, items: items2 });
   eq('★ แก้ใบร่างโดยไม่ส่งแผน → ล้างแผนเดิมทิ้ง (ไม่ค้างแผนผีของใบที่ไม่แยกแล้ว)', [r.success, sheets.delivery_plans.length, sheets.delivery_plan_items.length, sheets.sales_orders[0].plan_rounds], [true, 0, 0, '']);
+
+  /* ★ ความเร็ว (18 ธ.ค. 2026 — เซลส์แจ้งว่ากดบันทึกแล้วช้ามาก): แต่ละการแตะชีตบน Apps Script ราว 0.3-0.5 วินาที
+     จำนวนครั้งที่แตะชีตของ "แผน" ต้องคงที่ ไม่ขึ้นกับจำนวนรอบ และบิลใหม่ต้องไม่เสียเวลาลบของเดิมที่ไม่มี */
+  {
+    const OPS = [];
+    const wrap = (name, fn) => { const o = ctx[name]; ctx[name] = function () { OPS.push(name + ':' + (arguments[0] && typeof arguments[0].getName === 'function' ? arguments[0].getName() : arguments[1])); return o.apply(this, arguments); }; return o; };
+    const orig = { n: wrap('tenantNextId'), a: wrap('tenantAppend'), m: wrap('tenantAppendMany'), d: wrap('deleteRowsWhere') };
+    const planOps = () => OPS.filter(x => /delivery_plan/.test(x));
+    const six = Array.from({ length: 6 }, (_, i) => ({ lines: [{ productId: 101, unitCode: 'PC', qty: i < 5 ? 0 : 4 }, { productId: 102, unitCode: 'PC', qty: i < 5 ? 0 : 2 }] }));
+    // 6 รอบ: ทุกรอบต้องมีของ ≥1 → ให้ 5 รอบแรกได้สินค้าอย่างละ 1 ไม่ได้ (ของมี 4/2) จึงใช้ 2 กับ 4 รอบเทียบจำนวนการแตะชีต
+    const mk = n => Array.from({ length: n }, (_, i) => ({ lines: [{ productId: 101, unitCode: 'PC', qty: i < n - 1 ? 1 : 4 - (n - 1) }, { productId: 102, unitCode: 'PC', qty: i === 0 ? 2 : 0 }] })).map((r, i) => (i === 0 ? r : { lines: r.lines.filter(l => l.qty > 0) }));
+    const run = n => { reset(); sheets.delivery_plans = []; sheets.delivery_plan_items = []; OPS.length = 0;
+      ctx._priceSaleCart = pricedTwo; const rr = ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', items: items2, splitPlan: mk(n) }); return { rr, ops: planOps().length, all: planOps() }; };
+    const r2 = run(2), r4 = run(4);
+    eq('แผน 2 รอบกับ 4 รอบบันทึกผ่านทั้งคู่', [r2.rr.success, r4.rr.success], [true, true]);
+    eq('★ จำนวนครั้งที่แตะชีตของแผนเท่ากันไม่ว่ากี่รอบ (ไม่เขียนทีละรอบ)', [r2.ops, r4.ops], [r2.ops, r2.ops]);
+    eq('  บิลใหม่: ไม่ลบอะไร · หาเลข 1 ครั้ง · เขียนก้อนเดียวต่อตาราง (แผน + บรรทัด)', [r4.all.filter(x => /^deleteRowsWhere/.test(x)).length, r4.all.filter(x => /^tenantNextId/.test(x)).length,
+      r4.all.filter(x => /^tenantAppendMany:delivery_plans$/.test(x)).length, r4.all.filter(x => /^tenantAppendMany:delivery_plan_items$/.test(x)).length, r4.all.filter(x => /^tenantAppend:/.test(x)).length], [0, 1, 1, 1, 0]);
+    // แก้ใบร่างที่เคยมีแผน → ต้องลบของเดิมจริง (2 ตาราง)
+    OPS.length = 0; const code2 = sheets.sales_orders[0].order_code;
+    ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', editOrderCode: code2, items: items2, splitPlan: mk(2) });
+    eq('แก้ใบร่างที่เคยมีแผน: ลบของเดิม 2 ตาราง แล้วเขียนใหม่', [planOps().filter(x => /^deleteRowsWhere/.test(x)).length, sheets.delivery_plans.length], [2, 2]);
+    ctx.tenantNextId = orig.n; ctx.tenantAppend = orig.a; ctx.tenantAppendMany = orig.m; ctx.deleteRowsWhere = orig.d;
+  }
 
   ctx.centralNextId = saved.cn; ctx.centralAppend = saved.ca; ctx.centralSheet = saved.cs; ctx.centralEnsureColumns = saved.ce;
 }

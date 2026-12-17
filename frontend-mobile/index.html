@@ -2887,7 +2887,10 @@ async function openSaleDetail(code, opt){
   $('sd-print').innerHTML = ''; LAST_SALE_DETAIL = null;   // ห้ามเหลือใบก่อนหน้าไว้ให้พิมพ์/ส่งผิดใบ
   scrollTo(0, 0);
   const seq = ++SD_SEQ; SD_OPEN = code;
-  if (opt && opt.changed) sdDrop(code);   // เพิ่งแก้ใบนี้เอง ห้ามโชว์ของเดิม
+  if (opt && opt.detail) {   // เซิร์ฟเวอร์ส่งรายละเอียดสดมาพร้อมผลการแก้ไขแล้ว (เช่น ยืนยันใบ) — แสดงเลย ไม่ยิงขอซ้ำ
+    sdSave({ [code]: opt.detail }); sdShow(opt.detail, false); return;
+  }
+  if (opt && opt.changed) sdDrop(code);   // เพิ่งแก้ใบนี้เองและไม่มีของสดให้ ห้ามโชว์ของเดิม
   const hit = sdGet(code), fresh = !!hit && Date.now() - hit.t < SD_FRESH_MS;
   if (hit) sdShow(hit.r, !fresh);
   else $('sd-body').innerHTML = sdPlaceholder(code);
@@ -3149,7 +3152,14 @@ async function confirmThisSale(code){
   const r = await api('confirmSalesOrder', { orderCode: code });
   toast(r.message || (r.success ? 'ยืนยันแล้ว' : 'ยืนยันไม่สำเร็จ'), !r.success);
   // ★ เลขที่เอกสารเพิ่งถูกออกให้ตอนยืนยัน — ต้องเปิดด้วยเลขใหม่ ไม่ใช่รหัสชั่วคราวเดิม
-  if (r.success) { sdDrop(code); refreshData(true); openSaleDetail(r.orderCode || code, { changed: true }); }
+  /* ★ ความเร็ว (18 ธ.ค. 2026 — ผู้ใช้แจ้งว่ายืนยันแล้วยังหมุนอีกสองรอบ): เดิมยิงตามหลังอีก 2 คำขอ — ดึงข้อมูลตั้งต้นทั้งก้อน (getBootstrap)
+     กับโหลดรายละเอียดบิลใหม่ · การยืนยันไม่เปลี่ยนสินค้า/ลูกค้า/สต็อก จึงไม่ต้องดึงข้อมูลตั้งต้นทันที (นัดเบื้องหลังเหมือนตอนบันทึกขาย)
+     และเซิร์ฟเวอร์ส่ง detail ของใบใหม่กลับมาให้ในคำขอเดียวกันแล้ว → เปิดหน้าบิลได้ทันทีโดยไม่ยิงเพิ่ม
+     (backend รุ่นเก่าไม่ส่ง detail → ตกไปโหลดเองเหมือนเดิม) */
+  if (r.success) {
+    sdDrop(code); refreshSoon();
+    openSaleDetail(r.orderCode || code, r.detail ? { detail: r.detail } : { changed: true });
+  }
 }
 /* แก้ไขร่าง = ยกเลิกใบเดิม แล้วยกรายการกลับเข้าตะกร้าให้แก้ต่อ (1 ต.ค. 2026)
    ★ ทำแบบนี้แทนการเขียน "แก้ไขบรรทัดบิล" ฝั่งมือถือทั้งชุด เพราะใบร่างยังไม่มีใครเห็นและยังไม่กันของ
