@@ -2572,7 +2572,7 @@ const baht = n => (parseFloat(n) || 0).toLocaleString('th-TH', {minimumFractionD
      3) action ที่สร้างของใหม่แนบ requestId ไปด้วย — เซิร์ฟเวอร์ทำครั้งเดียวต่อ id ถึงคำขอจะไปถึงสองรอบ
         (กรณีเน็ตหลุดหลังบันทึกสำเร็จแล้วผู้ใช้กดใหม่ — ชั้น 1-2 กันไม่ได้ ดู 35_idempotency.gs)
    เพิ่ม action ใหม่ที่เขียนข้อมูล = ใส่ใน MUTATING_ACTIONS ด้วยเสมอ ลืมแล้วไม่พัง แต่เสียการกันซ้ำเงียบๆ */
-const MUTATING_ACTIONS = new Set(['saveBlitzCampaign','saveBlitzTeam','saveBlitzMember','removeBlitzMember','issueBlitzTeamStock','returnBlitzTeamStock','recordSaleAdmin','cancelSalesOrderAdmin','updateSalesOrderStatus','ensureSaleDocNo','saveDeliveryRound',
+const MUTATING_ACTIONS = new Set(['saveBlitzCampaign','saveBlitzTeam','saveBlitzMember','removeBlitzMember','issueBlitzTeamStock','returnBlitzTeamStock','recordSaleAdmin','cancelSalesOrderAdmin','updateSalesOrderStatus','ensureSaleDocNo','saveDeliveryRound','saveDeliveryPlan','saveOrderShipTo','saveCustomerShipTo','setCustomerShipToActive',
   'addCustomerAdmin','updateCustomerAdmin','addCustomerGroup','addProduct','updateProduct','uploadProductImage',
   'createPriceList','clonePriceList','savePriceListLine','deletePriceListLine','savePriceListBillPromos',
   'setPriceListStatus','deletePriceList','importExpressProducts','importExpressCustomers',
@@ -4199,6 +4199,8 @@ async function openCustomerModal(id){
     plField('จังหวัด', '<select id="cm-province" onchange="custFillDistricts()">' + custProvinceOptions(c ? c.provinceId : '') + '</select>') +
     plField('อำเภอ', '<select id="cm-district">' + custDistrictOptions(c ? c.provinceId : '', c ? c.districtId : '') + '</select>') +
     plField('ที่อยู่จัดส่ง <span class="unit">(เว้นว่าง = ส่งตามที่อยู่ด้านบน)</span>', '<input id="cm-shipto" value="'+v('shipToAddress')+'">') +
+    (c ? '<div class="form-hint" style="margin:-4px 0 10px">ร้านที่ส่งของหลายสาขา/หลายจุด: <button type="button" class="btn btn-sm" onclick="openShipTos('+c.id+')">จัดการที่อยู่ส่ง / สาขา…</button> ' +
+         '<span class="unit">ลงทะเบียนครั้งเดียว เซลส์เลือกได้ทุกบิลและแยกส่งไปคนละสาขาได้</span></div>' : '') +
     '<div class="form-grid g2">' +
       plField('การชำระเงิน', '<select id="cm-paytype">'+sel([['cash','เงินสด'],['credit','เครดิต']], c?c.paymentType:'cash')+'</select>') +
       plField('เครดิต (วัน)', '<input id="cm-terms" type="number" min="0" max="365" value="'+v('paymentTermsDays', 0)+'">') +
@@ -5506,8 +5508,9 @@ function printParcelLabel(r, rv){
   ensureDocPrint().then(() => DocPrint.label({
     docNo: o.code, boxes: boxes, dateStr: (o.createdAt || '').substring(0, 10),
     from: { name: iss.name || '', phone: iss.phone || '', address: iss.address || '' },
-    to: { name: o.customer + (o.customerCode ? ' [' + o.customerCode + ']' : ''),
-      address: o.customerShipTo || o.customerAddress || '', phone: o.customerPhone || '' },
+    to: (() => { const d = sodShipDest(o, rv);   // ที่อยู่ส่งของรอบ/บิลก่อน ไม่มีค่อยใช้ที่อยู่ลูกค้า (65_ship_split.gs)
+      return { name: o.customer + (o.customerCode ? ' [' + o.customerCode + ']' : '') + (d.specific && d.name ? ' — ' + d.name : ''),
+        address: d.address, phone: d.phone || o.customerPhone || '' }; })(),
     summary: plines.length + ' รายการ' + (qtyText ? ' · ' + qtyText : '') + (rv ? ' · รอบที่ ' + rv.round.roundNo : ''),
     note: (rv && rv.lines.some(l => l.remain) ? 'บิลนี้แยกส่งหลายรอบ — กล่องชุดนี้คือรอบที่ ' + rv.round.roundNo + (o.note ? ' · ' + o.note : '') : (o.note || ''))
   }));
@@ -5571,6 +5574,7 @@ function renderSaleDelivery(dp){
   const roundRows = (dp.rounds || []).map(r =>
     '<tr><td class="mono-data">รอบ '+r.roundNo+'</td>' +
     '<td><span class="pill '+(DR_PILL[r.status]||'')+'">'+esc(r.statusLabel)+'</span></td>' +
+    '<td class="wrap" style="min-width:220px">'+sodShipCell(r)+'</td>' +
     '<td class="mono-data">'+esc(r.pickingNo || '-')+'</td>' +
     '<td class="mono-data">'+esc(r.deliveryOrderNo || '-')+'</td>' +
     /* ★ เอกสารเงินของรอบ (15 ต.ค. 2026) — ออกตามของที่ส่งจริงในรอบนั้น ของที่เหลือได้ใบใหม่รอบหน้า */
@@ -5600,6 +5604,7 @@ function renderSaleDelivery(dp){
       (dp.canSplit ? '<button class="btn btn-sm btn-primary" style="margin-left:auto" onclick="openSodSplit()">แยกของค้างส่ง…</button>'
         : '<span class="unit" style="margin-left:auto">แยกของค้างส่งได้ตอนใบอยู่ขั้น "'+esc(SO_LABELS.accepted)+'"</span>') +
     '</div>' +
+    sodShipLine(dp) +
     /* ★ สามกรณีคนละเรื่องกัน อย่ายุบเหลือสองข้อความ: "ของไม่พอ" (คลังขาด) ≠ "ของค้างส่ง" (คนเลือกกันไว้เอง
        หรือของเพิ่งเข้ามาหลังแยกรอบไปแล้ว) · ใบที่มีของค้างแต่ของในคลังพอ ถ้าขึ้นว่า "พอส่งครบทั้งใบ"
        จะขัดกับตัวเลขค้างส่งในตารางที่อยู่ข้างล่างบรรทัดนั้นเอง */
@@ -5619,10 +5624,10 @@ function renderSaleDelivery(dp){
         '<p class="form-hint">ทุกเอกสารของการส่งแยกตามรอบ — ใบจัดของ · ใบส่งสินค้า · <b>ใบกำกับภาษี</b> · <b>ใบแจ้งหนี้</b> ' +
         'ออกตามของที่ส่งจริงในรอบนั้น (ส่วนลดท้ายบิลเฉลี่ยตามสัดส่วน) · ของที่เหลือได้ใบใหม่เมื่อส่งรอบถัดไป ' +
         '· ใบเสร็จรับเงินยังเป็นใบเดียวของทั้งบิลตามการรับชำระ</p>' +
-        '<div class="table-wrap"><table><thead><tr><th>รอบ</th><th>สถานะ</th><th>ใบจัดของ</th><th>ใบส่งสินค้า</th>' +
+        '<div class="table-wrap"><table><thead><tr><th>รอบ</th><th>สถานะ</th><th>ส่งที่</th><th>ใบจัดของ</th><th>ใบส่งสินค้า</th>' +
         '<th>ใบกำกับภาษี</th><th>ใบแจ้งหนี้</th><th>ยอดของรอบ</th><th>ส่งเมื่อ</th><th>รายการ</th><th>พิมพ์</th></tr></thead>' +
         '<tbody>'+roundRows+'</tbody></table></div>'
-      : '') +
+      : '') + sodPendingPlans(dp) +
     '</div>';
 }
 
@@ -5668,6 +5673,255 @@ async function sodSplitSave(){
   toast(r.message || 'บันทึกรอบจัดส่งแล้ว');
   sodSnapDrop(currentSaleOrderId);
   openSaleOrderDetail(currentSaleOrderId);
+}
+
+/* ══════════ ที่อยู่ส่งของ + แผนแยกส่ง (65_ship_split.gs · 16 ธ.ค. 2026) ══════════
+   เซลส์วางแผนมาจากมือถือ — ที่นี่ศูนย์ดู/แก้ได้: ที่อยู่ส่งของบิล · ของแต่ละรอบ · แผนที่ยังรอ · วางแผนใหม่ทั้งชุด
+   ★ ยอดบิลไม่เปลี่ยนเลย · รอบเปิดทีละรอบตอนรับงาน/ส่งสำเร็จ (ศูนย์ไม่ต้องสร้างรอบเอง) */
+const sodShipList = () => (SOD_PLAN && SOD_PLAN.shipTos) || [];
+function shipOptsAdmin(sel, firstLabel){
+  return '<option value="">' + esc(firstLabel) + '</option>' +
+    sodShipList().map(s => '<option value="' + esc(s.id) + '"' + (String(sel) === String(s.id) ? ' selected' : '') + '>' + esc(s.name) + ' — ' + esc(s.address) + '</option>').join('') +
+    '<option value="__new"' + (sel === '__new' ? ' selected' : '') + '>＋ พิมพ์ที่อยู่อื่น…</option>';
+}
+function shipFieldsAdmin(p, c){
+  c = c || {};
+  return '<div class="form-grid g2">' +
+      plField('ชื่อสาขา/จุดส่ง', '<input id="' + p + '-name" value="' + esc(c.name || '') + '" placeholder="เช่น สาขาบางนา">') +
+      plField('ผู้ติดต่อ', '<input id="' + p + '-contact" value="' + esc(c.contact || '') + '">') +
+      plField('เบอร์โทร', '<input id="' + p + '-phone" value="' + esc(c.phone || '') + '">') +
+    '</div>' + plField('ที่อยู่ส่งของ', '<textarea id="' + p + '-addr" rows="2">' + esc(c.address || '') + '</textarea>') +
+    '<label class="toggle-row"><input type="checkbox" id="' + p + '-save"> จำที่อยู่นี้ไว้เป็นสาขาของร้าน (ใช้ซ้ำได้ทุกบิล)</label>';
+}
+/* อ่านค่าจากช่องเลือก/ช่องพิมพ์ → ข้อกำหนดที่ backend รับ (null = ไม่ระบุ) · ผิดคืน {error} */
+function shipSpecAdmin(selId, p){
+  const sel = document.getElementById(selId).value;
+  if (!sel) return null;
+  if (sel !== '__new') return { id: sel };
+  const g = k => (document.getElementById(p + '-' + k) || {}).value || '';
+  const address = g('addr').trim();
+  if (address.length < 6) return { error: 'ใส่ที่อยู่ส่งให้ครบ (อย่างน้อย 6 ตัวอักษร)' };
+  const save = !!(document.getElementById(p + '-save') || {}).checked;
+  if (save && !g('name').trim()) return { error: 'ตั้งชื่อสาขา/จุดส่งก่อนจำเป็นที่อยู่ของร้าน' };
+  return { name: g('name'), address: address, contact: g('contact'), phone: g('phone'), saveToCustomer: save };
+}
+function shipSelFromObj(s){ return s && s.id && sodShipList().some(x => String(x.id) === String(s.id)) ? String(s.id) : (s && s.address ? '__new' : ''); }
+
+/* บรรทัด "ส่งที่" ในหัวการ์ดการจัดส่ง + ปุ่มวางแผน */
+function sodShipLine(dp){
+  const s = dp.shipTo || {}, has = !!s.address;
+  const live = ['confirmed','pending_delivery','accepted','ready_to_ship','delivering'].indexOf(dp.status) !== -1;
+  const pend = (dp.pendingPlans || []).length;
+  return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px"><span class="unit">ที่อยู่ส่งของบิล:</span> ' +
+    (has ? '<b>' + esc((s.name ? s.name + ' — ' : '') + s.address) + '</b>' : '<span class="unit">ตามที่อยู่ลูกค้า (ปกติ)</span>') +
+    (live ? ' <button class="btn btn-sm btn-ghost" onclick="openSodShipTo(\'order\')">เปลี่ยน</button>' : '') +
+    (dp.canPlan ? '<button class="btn btn-sm" style="margin-left:auto" onclick="openSodPlan()">✂ ' + (pend || dp.hasRounds ? 'แก้แผนแยกส่ง…' : 'วางแผนแยกส่ง…') + '</button>' : '') + '</div>';
+}
+function sodShipCell(r){
+  const s = r.shipToEffective || {}, d = r.plannedDate ? ' · นัด ' + esc(r.plannedDate) : '';
+  return (s.address ? esc((s.name ? s.name + ' — ' : '') + s.address) : '<span class="unit">ตามที่อยู่บิล</span>') + d +
+    (r.status === 'open' ? ' <button class="btn btn-sm btn-ghost" onclick="openSodShipTo(\'round\',' + r.id + ')">แก้</button>' : '');
+}
+function sodPendingPlans(dp){
+  const pl = dp.pendingPlans || [];
+  if (!pl.length) return '';
+  return '<h3 style="margin:14px 0 0">แผนแยกส่งที่ยังไม่ถึงคิว (' + pl.length + ' ครั้ง)</h3>' +
+    '<p class="form-hint">เซลส์/ศูนย์วางไว้ — ระบบเปิดเป็นรอบจริง <b>ทีละรอบ</b> ทุกครั้งที่กด "จัดส่งสำเร็จ" ขณะยังมีของค้าง (พร้อมเลขใบจัดของ/ใบส่งสินค้าของรอบนั้น) · ยอดบิลไม่เปลี่ยน</p>' +
+    '<div class="table-wrap"><table><thead><tr><th>ครั้งที่</th><th>ส่งที่</th><th>วันนัด</th><th>รายการ</th><th></th></tr></thead><tbody>' +
+    pl.map(p => '<tr><td class="mono-data">' + p.seq + '</td><td class="wrap">' +
+      (p.shipTo && p.shipTo.address ? esc((p.shipTo.name ? p.shipTo.name + ' — ' : '') + p.shipTo.address) : '<span class="unit">ตามที่อยู่หลักของบิล</span>') + '</td>' +
+      '<td class="mono-data">' + esc(p.plannedDate || '-') + '</td>' +
+      '<td class="wrap">' + p.lines.map(l => esc(l.productCode || l.productName) + '×' + sodNum(l.qty) + ' ' + esc(l.unitCode || '')).join(' · ') + '</td>' +
+      '<td><button class="btn btn-sm btn-ghost" onclick="openSodShipTo(\'plan\',' + p.id + ')">แก้ที่อยู่</button></td></tr>').join('') + '</tbody></table></div>';
+}
+
+/* ── เปลี่ยนที่อยู่ส่ง (บิล / รอบที่ยังไม่ส่ง / แผนที่ยังรอ) ── */
+let SST = null;
+function openSodShipTo(target, targetId){
+  if (!SOD_PLAN) { toast('ยังไม่ได้ข้อมูลบิล ลองเปิดใบใหม่อีกครั้ง', true); return; }
+  let cur = {}, title = 'ที่อยู่ส่งของบิล', first = 'ตามที่อยู่ลูกค้า (ปกติ)';
+  if (target === 'round') { const r = SOD_PLAN.rounds.filter(x => String(x.id) === String(targetId))[0]; cur = (r && r.shipTo) || {}; title = 'ที่อยู่ส่งของรอบที่ ' + (r ? r.roundNo : ''); first = 'ตามที่อยู่หลักของบิล'; }
+  else if (target === 'plan') { const p = SOD_PLAN.pendingPlans.filter(x => String(x.id) === String(targetId))[0]; cur = (p && p.shipTo) || {}; title = 'ที่อยู่ส่งของแผนครั้งที่ ' + (p ? p.seq : ''); first = 'ตามที่อยู่หลักของบิล'; }
+  else cur = SOD_PLAN.shipTo || {};
+  SST = { target: target, targetId: targetId };
+  const sel0 = shipSelFromObj(cur);
+  plModal('<h3>เปลี่ยน' + esc(title) + '</h3>' +
+    '<p class="form-hint">เปลี่ยนแล้วใบจัดของ/ใบส่งสินค้า/ป้ายพัสดุที่พิมพ์ครั้งต่อไปใช้ที่อยู่ใหม่ · ใบที่พิมพ์ไปแล้วไม่เปลี่ยน · ไม่กระทบยอดเงินและใบกำกับภาษี (ออกในนามลูกค้า)</p>' +
+    plField('ส่งที่', '<select id="sst-sel" onchange="sstSel()">' + shipOptsAdmin(sel0, first) + '</select>') +
+    '<div id="sst-custom" style="display:' + (sel0 === '__new' ? '' : 'none') + '">' + shipFieldsAdmin('sst', cur) + '</div>' +
+    plModalActions('plBusy(sstSave)', '✓ บันทึกที่อยู่ส่ง'));
+}
+function sstSel(){ document.getElementById('sst-custom').style.display = document.getElementById('sst-sel').value === '__new' ? '' : 'none'; }
+async function sstSave(){
+  const spec = shipSpecAdmin('sst-sel', 'sst');
+  if (spec && spec.error) { plModalErr(spec.error); return; }
+  const r = await callApi('saveOrderShipTo', { id: currentSaleOrderId, target: SST.target, targetId: SST.targetId, shipTo: spec });
+  if (!r.success) { plModalErr(r.message); return; }
+  plModalClose(); toast(r.message || 'บันทึกแล้ว');
+  sodSnapDrop(currentSaleOrderId); openSaleOrderDetail(currentSaleOrderId);
+}
+
+/* ── วางแผนแยกส่งทั้งชุด ──
+   state อยู่ใน SODP แต่ค่าที่กำลังพิมพ์อยู่ในช่อง — sodpCollect() ดึงกลับเข้า state ก่อนวาดใหม่/บันทึกทุกครั้ง
+   (วาดใหม่ตอนเปลี่ยนจำนวนครั้ง/เปลี่ยนที่อยู่ ถ้าไม่ดึงก่อน ของที่พิมพ์ค้างไว้จะหาย) */
+let SODP = null;
+const sodpLines = () => (SOD_PLAN.lines || []).filter(l => !l.isFree).map(l => ({ key: l.productId + '|' + l.unitCode, pid: l.productId, unit: l.unitCode,
+  qty: l.ordered, name: (l.productCode ? l.productCode + ' ' : '') + l.productName }));
+function sodpQ(key, i){ return Math.max(0, parseInt((SODP.qty[key] || [])[i]) || 0); }
+function sodpRem(l){ let s = 0; for (let i = 0; i < SODP.n - 1; i++) s += sodpQ(l.key, i); return l.qty - s; }
+function sodpEven(){ SODP.qty = {}; sodpLines().forEach(l => { SODP.qty[l.key] = []; for (let i = 0; i < SODP.n - 1; i++) SODP.qty[l.key].push(Math.floor(l.qty / SODP.n)); }); }
+function openSodPlan(){
+  if (!SOD_PLAN) { toast('ยังไม่ได้ข้อมูลบิล ลองเปิดใบใหม่อีกครั้ง', true); return; }
+  const L = sodpLines();
+  if (!L.length) { toast('ใบนี้ไม่มีสินค้าที่คิดเงิน', true); return; }
+  // ของที่แผนเดิมวางไว้ = รอบที่ยังเปิดอยู่ + แผนที่ยังรอ (เรียงตามลำดับ) → ใช้เป็นค่าตั้งต้น
+  const ex = (SOD_PLAN.rounds || []).filter(r => r.status === 'open').map(r => ({ ship: r.shipTo, date: r.plannedDate, lines: (r.items || []).map(i => ({ productId: String(i.productId), unitCode: i.unitCode, qty: i.qty })) }))
+    .concat((SOD_PLAN.pendingPlans || []).map(p => ({ ship: p.shipTo, date: p.plannedDate, lines: p.lines })));
+  SODP = { n: Math.max(2, Math.min(6, ex.length || 2)), rounds: [], qty: {} };
+  for (let i = 0; i < 6; i++) {
+    const e = ex[i] || {}, s = e.ship || {};
+    SODP.rounds.push({ sel: shipSelFromObj(s), date: e.date || '', c: { name: s.name || '', address: s.address || '', contact: s.contact || '', phone: s.phone || '' } });
+  }
+  if (ex.length >= 2) {
+    L.forEach(l => { SODP.qty[l.key] = []; for (let i = 0; i < SODP.n - 1; i++)
+      SODP.qty[l.key].push((ex[i].lines || []).filter(x => String(x.productId) === String(l.pid) && x.unitCode === l.unit).reduce((s, x) => s + (x.qty || 0), 0)); });
+  } else sodpEven();
+  renderSodPlan();
+}
+function sodpCollect(){
+  if (!SODP || !document.getElementById('sodp-n')) return;
+  for (let i = 0; i < SODP.n; i++) {
+    const s = document.getElementById('sodp-sel-' + i); if (!s) continue;
+    SODP.rounds[i].sel = s.value;
+    SODP.rounds[i].date = (document.getElementById('sodp-date-' + i) || {}).value || '';
+    if (s.value === '__new') {
+      const g = k => (document.getElementById('sodp' + i + '-' + k) || {}).value || '';
+      SODP.rounds[i].c = { name: g('name'), address: g('addr'), contact: g('contact'), phone: g('phone'), save: !!(document.getElementById('sodp' + i + '-save') || {}).checked };
+    }
+  }
+  sodpLines().forEach((l, li) => { for (let i = 0; i < SODP.n - 1; i++) { const el = document.getElementById('sodp-q-' + li + '-' + i); if (el) (SODP.qty[l.key] = SODP.qty[l.key] || [])[i] = Math.max(0, parseInt(el.value) || 0); } });
+}
+function renderSodPlan(){
+  const L = sodpLines(), n = SODP.n;
+  let h = '<h3>วางแผนแยกส่ง</h3><p class="form-hint">แบ่งสินค้าเป็น ' + 'หลายครั้ง ส่งที่ไหน วันไหน · <b>ยอดบิลไม่เปลี่ยน</b> · ครั้งสุดท้ายคือส่วนที่เหลือ · ' +
+    'ระบบเปิดเป็นรอบจริงทีละรอบ (ครั้งที่ 1 เปิดทันทีถ้าใบอยู่ขั้นรับงาน) · แก้ได้ก่อนส่งของออกไป</p>' +
+    '<div style="display:flex;align-items:center;gap:10px;margin:8px 0"><b>ส่งกี่ครั้ง</b> ' +
+    '<button class="btn btn-sm" onclick="sodpN(-1)"' + (n <= 2 ? ' disabled' : '') + '>−</button><b id="sodp-n">' + n + '</b>' +
+    '<button class="btn btn-sm" onclick="sodpN(1)"' + (n >= 6 ? ' disabled' : '') + '>＋</button></div>';
+  for (let i = 0; i < n; i++) {
+    const r = SODP.rounds[i];
+    h += '<div class="form-card" style="margin-top:8px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>ครั้งที่ ' + (i + 1) + '</b>' +
+      '<label class="unit">วันนัด <input type="date" id="sodp-date-' + i + '" value="' + esc(r.date) + '"></label>' +
+      '<select id="sodp-sel-' + i + '" onchange="sodpSel()" style="flex:1;min-width:220px">' + shipOptsAdmin(r.sel, 'ตามที่อยู่หลักของบิล') + '</select></div>' +
+      (r.sel === '__new' ? '<div>' + shipFieldsAdmin('sodp' + i, r.c) + '</div>' : '') + '</div>';
+  }
+  h += '<div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>สินค้า</th><th>สั่ง</th>' +
+    Array.from({ length: n }, (_, i) => '<th>ครั้ง ' + (i + 1) + (i === n - 1 ? ' (เหลือ)' : '') + '</th>').join('') + '</tr></thead><tbody>' +
+    L.map((l, li) => '<tr><td class="wrap">' + esc(l.name) + '</td><td class="mono-data">' + sodNum(l.qty) + ' ' + esc(l.unit) + '</td>' +
+      Array.from({ length: n - 1 }, (_, i) => '<td><input type="number" min="0" step="1" style="width:72px" id="sodp-q-' + li + '-' + i + '" value="' + sodpQ(l.key, i) + '" oninput="sodpPaint()"></td>').join('') +
+      '<td class="mono-data"><b id="sodp-rem-' + li + '"></b></td></tr>').join('') + '</tbody></table></div>' +
+    '<div class="err" id="plm-err" style="margin-top:6px"></div>' +
+    '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn btn-sm btn-ghost" onclick="sodpClear()">ล้างแผน (ส่งทั้งใบ)</button>' +
+    '<span style="flex:1"></span><button class="btn" onclick="plModalClose()">ยกเลิก</button> <button class="btn btn-primary" id="plm-save" onclick="plBusy(sodpSave)">✓ บันทึกแผน</button></div>';
+  plModal(h); sodpPaint();
+}
+function sodpCheck(){
+  sodpCollect();
+  const L = sodpLines(), n = SODP.n;
+  for (const l of L) if (sodpRem(l) < 0) return { ok: false, msg: l.name + ' แยกเกินที่สั่ง (สั่ง ' + sodNum(l.qty) + ')' };
+  for (let i = 0; i < n; i++) {
+    if (!L.some(l => (i < n - 1 ? sodpQ(l.key, i) : sodpRem(l)) > 0)) return { ok: false, msg: 'ครั้งที่ ' + (i + 1) + ' ยังไม่มีสินค้า' };
+  }
+  return { ok: true };
+}
+function sodpPaint(){
+  sodpCollect();
+  sodpLines().forEach((l, li) => { const el = document.getElementById('sodp-rem-' + li); if (el) { const r = sodpRem(l); el.textContent = r; el.style.color = r < 0 ? 'var(--red,#C0392B)' : ''; } });
+  const ck = sodpCheck(); plModalErr(ck.ok ? '' : ck.msg);
+}
+function sodpN(d){ sodpCollect(); const n = Math.max(2, Math.min(6, SODP.n + d)); if (n === SODP.n) return; SODP.n = n; sodpEven(); renderSodPlan(); }
+function sodpSel(){ sodpCollect(); renderSodPlan(); }
+function sodpPayload(){
+  const L = sodpLines(), n = SODP.n, out = [];
+  for (let i = 0; i < n; i++) {
+    const spec = shipSpecAdmin('sodp-sel-' + i, 'sodp' + i);
+    if (spec && spec.error) return { error: 'ครั้งที่ ' + (i + 1) + ': ' + spec.error };
+    out.push({ shipTo: spec, plannedDate: SODP.rounds[i].date || '',
+      lines: L.map(l => ({ productId: l.pid, unitCode: l.unit, qty: i < n - 1 ? sodpQ(l.key, i) : sodpRem(l) })).filter(x => x.qty > 0) });
+  }
+  return { plan: out };
+}
+async function sodpSave(){
+  const ck = sodpCheck(); if (!ck.ok) { plModalErr(ck.msg); return; }
+  const p = sodpPayload(); if (p.error) { plModalErr(p.error); return; }
+  await sodpSend(p.plan);
+}
+async function sodpClear(){ if (!confirm('ล้างแผนแยกส่ง — ส่งทั้งใบเหมือนเดิม?')) return; await sodpSend([]); }
+async function sodpSend(plan){
+  const r = await callApi('saveDeliveryPlan', { id: currentSaleOrderId, splitPlan: plan });
+  if (!r.success) { plModalErr(r.message); return; }
+  plModalClose(); toast(r.message || 'บันทึกแผนแล้ว');
+  sodSnapDrop(currentSaleOrderId); openSaleOrderDetail(currentSaleOrderId);
+}
+
+/* ผู้รับ/สถานที่ส่งที่ใช้พิมพ์จริง: ของรอบ → ของบิล → ที่อยู่ลูกค้า */
+function sodShipDest(o, rv){
+  const rs = rv && rv.round && rv.round.shipToEffective;
+  const s = (rs && rs.address) ? rs : (o.shipTo && o.shipTo.address ? o.shipTo : null);
+  if (s) return { name: s.name || '', address: s.address + (s.contact ? ' · ผู้ติดต่อ ' + s.contact : ''), phone: s.phone || '', specific: true };
+  return { name: o.customerShipTo ? '' : 'ตามที่อยู่ลูกค้า', address: o.customerShipTo || o.customerAddress || '', phone: '', specific: false };
+}
+
+/* ══════════ ทะเบียนที่อยู่ส่ง/สาขาของลูกค้า (ในฟอร์มลูกค้า) ══════════ */
+let STO = { cid: null, rows: [], editId: '' };
+async function openShipTos(cid){
+  const tok = plModalWait('ที่อยู่ส่งของ / สาขา', 'กำลังโหลดทะเบียนที่อยู่ส่ง…');
+  const r = await callApi('listCustomerShipTos', { customerId: cid });
+  if (plModalStale(tok)) return;
+  if (!r.success) { plModalClose(); toast(r.message, true); return; }
+  STO = { cid: cid, rows: r.shipTos || [], editId: '', legacy: r.legacyShipTo || '' };
+  renderShipTos();
+}
+function renderShipTos(){
+  const c = custMasterCache.find(x => String(x.id) === String(STO.cid)) || {};
+  const e = STO.rows.find(x => String(x.id) === String(STO.editId)) || {};
+  plModal('<h3>ที่อยู่ส่งของ / สาขา — ' + esc(c.code || '') + ' ' + esc(c.fullName || c.name || '') + '</h3>' +
+    '<p class="form-hint">ร้านที่ให้ส่งของไปหลายสาขา: ลงทะเบียนที่นี่ครั้งเดียว เซลส์เลือกได้ทุกบิล และแยกส่งไปสาขาต่างกันได้ ' +
+    '(ที่อยู่ในบิลเป็นภาพนิ่ง แก้/ปิดที่นี่ไม่กระทบเอกสารที่ออกไปแล้ว) · สาขาที่เป็นนิติบุคคลคนละราย (เลขภาษีต่างกัน) ให้เปิดเป็นลูกค้าอีกราย' +
+    (STO.legacy ? '<br>ที่อยู่จัดส่งเดิมในฟอร์มลูกค้า: <b>' + esc(STO.legacy) + '</b> (ยังใช้เป็นค่าตั้งต้นเมื่อบิลไม่ได้เลือกสาขา)' : '') + '</p>' +
+    '<div class="table-wrap"><table><thead><tr><th>ชื่อ</th><th>ที่อยู่</th><th>ผู้ติดต่อ / โทร</th><th>ค่าเริ่มต้น</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
+    (STO.rows.length ? STO.rows.map(s => '<tr' + (s.isActive ? '' : ' style="opacity:.5"') + '><td>' + esc(s.name) + '</td><td class="wrap">' + esc(s.address) + '</td>' +
+      '<td class="wrap">' + esc([s.contact, s.phone].filter(Boolean).join(' · ') || '-') + '</td><td>' + (s.isDefault ? '✓' : '') + '</td>' +
+      '<td>' + (s.isActive ? 'ใช้งาน' : 'ปิด') + '</td><td><button class="btn btn-sm" onclick="stoEdit(' + s.id + ')">แก้</button> ' +
+      '<button class="btn btn-sm btn-ghost" onclick="stoToggle(' + s.id + ',' + (s.isActive ? 'false' : 'true') + ')">' + (s.isActive ? 'ปิดใช้งาน' : 'เปิดใช้งาน') + '</button></td></tr>').join('')
+      : '<tr class="empty-row"><td colspan="6">ยังไม่มีสาขา — เพิ่มด้านล่าง</td></tr>') + '</tbody></table></div>' +
+    '<h4 style="margin:12px 0 4px">' + (STO.editId ? 'แก้ไขจุดส่ง' : 'เพิ่มจุดส่งใหม่') + '</h4>' +
+    '<div class="form-grid g2">' +
+      plField('ชื่อสาขา/จุดส่ง', '<input id="sto-name" value="' + esc(e.name || '') + '" placeholder="เช่น สาขาบางนา">') +
+      plField('ผู้ติดต่อ', '<input id="sto-contact" value="' + esc(e.contact || '') + '">') +
+      plField('เบอร์โทร', '<input id="sto-phone" value="' + esc(e.phone || '') + '">') +
+    '</div>' + plField('ที่อยู่ส่งของ', '<textarea id="sto-addr" rows="2">' + esc(e.address || '') + '</textarea>') +
+    '<label class="toggle-row"><input type="checkbox" id="sto-def"' + (e.isDefault ? ' checked' : '') + '> ตั้งเป็นค่าเริ่มต้นของร้านนี้</label>' +
+    '<div class="form-actions" style="display:flex;gap:8px;margin-top:10px"><button class="btn" onclick="openCustomerModal(' + STO.cid + ')">← กลับไปฟอร์มลูกค้า</button>' +
+    (STO.editId ? '<button class="btn btn-ghost" onclick="STO.editId=\'\';renderShipTos()">ยกเลิกการแก้</button>' : '') +
+    '<span style="flex:1"></span><button class="btn btn-primary" id="plm-save" onclick="plBusy(stoSave)">✓ ' + (STO.editId ? 'บันทึกการแก้ไข' : 'เพิ่มจุดส่ง') + '</button></div><div class="err" id="plm-err" style="margin-top:6px"></div>');
+}
+function stoEdit(id){ STO.editId = String(id); renderShipTos(); }
+async function stoSave(){
+  const g = k => (document.getElementById('sto-' + k) || {}).value || '';
+  const r = await callApi('saveCustomerShipTo', { customerId: STO.cid, id: STO.editId || undefined, name: g('name'), address: g('addr'),
+    contactName: g('contact'), phone: g('phone'), isDefault: !!document.getElementById('sto-def').checked });
+  if (!r.success) { plModalErr(r.message); return; }
+  toast(r.message || 'บันทึกแล้ว'); STO.editId = '';
+  const re = await callApi('listCustomerShipTos', { customerId: STO.cid });
+  if (re.success) STO.rows = re.shipTos || [];
+  renderShipTos();
+}
+async function stoToggle(id, on){
+  const r = await callApi('setCustomerShipToActive', { id: id, active: on });
+  if (!r.success) { toast(r.message, true); return; }
+  const row = STO.rows.find(x => String(x.id) === String(id)); if (row) { row.isActive = on; if (!on) row.isDefault = false; }
+  renderShipTos();
 }
 
 /* ── ใบจัดของ/ใบส่งสินค้า "ของรอบนั้น" (พิมพ์ซ้ำได้ตลอด ได้ตัวเลขเดิมเสมอ) ──
@@ -6055,8 +6309,8 @@ async function printSaleDoc(r, kind, roundId){
       parties: [
         { label: 'ลูกค้า', name: o.customer, code: o.customerCode, address: o.customerAddress,
           taxId: o.customerTaxId, branchCode: o.customerTaxBranch, phone: o.customerPhone },
-        { label: kind === 'picking' ? 'จัดส่งที่' : 'สถานที่ส่งของ',
-          name: o.customerShipTo ? '' : 'ตามที่อยู่ลูกค้า', address: o.customerShipTo || o.customerAddress }
+        (() => { const d = sodShipDest(o, rv);   // ที่อยู่ส่งของรอบ → ของบิล → ลูกค้า (65_ship_split.gs)
+          return { label: kind === 'picking' ? 'จัดส่งที่' : 'สถานที่ส่งของ', name: d.name, address: d.address, phone: d.phone }; })()
       ],
       columns: cols, lines: lines, totals: totals,
       note: (rv && rv.lines.some(l => l.remain)

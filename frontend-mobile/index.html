@@ -576,6 +576,24 @@
     box-shadow:0 1px 0 rgba(255,255,255,.65) inset, 0 8px 14px -6px rgba(43,99,217,.7); }
   .sheet-bg{ position:fixed; inset:0; background:rgba(15,27,45,.45); z-index:80; display:flex; align-items:flex-end; justify-content:center; }
   .sheet{ background:var(--surface); width:100%; max-width:560px; border-radius:18px 18px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); max-height:92vh; overflow:auto; box-shadow:0 -10px 30px -12px rgba(15,27,45,.4); }
+  /* ที่อยู่ส่งของ + แยกส่ง (65_ship_split.gs) */
+  .ship-wrap{ margin-top:8px; padding:10px; border-radius:12px; background:var(--surface-2); border:1px solid var(--border); }
+  .ship-wrap .stack{ margin-top:8px; }
+  .addr-two{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .chk-row{ display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink-soft); }
+  .chk-row input{ width:auto; }
+  textarea.inp{ resize:vertical; min-height:56px; }
+  .split-round{ padding:12px; margin-top:10px; }
+  .split-line{ padding:8px 0; border-top:1px solid var(--border); }
+  .split-qtys{ display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+  .split-qtys label{ display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--ink-soft); flex:1; min-width:64px; }
+  .split-qtys input.inp{ text-align:center; padding:8px 4px; font-size:15px; }
+  .split-qtys .rem{ padding:8px 4px; text-align:center; font-size:15px; font-weight:700; background:var(--surface-2); border:1px solid var(--border); border-radius:10px; color:var(--ink); }
+  .split-qtys .rem.bad{ background:var(--red-soft); color:var(--red); }
+  .sheet .err{ color:var(--red); font-size:13px; min-height:1em; }
+  .sdoc-ship{ margin-top:4px; padding-top:4px; border-top:1px dashed #C9D6EE; }
+  .sdoc-plan{ margin:8px 0; padding:8px 10px; border-radius:10px; background:#F4F7FD; border:1px solid #DFE7F6; font-size:11.5px; line-height:1.5; }
+  .sdoc-plan div + div{ margin-top:3px; }
   .sheet h3{ font-size:16px; margin:0 0 4px; }
   .sheet .field{ margin-top:12px; }
 </style>
@@ -666,6 +684,8 @@
     <div id="ap-list" class="stack"></div>
   </div>
 </div>
+<!-- แผนแยกส่งหลายครั้ง (openSplit) -->
+<div class="sheet-bg hidden" id="split-sheet-bg" onclick="if(event.target===this)$('split-sheet-bg').classList.add('hidden');shipPaintSummary()"><div class="sheet" id="split-sheet"></div></div>
 <div class="sheet-bg hidden" id="ap-sheet-bg" onclick="if(event.target===this)apCloseSheet()"><div class="sheet" id="ap-sheet"></div></div>
 <!-- หน้าต่างเปิดร้านใหม่จากหน้าขาย: ว่างเปล่าไว้ก่อน ฟอร์ม #c-add ถูกย้ายเข้ามาตอนเปิด และย้ายกลับแท็บลูกค้าตอนปิด -->
 <div class="sheet-bg hidden" id="cust-sheet-bg" onclick="if(event.target===this)toggleAddCust(false)"><div class="sheet" id="cust-sheet"></div></div>
@@ -841,6 +861,16 @@
         <div class="field-row"><label for="s-deliv">วันนัดส่งโดยประมาณ</label>
           <input type="date" id="s-deliv" class="inp"></div>
       </div>
+      <!-- ★ ส่งที่ไหน + แยกส่งหลายครั้ง (16 ธ.ค. 2026 — เซลส์ขอ: ร้านสั่งใบเดียวแต่ให้ส่ง 2-3 ครั้ง ที่อยู่เดียวกันหรือต่างสาขา)
+           โผล่เฉพาะใบนัดส่ง · ว่าง = ส่งตามที่อยู่ร้านเหมือนเดิม · ดู shipSync/openSplit -->
+      <div id="s-ship-wrap" class="ship-wrap" style="display:none">
+        <div class="field-row"><label for="s-ship">ส่งที่</label>
+          <select class="inp" id="s-ship" onchange="shipSelChanged()"></select></div>
+        <div id="s-ship-custom" class="stack" style="display:none"></div>
+        <div class="row" style="margin-top:8px">
+          <button type="button" class="btn btn-sm" id="s-split-btn" onclick="openSplit()">✂ แยกส่งหลายครั้ง</button>
+          <span id="s-split-sum"></span></div>
+      </div>
     </div>
     <!-- ★ 2026-09-30 เจ้าของระบบสั่ง: แยก "หน้าเลือกสินค้า" ออกจาก "หน้าตะกร้า" ให้ชัดเจนเหมือนฝั่งแอดมิน
          (เดิมรายการสินค้าทั้งหมดกับของที่เลือกไว้ปนกันในลิสต์เดียว หาของที่เลือกไปแล้วไม่เจอ) — ยังแตะ +/− ไวเหมือนเดิม
@@ -1014,6 +1044,11 @@ let ME = { lineUserId: '', name: '', pictureUrl: '', role: '', tenantId: '' };
 let ID_TOKEN = '';           // LINE ID token — ไม่เก็บลง localStorage (อายุสั้นและเป็นข้อมูลยืนยันตัวตน)
 let IN_LIFF = false;         // เปิดผ่าน LIFF จริง (ไม่ใช่โหมดทดสอบ ?devLineUserId=)
 let DATA = { products: [], customers: [] };
+const UNIT_TH = { CT: 'ลัง', PK: 'แพ็ค', PC: 'ชิ้น' };
+const blankAddr = () => ({ name: '', address: '', contact: '', phone: '', save: false });
+let SHIP = { sel: '', c: blankAddr() };   // ที่อยู่ส่งหลักของบิล: '' = ตามที่อยู่ร้าน · <id> = จากทะเบียน · '__new' = พิมพ์เอง (65_ship_split.gs)
+let SPLIT = null;                         // แผนแยกส่ง { n, rounds:[{sel,c,date}], qty:{ 'pid|unit':[จำนวนครั้งที่ 1..n-1] } } · null = ไม่แยก
+let SHIP_CUST = -1;
 
 // เรียก backend — แนบ idToken ของ LINE ทุกครั้ง (backend ยืนยันกับ LINE แล้วใช้ sub เป็นตัวตนจริง)
 // text/plain เลี่ยง CORS preflight (ดู backend/README.md)
@@ -2709,7 +2744,7 @@ async function refreshData(silent){
   try {
     const r = await api('getBootstrap', {});
     if (!r.success) { if (!silent) toast(r.message, 'err'); return false; }
-    DATA = { products: r.products || [], customers: r.customers || [], blitz: r.blitz || null, blitzViewer: !!r.blitzViewer };
+    DATA = { products: r.products || [], customers: r.customers || [], shipTos: r.shipTos || {}, blitz: r.blitz || null, blitzViewer: !!r.blitzViewer };
     lsSet('boot_' + ME.lineUserId, { ts: Date.now(), data: DATA });
     LAST_REFRESH = Date.now();
     paintBlitzCards();
@@ -2921,6 +2956,8 @@ function saleDocParts(r){
   const info = (label, value) => value ? '<div class="sdoc-kv"><span>' + label + '</span><b>' + value + '</b></div>' : '';
   const branch = b => !b ? '' : /^0+$/.test(b) ? ' (สำนักงานใหญ่)' : ' (สาขา ' + esc(b) + ')';
   const coName = co && co.name ? co.name : [ME.name, ME.tenantId].filter(Boolean).join(' · ');
+  const planRows = shipDocLines(o);
+  const planHtml = planRows.length ? '<div class="sdoc-plan"><div class="sdoc-cap">กำหนดการส่งของ</div>' + planRows.map(x => '<div><b>ครั้งที่ ' + x.seq + '</b>' + (x.date ? ' · ' + esc(docDate(x.date)) : '') + (x.where ? ' · ส่งที่ ' + esc(x.where) : '') + '<br>' + esc(x.items) + '</div>').join('') + '</div>' : '';
   const head =
     '<div class="sdoc-head">' +
       (co && co.logoUrl ? '<img class="sdoc-logo" crossorigin="anonymous" alt="" src="' + esc(docLogoUrl(co.logoUrl)) + '" onerror="this.remove()">' : '') +
@@ -2934,18 +2971,20 @@ function saleDocParts(r){
     '<div class="sdoc-boxes">' +
       '<div class="sdoc-box"><div class="sdoc-cap">ลูกค้า</div><div class="sdoc-cust">' + esc(o.customer) + '</div>' +
         (o.customerAddress ? '<div>' + esc(o.customerAddress) + '</div>' : '') +
+        (o.shipTo && o.shipTo.address ? '<div class="sdoc-ship"><b>ส่งที่:</b> ' + esc((o.shipTo.name ? o.shipTo.name + ' — ' : '') + o.shipTo.address) + (o.shipTo.phone ? ' · โทร ' + esc(o.shipTo.phone) : '') + '</div>' : '') +
         (o.customerPhone ? '<div>โทร ' + esc(o.customerPhone) + '</div>' : '') +
         (o.customerTaxId ? '<div>เลขผู้เสียภาษี ' + esc(o.customerTaxId) + branch(o.customerBranch) + '</div>' : '') + '</div>' +
       '<div class="sdoc-box side">' +
         info('ชำระเงิน', o.paymentMethod === 'cash' ? 'เงินสด' : 'เครดิต') +
         info('นัดส่ง', o.requestedDeliveryDate ? esc(docDate(o.requestedDeliveryDate)) : '') +
-        info('การจัดส่ง', o.shipRoundNo > 1 ? 'ส่งแล้วบางส่วน' : '') +
+        info('การจัดส่ง', o.shipRoundNo > 1 ? 'ส่งแล้วบางส่วน' : (planRows.length ? 'แยกส่ง ' + planRows.length + ' ครั้ง' : '')) +
         info('รหัสลูกค้า', esc(o.customerCode || '')) +
         info('พนักงานขาย', esc(ME.name || '')) + '</div>' +
     '</div>';
   const headCont = () => '<div class="sdoc-title"><div><div class="sdoc-cap">' + esc(coName) + '</div><div class="sdoc-h small">ใบสั่งขาย (ต่อ)</div></div>' +
     '<div class="sdoc-no"><b>' + esc(showCode(o.code)) + '</b><div>' + esc(o.customer) + '</div></div></div><div style="height:10px"></div>';
   const foot =
+    planHtml +
     '<div class="sdoc-bottom">' +
       '<div class="sdoc-wordbox"><div class="sdoc-cap">จำนวนเงินตัวอักษร</div><div class="sdoc-words">' + bahtText(o.total) + '</div>' +
         (o.applyVat ? '<div class="sdoc-tnote">' + (exMode ? 'ราคาในตารางยังไม่รวมภาษีมูลค่าเพิ่ม' : 'ราคาในตารางรวมภาษีมูลค่าเพิ่มแล้ว') + '</div>' : '') + '</div>' +
@@ -3028,6 +3067,13 @@ function closeSaleDetail(){
   $('tab-saledetail').classList.remove('active');
   $('tab-' + TAB).classList.add('active');
 }
+/* กำหนดการส่งของที่เซลส์วางไว้ (ว่าง = ไม่ได้แยกส่ง) */
+function shipPlanCard(o){
+  const rows = shipDocLines(o); if (!rows.length) return '';
+  return '<div class="card stack" style="margin-top:10px"><b>แยกส่ง ' + rows.length + ' ครั้ง</b>' + rows.map(x =>
+    '<div class="split-line"><div><b>ครั้งที่ ' + x.seq + '</b>' + (x.date ? ' · ' + esc(docDate(x.date)) : '') + (x.used ? ' <span class="pill good">เปิดรอบแล้ว</span>' : '') + '</div>' +
+    '<div class="note">' + (x.where ? 'ส่งที่ ' + esc(x.where) : 'ส่งตามที่อยู่หลักของบิล') + '</div><div class="note">' + esc(x.items) + '</div></div>').join('') + '</div>';
+}
 function renderSaleDetail(r){
   const o = r.order;
   const items = r.items.filter(it => !it.isFree), free = r.items.filter(it => it.isFree);
@@ -3040,11 +3086,13 @@ function renderSaleDetail(r){
       (o.shipRoundNo > 1 ? '<div class="row"><span>การจัดส่ง</span><b style="color:#C2410C">ส่งแล้วบางส่วน · กำลังเตรียมรอบที่ ' + o.shipRoundNo + '</b></div>' : '') +
       /* สองบรรทัดนี้มีไว้ให้ลูกค้าถือเป็นหลักฐาน: ของจะมาวันไหน และส่งไปที่ไหน */
       (o.requestedDeliveryDate ? '<div class="row"><span>นัดส่งโดยประมาณ</span><b>' + esc(o.requestedDeliveryDate) + '</b></div>' : '') +
-      (o.customerAddress ? '<div class="row"><span>ที่อยู่จัดส่ง</span><span style="text-align:right">' + esc(o.customerAddress) + '</span></div>' : '') +
+      (o.shipTo && o.shipTo.address
+        ? '<div class="row"><span>ส่งที่</span><span style="text-align:right">' + esc((o.shipTo.name ? o.shipTo.name + ' — ' : '') + o.shipTo.address) + '</span></div>'
+        : (o.customerAddress ? '<div class="row"><span>ที่อยู่จัดส่ง</span><span style="text-align:right">' + esc(o.customerAddress) + '</span></div>' : '')) +
       '<div class="row"><span>ลูกค้า</span><span>' + esc(o.customer) + '</span></div>' +
       (o.customerPhone ? '<div class="row"><span>โทร</span><span>' + esc(o.customerPhone) + '</span></div>' : '') +
       '<div class="row"><span>ชำระเงิน</span><span>' + (o.paymentMethod === 'cash' ? 'เงินสด' : 'เครดิต') + '</span></div>' +
-    '</div>' +
+    '</div>' + shipPlanCard(o) +
     '<div class="card stack" style="margin-top:10px">' +
       // ★ 2026-09-30 (2) "ราคาก่อนภาษีเป็นตัวตั้งต้น" — มีราคาตั้ง (listBreakdown) โชว์ไม่รวมภาษีก่อน แล้วค่อยราคารวมภาษี
       items.map(it => { const lb = it.listBreakdown; var detail;
@@ -3127,7 +3175,7 @@ function exitEditMode(){
   const code = EDIT_ORDER_CODE;
   if (code && CART.length && !confirm('ออกจากการแก้ไขโดยไม่บันทึก?\nใบร่างเดิมจะยังอยู่เหมือนเดิม')) return;
   EDIT_ORDER_CODE = null;
-  CART = []; QUOTE = null; FREE_OFF = new Set();
+  CART = []; QUOTE = null; FREE_OFF = new Set(); shipReset();
   renderEditBanner(); renderProducts(); cartChanged();
   toast('ออกจากการแก้ไขแล้ว — ใบร่างเดิมยังอยู่');
 }
@@ -3145,6 +3193,7 @@ function editThisDraft(code){
   setFulfil(d.order.fulfillmentType === 'office_delivery' ? 'office' : 'immediate');
   const dv = $('s-deliv'); if (dv) dv.value = d.order.requestedDeliveryDate || '';
   syncDelivField();          // ใบเก่าที่ยังไม่เคยมีวันนัด → เติมค่าประมาณให้ ช่องจะได้ไม่ว่าง
+  shipSync(); shipRestore(d.order);   // คืนที่อยู่ส่ง + แผนแยกส่งที่เคยบันทึกไว้ (ต้องหลังตั้งร้าน/ตะกร้าแล้ว)
   renderEditBanner(); renderProducts(); cartChanged();
   toast('กำลังแก้ไข ' + code + ' — กดบันทึกเพื่อทับใบเดิม');
 }
@@ -3262,6 +3311,7 @@ function deliveryEta(from){
 function syncDelivField(){
   const show = OFFICE;
   const w = $('s-deliv-wrap'); if (w) w.style.display = show ? '' : 'none';
+  renderShipBox();
   const dv = $('s-deliv');
   if (show && dv && !dv.value) dv.value = deliveryEta();
 }
@@ -3408,6 +3458,7 @@ function setQty(pid, code, v){
 // เหมือนหน้าเปิดบิลขายฝั่งแอดมิน) เรียกซ้ำได้ทันทีโดยไม่ต้องรอ debounce
 function cartChanged(){
   renderCustDebt();
+  shipSync();                                  // เปลี่ยนร้านแล้วที่อยู่ส่ง/แผนของร้านเดิมต้องถูกล้าง
   QUOTE = null; renderCartBar();
   clearTimeout(quoteTimer);
   if (!CART.length || !navigator.onLine) return;
@@ -3541,10 +3592,11 @@ function renderCartBar(){
   }
   renderSellMode();
 }
-function clearCart(){ if (!confirm('ล้างตะกร้าทั้งหมด?')) return; CART = []; FREE_OFF = new Set(); SELL_MODE = 'pick'; renderProducts(); cartChanged(); }
+function clearCart(){ if (!confirm('ล้างตะกร้าทั้งหมด?')) return; SPLIT = null; CART = []; FREE_OFF = new Set(); SELL_MODE = 'pick'; renderProducts(); cartChanged(); }
 async function submitSale(){
   if (!CART.length) return;
   const btn = $('cb-save'); if (btn.disabled) return;
+  const shipErr = shipPreSave(); if (shipErr) { toast(shipErr, 'err'); return; }   // ที่อยู่/แผนไม่ผ่าน → ไม่ยิงเซิร์ฟเวอร์
   const label = btn.innerHTML;   // เก็บ innerHTML เพราะปุ่มมีไอคอน SVG อยู่ข้างใน
   pressBusy(btn, true);
   const shopId = Number($('s-cust').value) || 0, shopName = custName(shopId);   // afterSale เคลียร์ร้านที่เลือก — จดไว้ก่อนเพื่อบอกในข้อความว่าบิลนี้ลงร้านไหน
@@ -3562,6 +3614,7 @@ async function submitSale(){
       latitude: gps.lat, longitude: gps.lng, googleMap: gps.map, savedAt: new Date().toISOString(),
       // สร้างครั้งเดียวต่อ "ความตั้งใจจะบันทึกหนึ่งบิล" — ส่งใหม่/ส่งจากคิวใช้ค่าเดิม เซิร์ฟเวอร์จึงบันทึกใบเดียว
       requestId: newRequestId() };
+    Object.assign(sale, shipSalePayload());   // ที่อยู่ส่ง + แผนแยกส่ง (เฉพาะใบนัดส่ง)
     if (!navigator.onLine) {
       const q = loadQueue(); q.push(sale); saveQueue(q);
       afterSale(); toast('ไม่มีสัญญาณ — เก็บบิลเข้าคิวแล้ว (' + q.length + ' บิลรอส่ง)', 'ok');
@@ -3612,6 +3665,7 @@ function afterSale(){
      (ขายรัวๆ แบบ BLITZ เสี่ยงที่สุด) · ล้างคำค้น + กลับไป "ลูกค้าทั่วไป" · วิธีชำระ/วิธีส่งของคงเดิม (คนขายมักขายแบบเดียวกันต่อเนื่อง)
      · เปิดคีย์บอร์ดเองเฉพาะเครื่องที่มีเมาส์ — บนมือถือคีย์บอร์ดที่เด้งขึ้นมาจะบังข้อความยืนยันบิล */
   $('s-cust-q').value = ''; renderCustSelect(); $('s-cust').value = '0'; renderCustDebt();
+  shipReset();              // บิลถัดไปเริ่มจากที่อยู่ตามร้าน ไม่ติดแผนของบิลก่อน
   if (TAB === 'sell') {
     scrollTo(0, 0);
     if (window.matchMedia && matchMedia('(pointer:fine)').matches) $('s-cust-q').focus();
@@ -3627,6 +3681,187 @@ function refreshSoon(){
   if (refreshTimer) return;                                      // มีนัดอยู่แล้ว — ไม่ต้องนัดซ้ำ
   const wait = Math.max(30000, 180000 - (Date.now() - LAST_REFRESH));
   refreshTimer = setTimeout(() => { refreshTimer = null; if (navigator.onLine) refreshData(true); }, wait);
+}
+
+/* ══════════════ ที่อยู่ส่งของ + แยกส่งหลายครั้ง (65_ship_split.gs · 16 ธ.ค. 2026) ══════════════
+   เซลส์กำหนดตอนเปิดบิล: (1) ส่งที่ไหน — ตามที่อยู่ร้าน / สาขาในทะเบียน / พิมพ์ที่อยู่อื่น
+   (2) แยกส่งกี่ครั้ง ครั้งละอะไร ไปที่ไหน วันไหน · ยอดบิลไม่เปลี่ยน · ศูนย์เปิดรอบตามแผนทีละรอบเมื่อรับงาน
+   ★ ผลรวมต่อสินค้าของทุกครั้งต้องเท่ากับที่สั่งเป๊ะ — ครั้งสุดท้ายคือ "ที่เหลือ" คิดให้เอง กันแผนที่ไม่ครบ */
+const shipCustId = () => Number($('s-cust').value) || 0;
+const shipListFor = () => (DATA.shipTos && DATA.shipTos[String(shipCustId())]) || [];
+const shortAddr = a => { a = String(a || ''); return a.length > 36 ? a.slice(0, 34) + '…' : a; };
+
+function shipOptions(sel, firstLabel){
+  return '<option value="">' + esc(firstLabel) + '</option>' +
+    shipListFor().map(s => '<option value="' + esc(s.id) + '"' + (String(sel) === String(s.id) ? ' selected' : '') + '>' + esc(s.name) + ' — ' + esc(shortAddr(s.address)) + '</option>').join('') +
+    '<option value="__new"' + (sel === '__new' ? ' selected' : '') + '>＋ พิมพ์ที่อยู่อื่น…</option>';
+}
+/* ช่องกรอกที่อยู่เฉพาะกิจ — h = ชื่อฟังก์ชันรับ (ฟิลด์, ค่า) · ไม่วาดใหม่ตอนพิมพ์ (โฟกัสจะหลุด) */
+function addrFields(c, h){
+  const inp = (k, ph) => '<input class="inp" placeholder="' + ph + '" value="' + esc(c[k]) + '" oninput="' + h + '(\'' + k + '\',this.value)">';
+  return inp('name', 'ชื่อสาขา/จุดส่ง (เช่น สาขาบางนา)') +
+    '<textarea class="inp" rows="2" placeholder="ที่อยู่ส่งของ" oninput="' + h + '(\'address\',this.value)">' + esc(c.address) + '</textarea>' +
+    '<div class="addr-two">' + inp('contact', 'ผู้ติดต่อ') + inp('phone', 'เบอร์โทร') + '</div>' +
+    (shipCustId() ? '<label class="chk-row"><input type="checkbox"' + (c.save ? ' checked' : '') + ' onchange="' + h + '(\'save\',this.checked)"> จำที่อยู่นี้ไว้เป็นสาขาของร้าน</label>' : '');
+}
+function shipSpec(sel, c){
+  if (!sel) return null;
+  if (sel === '__new') {
+    const a = String(c.address || '').trim();
+    return a ? { name: c.name, address: a, contact: c.contact, phone: c.phone, saveToCustomer: !!c.save } : null;
+  }
+  return { id: sel };
+}
+function shipSpecError(sel, c, who){
+  if (sel !== '__new') return '';
+  const a = String(c.address || '').trim();
+  if (!a) return who + 'ใส่ที่อยู่ส่ง หรือเลือกจากรายการ';
+  if (a.length < 6) return who + 'ที่อยู่ส่งสั้นเกินไป';
+  if (c.save && !String(c.name || '').trim()) return who + 'ตั้งชื่อสาขา/จุดส่งก่อนจำเป็นที่อยู่ของร้าน';
+  return '';
+}
+
+/* ── ที่อยู่ส่งหลัก (ในหน้าขาย) ── */
+function renderShipBox(){
+  const wrap = $('s-ship-wrap'); if (!wrap) return;
+  wrap.style.display = OFFICE ? '' : 'none';
+  const sel = $('s-ship'); if (sel) sel.innerHTML = shipOptions(SHIP.sel, 'ตามที่อยู่ร้าน (ปกติ)');
+  const cu = $('s-ship-custom');
+  if (cu) { cu.style.display = SHIP.sel === '__new' ? '' : 'none'; cu.innerHTML = SHIP.sel === '__new' ? addrFields(SHIP.c, 'shipCustomSet') : ''; }
+  shipPaintSummary();
+}
+function shipSelChanged(){ SHIP.sel = $('s-ship').value; renderShipBox(); }
+function shipCustomSet(k, v){ SHIP.c[k] = v; }
+/* เปลี่ยนร้านแล้วต้องล้าง: ที่อยู่ในทะเบียนเป็นของร้านเดิม เลือกค้างไว้แล้วบิลจะไปส่งผิดร้าน */
+function shipSync(){
+  const id = shipCustId();
+  if (id !== SHIP_CUST) { SHIP_CUST = id; SHIP = { sel: '', c: blankAddr() }; SPLIT = null; renderShipBox(); }
+  else shipPaintSummary();
+}
+function shipReset(){ SHIP_CUST = -1; shipSync(); }
+function shipPaintSummary(){
+  const b = $('s-split-btn'), s = $('s-split-sum'); if (!b || !s) return;
+  b.disabled = !CART.length;
+  if (!SPLIT) { b.innerHTML = '✂ แยกส่งหลายครั้ง'; s.innerHTML = ''; return; }
+  const ck = splitCheck();
+  b.innerHTML = '✂ แก้แผนแยกส่ง';
+  s.innerHTML = '<span class="pill ' + (ck.ok ? 'ok' : 'bad') + '">แยกส่ง ' + SPLIT.n + ' ครั้ง' + (ck.ok ? '' : ' · ⚠ ' + esc(ck.msg)) + '</span>';
+}
+
+/* ── แผนแยกส่ง ── */
+function splitLines(){
+  return CART.map(c => { const p = prodById(c.productId);
+    return { key: c.productId + '|' + c.unitCode, pid: c.productId, unit: c.unitCode, qty: c.qty,
+      name: (p ? (p.code ? p.code + ' ' : '') + p.name : String(c.productId)), unitLabel: p ? unitOf(p, c.unitCode).unitLabel : (UNIT_TH[c.unitCode] || c.unitCode) }; });
+}
+const spQ = (key, i) => { const a = SPLIT.qty[key] || []; return Math.max(0, parseInt(a[i]) || 0); };
+const spRem = l => { let s = 0; for (let i = 0; i < SPLIT.n - 1; i++) s += spQ(l.key, i); return l.qty - s; };
+/* ค่าเริ่มต้น = แบ่งเท่าๆ กัน (ครั้งสุดท้ายรับเศษ) — ดีกว่าเริ่มจากศูนย์ ผู้ใช้แก้แค่จุดที่ต่าง */
+function splitEven(){
+  SPLIT.qty = {};
+  splitLines().forEach(l => { SPLIT.qty[l.key] = []; for (let i = 0; i < SPLIT.n - 1; i++) SPLIT.qty[l.key].push(Math.floor(l.qty / SPLIT.n)); });
+}
+function splitCheck(){
+  if (!SPLIT) return { ok: true };
+  const L = splitLines(), n = SPLIT.n;
+  for (const l of L) if (spRem(l) < 0) return { ok: false, msg: l.name + ' แยกเกินที่สั่ง (สั่ง ' + l.qty + ')' };
+  for (let i = 0; i < n; i++) {
+    const has = L.some(l => (i < n - 1 ? spQ(l.key, i) : spRem(l)) > 0);
+    if (!has) return { ok: false, msg: 'ครั้งที่ ' + (i + 1) + ' ยังไม่มีสินค้า' };
+    const e = shipSpecError(SPLIT.rounds[i].sel, SPLIT.rounds[i].c, 'ครั้งที่ ' + (i + 1) + ': ');
+    if (e) return { ok: false, msg: e };
+  }
+  return { ok: true };
+}
+function splitPayload(){
+  const L = splitLines(), n = SPLIT.n;
+  return SPLIT.rounds.slice(0, n).map((r, i) => ({
+    shipTo: shipSpec(r.sel, r.c), plannedDate: r.date || '',
+    lines: L.map(l => ({ productId: l.pid, unitCode: l.unit, qty: i < n - 1 ? spQ(l.key, i) : spRem(l) })).filter(x => x.qty > 0) }));
+}
+function openSplit(){
+  if (!CART.length) { toast('เลือกสินค้าก่อนแล้วค่อยแยกส่ง', 'err'); return; }
+  if (!SPLIT) {
+    SPLIT = { n: 2, rounds: [], qty: {} };
+    for (let i = 0; i < 6; i++) SPLIT.rounds.push({ sel: '', c: blankAddr(), date: '' });
+    splitEven();
+  }
+  renderSplit(); $('split-sheet-bg').classList.remove('hidden');
+}
+function renderSplit(){
+  const L = splitLines(), n = SPLIT.n;
+  let h = '<h3>แยกส่งหลายครั้ง</h3><p class="note">ยอดบิลเท่าเดิม — แค่แบ่งว่าส่งอะไร ที่ไหน วันไหน · ครั้งสุดท้ายคือส่วนที่เหลือ</p>' +
+    '<div class="row" style="margin:10px 0"><b>ส่งกี่ครั้ง</b><span style="display:flex;align-items:center;gap:10px">' +
+    '<button class="btn btn-sm" onclick="splitN(-1)"' + (n <= 2 ? ' disabled' : '') + '>−</button><b style="min-width:22px;text-align:center">' + n + '</b>' +
+    '<button class="btn btn-sm" onclick="splitN(1)"' + (n >= 6 ? ' disabled' : '') + '>＋</button></span></div>';
+  for (let i = 0; i < n; i++) {
+    const r = SPLIT.rounds[i];
+    h += '<div class="card stack split-round"><div class="row"><b>ครั้งที่ ' + (i + 1) + '</b>' +
+      '<input type="date" class="inp" style="max-width:150px;padding:6px 8px" value="' + esc(r.date) + '" onchange="splitDate(' + i + ',this.value)"></div>' +
+      '<select class="inp" onchange="splitSel(' + i + ',this.value)">' + shipOptions(r.sel, 'ตามที่อยู่หลักของบิล') + '</select>' +
+      (r.sel === '__new' ? '<div class="stack">' + addrFields(r.c, 'splitCustomSet' + i) + '</div>' : '') + '</div>';
+  }
+  h += '<div class="card stack split-round"><b>แบ่งสินค้าแต่ละครั้ง</b>' + L.map((l, li) => {
+    let cells = '';
+    for (let i = 0; i < n - 1; i++) cells += '<label>ครั้ง ' + (i + 1) + '<input type="number" class="inp" min="0" step="1" inputmode="numeric" value="' + spQ(l.key, i) + '" oninput="splitQty(' + li + ',' + i + ',this.value)"></label>';
+    cells += '<label>ครั้ง ' + n + ' (ที่เหลือ)<span class="rem" id="sp-rem-' + li + '"></span></label>';
+    return '<div class="split-line"><div>' + esc(l.name) + ' <span class="note">สั่ง ' + l.qty + ' ' + esc(l.unitLabel) + '</span></div><div class="split-qtys">' + cells + '</div></div>';
+  }).join('') + '</div>' +
+    '<div id="sp-err" class="err" style="margin-top:8px"></div>' +
+    '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn" onclick="splitClear()">ไม่แยกส่ง</button><button class="btn btn-primary" style="flex:1" onclick="splitDone()">ตกลง</button></div>';
+  $('split-sheet').innerHTML = h; splitPaint();
+}
+function splitPaint(){
+  splitLines().forEach((l, li) => { const el = $('sp-rem-' + li); if (!el) return; const r = spRem(l); el.textContent = r; el.classList.toggle('bad', r < 0); });
+  const ck = splitCheck(), e = $('sp-err'); if (e) e.textContent = ck.ok ? '' : ck.msg;
+}
+function splitN(d){ const n = Math.max(2, Math.min(6, SPLIT.n + d)); if (n === SPLIT.n) return; SPLIT.n = n; splitEven(); renderSplit(); }
+function splitQty(li, i, v){ const l = splitLines()[li]; (SPLIT.qty[l.key] = SPLIT.qty[l.key] || [])[i] = Math.max(0, parseInt(v) || 0); splitPaint(); }
+function splitDate(i, v){ SPLIT.rounds[i].date = v; }
+function splitSel(i, v){ SPLIT.rounds[i].sel = v; renderSplit(); }
+for (let i = 0; i < 6; i++) window['splitCustomSet' + i] = (k, v) => { SPLIT.rounds[i].c[k] = v; };
+function splitClear(){ SPLIT = null; $('split-sheet-bg').classList.add('hidden'); shipPaintSummary(); }
+function splitDone(){
+  const ck = splitCheck(); if (!ck.ok) { toast(ck.msg, 'err'); return; }
+  $('split-sheet-bg').classList.add('hidden'); shipPaintSummary();
+}
+/* บันทึกบิลได้ก็ต่อเมื่อที่อยู่/แผนผ่านครบ — ไม่ปล่อยให้เซิร์ฟเวอร์ปฏิเสธทีหลัง (ออฟไลน์เข้าคิวไปแล้วค่อยเด้งกลับจะแก้ยาก) */
+function shipPreSave(){
+  if (!OFFICE) return '';
+  const e = shipSpecError(SHIP.sel, SHIP.c, ''); if (e) return e;
+  const ck = splitCheck(); if (!ck.ok) return 'แผนแยกส่ง: ' + ck.msg;
+  return '';
+}
+function shipSalePayload(){
+  if (!OFFICE) return {};
+  return { shipTo: shipSpec(SHIP.sel, SHIP.c) || undefined, splitPlan: SPLIT ? splitPayload() : undefined };
+}
+/* แก้ใบร่าง: คืนที่อยู่ส่ง + แผนที่เคยบันทึกไว้เข้ามาในหน้าขาย */
+function shipRestore(o){
+  SHIP = { sel: '', c: blankAddr() }; SPLIT = null;
+  const st = (o && o.shipTo) || {};
+  if (st.id && shipListFor().some(x => String(x.id) === String(st.id))) SHIP.sel = String(st.id);
+  else if (st.address) { SHIP.sel = '__new'; SHIP.c = { name: st.name || '', address: st.address, contact: st.contact || '', phone: st.phone || '', save: false }; }
+  const sp = ((o && o.splitPlan) || []).filter(p => p.status !== 'cancelled');
+  if (sp.length >= 2) {
+    SPLIT = { n: sp.length, rounds: [], qty: {} };
+    for (let i = 0; i < 6; i++) {
+      const p = sp[i], r = { sel: '', c: blankAddr(), date: p ? (p.plannedDate || '') : '' };
+      if (p && p.shipTo && p.shipTo.id && shipListFor().some(x => String(x.id) === String(p.shipTo.id))) r.sel = String(p.shipTo.id);
+      else if (p && p.shipTo && p.shipTo.address) { r.sel = '__new'; r.c = { name: p.shipTo.name || '', address: p.shipTo.address, contact: p.shipTo.contact || '', phone: p.shipTo.phone || '', save: false }; }
+      SPLIT.rounds.push(r);
+    }
+    splitLines().forEach(l => { SPLIT.qty[l.key] = [];
+      for (let i = 0; i < SPLIT.n - 1; i++) SPLIT.qty[l.key].push(sp[i].lines.filter(x => String(x.productId) === String(l.pid) && x.unitCode === l.unit).reduce((s, x) => s + x.qty, 0)); });
+  }
+  renderShipBox();
+}
+/* แสดงที่อยู่ส่ง + แผนในหน้ารายละเอียดบิล / ใบสั่งขายที่ส่งร้าน */
+function shipDocLines(o){
+  const plan = (o.splitPlan || []).filter(p => p.status !== 'cancelled');
+  return plan.map(p => ({ seq: p.seq, where: p.shipTo && p.shipTo.address ? ((p.shipTo.name ? p.shipTo.name + ' — ' : '') + p.shipTo.address) : '',
+    date: p.plannedDate || '', used: p.status === 'used',
+    items: p.lines.map(x => (x.productCode || x.productName) + ' × ' + x.qty + ' ' + (UNIT_TH[x.unitCode] || x.unitCode)).join(', ') }));
 }
 
 /* ══════════════ สต็อก ══════════════ */

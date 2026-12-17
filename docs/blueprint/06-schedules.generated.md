@@ -2,7 +2,7 @@
      เพิ่ม action / ตาราง / โมดูล / เอกสารใหม่แล้ว รันตัวนี้ซ้ำ แบบจะตามเอง -->
 # แผ่น 06 — รายการประกอบแบบ (สร้างจากโค้ด)
 
-> สร้างเมื่อ 2026-12-16 จากโค้ดใน repo นี้ · `node .dev/gen-blueprint.js` เพื่อสร้างใหม่
+> สร้างเมื่อ 2026-12-17 จากโค้ดใน repo นี้ · `node .dev/gen-blueprint.js` เพื่อสร้างใหม่
 > · `node .dev/gen-blueprint.js --check` เพื่อเช็คว่าแบบยังตรงกับโค้ดอยู่
 
 แผ่นนี้ตอบคำถาม **"มีอะไรอยู่บ้าง"** · ส่วน **"ทำไมและห้ามแตะอะไร"** อยู่ในแผ่น
@@ -12,11 +12,11 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 66 ไฟล์ `.gs` | 21,385 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 13,931 |
-| แอปมือถือ (LIFF) | `frontend-mobile/` | 4,016 |
-| ตารางข้อมูล | 77 ชีตกลาง + 14 ชีตต่อตัวแทน |  |
-| Action | 21 มือถือ + 233 แอดมิน |  |
+| Backend (Apps Script) | 67 ไฟล์ `.gs` | 22,046 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 14,185 |
+| แอปมือถือ (LIFF) | `frontend-mobile/` | 4,251 |
+| ตารางข้อมูล | 78 ชีตกลาง + 16 ชีตต่อตัวแทน |  |
+| Action | 21 มือถือ + 238 แอดมิน |  |
 
 ## B. ไฟล์ backend — ผังพื้นแบบละเอียด
 
@@ -24,26 +24,26 @@
 
 | ไฟล์ | บรรทัด | หัวเรื่องในไฟล์ |
 |---|---|---|
-| `00_setup_sheets.gs` | 603 | SETUP: CENTRAL SHEET |
+| `00_setup_sheets.gs` | 607 | SETUP: CENTRAL SHEET |
 | `01_config.gs` | 26 | CONFIG |
 | `02_helpers.gs` | 553 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 266 | AUTH |
-| `05_router.gs` | 366 | ROUTER |
-| `06_bootstrap.gs` | 385 | BOOTSTRAP / DASHBOARD (Mobile App) |
-| `07_sales.gs` | 440 | SALES (Mobile App — Cash Van) |
+| `05_router.gs` | 371 | ROUTER |
+| `06_bootstrap.gs` | 395 | BOOTSTRAP / DASHBOARD (Mobile App) |
+| `07_sales.gs` | 452 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
 | `09_visits.gs` | 31 | VISITS (Mobile App) |
 | `10_master_data.gs` | 449 | MASTER DATA |
 | `11_promotions.gs` | 198 | PROMOTION ENGINE |
 | `12_docnum.gs` | 354 | DOCUMENT NUMBER CONTROL (ต่อตัวแทน) |
-| `13_tenants.gs` | 516 | TENANT ONBOARDING (บริษัทเจ้าของสินค้าเท่านั้น) |
+| `13_tenants.gs` | 530 | TENANT ONBOARDING (บริษัทเจ้าของสินค้าเท่านั้น) |
 | `14_permissions.gs` | 164 | RBAC (Admin App) |
 | `15_import_export_express.gs` | 229 | เชื่อมโปรแกรม EXPRESS (Export/Import ไฟล์) |
 | `16_admin_users.gs` | 149 | จัดการบัญชีแอดมิน (Admin App) |
 | `17_pricing.gs` | 554 | ชุดราคาและส่วนลด (ใบรายการขายตามกลุ่มลูกค้า × ช่วงเวลา) |
 | `18_pricing_engine.gs` | 525 | เครื่องยนต์คิดราคา (ใช้ทั้งตอนขายจริง recordSale และหน้า "ทดลองคิดราคา |
-| `19_sales_admin.gs` | 507 | SALES (Admin App) |
+| `19_sales_admin.gs` | 519 | SALES (Admin App) |
 | `20_purchasing_master.gs` | 439 | งานซื้อ: ข้อมูลตั้งต้น (ผู้ขาย / คลัง / สายอนุมัติ) |
 | `21_purchase_requisition.gs` | 252 | ใบขอซื้อ (Purchase Requisition) |
 | `22_purchase_order.gs` | 545 | ใบสั่งซื้อ (PO) และการรับของเข้าคลัง (GR) |
@@ -58,7 +58,7 @@
 | `31_sales_rollup.gs` | 108 | สรุปยอดขายรายวัน (rollup) |
 | `32_admin_bootstrap.gs` | 37 | เปิดแอปแอดมินด้วยคำขอเดียว |
 | `33_customers.gs` | 309 | ทะเบียนลูกค้า (customer master) |
-| `34_sales_status.gs` | 949 | สถานะบิลขาย |
+| `34_sales_status.gs` | 977 | สถานะบิลขาย |
 | `35_idempotency.gs` | 84 | กันบันทึกซ้ำ (idempotency) |
 | `36_price_rules.gs` | 451 | สิทธิ์เข้าถึงชุดราคา (price list eligibility) |
 | `37_customer_bulk.gs` | 129 | จัดกลุ่มลูกค้าเป็นชุด (bulk assign) |
@@ -72,7 +72,7 @@
 | `45_unit_rescale.gs` | 75 | ปรับ "ขนาดหน่วยฐาน" ของสินค้า — งานครั้งเดียวที่รันจาก Apps Script edi |
 | `46_customer_requests.gs` | 477 | null \|\| v |
 | `47_address_refs.gs` | 296 | String(prov.id) && _geoBare(d.name) |
-| `48_delivery_rounds.gs` | 661 | รอบจัดส่ง · ของค้างส่ง (แอดมินศูนย์ขอ 14 ต.ค. 2026) |
+| `48_delivery_rounds.gs` | 685 | รอบจัดส่ง · ของค้างส่ง (แอดมินศูนย์ขอ 14 ต.ค. 2026) |
 | `49_credit_notes.gs` | 696 | ใบลดหนี้ (Credit Note) · ใบเพิ่มหนี้ (Debit Note) — 15 ต.ค. 2026 |
 | `50_cogs.gs` | 293 | ต้นทุนขาย (COGS) |
 | `51_tax_reports.gs` | 219 | รายงานภาษีขาย / ภาษีซื้อ (สำหรับยื่น ภ.พ.30) |
@@ -89,6 +89,7 @@
 | `62_blitz.gs` | 1,431 | แคมเปญ BLITZ RANGER (26 พ.ย. 2026) |
 | `63_app_installs.gs` | 44 | LOG การติดตั้งโปรแกรมแอปมือถือ (16 ธ.ค. 2026) |
 | `64_shop_locations.gs` | 153 | พิกัดร้านค้า (16 ธ.ค. 2026 — ใช้กับ "ร้านใกล้ฉัน" ในแอปมือถือ) |
+| `65_ship_split.gs` | 552 | ที่อยู่ส่งของ (ship-to) + แผนแยกส่ง (split ship) — 16 ธ.ค. 2026 |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -241,6 +242,7 @@
 | `listCustomerListMembers` | `40_customer_lists.gs` | customers:view |  |
 | `listCustomerLists` | `40_customer_lists.gs` | customers:view |  |
 | `listCustomerRequests` | `46_customer_requests.gs` | customers:view |  |
+| `listCustomerShipTos` | `65_ship_split.gs` | customers:view |  |
 | `listCustomersAdmin` | `10_master_data.gs` | customers:view |  |
 | `listDistributionChannels` | `10_master_data.gs` | settings:view |  |
 | `listDocSeries` | `12_docnum.gs` | docnum:view |  |
@@ -320,12 +322,15 @@
 | `saveCompanyProfile` | `25_company.gs` | settings:edit | กันกดซ้ำ |
 | `saveCreditSettings` | `56_customer_credit.gs` | customers:edit | กันกดซ้ำ |
 | `saveCustomerList` | `40_customer_lists.gs` | customers:edit | กันกดซ้ำ |
+| `saveCustomerShipTo` | `65_ship_split.gs` | customers:edit | กันกดซ้ำ |
+| `saveDeliveryPlan` | `65_ship_split.gs` | sales:edit | กันกดซ้ำ |
 | `saveDeliveryRound` | `48_delivery_rounds.gs` | sales:edit | กันกดซ้ำ |
 | `saveDocSeries` | `12_docnum.gs` | docnum:edit | กันกดซ้ำ |
 | `saveFreeGoodsItem` | `39_free_goods.gs` | promotions:edit | กันกดซ้ำ |
 | `saveFreeGoodsSet` | `39_free_goods.gs` | promotions:edit | กันกดซ้ำ |
 | `saveGlAccount` | `23_accounting.gs` | accounting:edit | กันกดซ้ำ |
 | `saveHelpArticle` | `42_help_center.gs` | — | กันกดซ้ำ |
+| `saveOrderShipTo` | `65_ship_split.gs` | sales:edit | กันกดซ้ำ |
 | `savePackageTenants` | `38_package_distribution.gs` | — | กันกดซ้ำ |
 | `savePriceListBillPromos` | `17_pricing.gs` | pricing:edit | กันกดซ้ำ |
 | `savePriceListLine` | `17_pricing.gs` | pricing:edit | กันกดซ้ำ |
@@ -337,6 +342,7 @@
 | `saveTenantResponsibilities` | `57_user_tenants.gs` | users_roles:edit | กันกดซ้ำ |
 | `saveVendor` | `20_purchasing_master.gs` | vendors:edit | กันกดซ้ำ |
 | `saveWarehouse` | `20_purchasing_master.gs` | inventory:edit | กันกดซ้ำ |
+| `setCustomerShipToActive` | `65_ship_split.gs` | customers:edit | กันกดซ้ำ |
 | `setDocCounter` | `12_docnum.gs` | docnum:edit | กันกดซ้ำ |
 | `setFreeGoodsSetStatus` | `39_free_goods.gs` | promotions:edit | กันกดซ้ำ |
 | `setHelpArticleActive` | `42_help_center.gs` | — | กันกดซ้ำ |
@@ -409,6 +415,7 @@
 | `customer_location_log` | 12 |  | `record_id` `customer_id` `tenant_id` `lat` `lng` `accuracy` `old_lat` `old_lng` `source` `by_line_user_id` `by_name` `created_at` |
 | `customer_location_preview` | 12 |  | `record_id` `use` `customer_code` `name` `tenant_id` `confidence` `points` `days` `lat` `lng` `map_url` `customer_id` |
 | `customer_requests` | 28 |  | `record_id` `request_no` `tenant_id` `status` `requested_by` `requested_by_name` `requested_at` `name` `address` `tax_id` `contact_name` `phone` `payment_type` `credit_limit` `shop_type_id` `lat` `lng` `note` `group_id` `customer_id` `customer_code` `reject_reason` `decided_by` `decided_by_name` `decided_at` `seen_at` `created_at` `updated_at` |
+| `customer_ship_tos` | 16 | ✓ | `record_id` `customer_id` `tenant_id` `name` `address` `contact_name` `phone` `lat` `lng` `is_default` `is_active` `note` `created_at` `created_by` `updated_at` `updated_by` |
 | `customers` | 41 | ✓ | `record_id` `customer_code` `name_prefix` `name` `name_2` `tenant_id` `group_id` `channel_id` `shop_type_id` `sales_mode` `area_code` `salesman_line_user_id` `contact_name` `phone` `email` `tax_id` `tax_branch_code` `tax_type` `address` `subdistrict_id` `district_id` `province_id` `postcode` `lat` `lng` `ship_to_address` `payment_type` `payment_terms_days` `credit_limit` `status` `is_active` `inactive_at` `note` `attributes` `external_code` `external_system` `last_sale_at` `created_at` `created_by` `updated_at` `updated_by` |
 | `discount_rules` | 19 | ✓ | `record_id` `name` `scope` `product_group_id` `product_id` `trigger_group_ids` `trigger_product_ids` `customer_group_id` `min_qty` `min_amount` `type` `value` `free_product_id` `free_qty` `priority` `stackable` `date_start` `date_end` `is_active` |
 | `distribution_channels` | 4 | ✓ | `record_id` `name` `description` `is_active` |
@@ -462,14 +469,16 @@
 | ชีต | คอลัมน์ | รายชื่อคอลัมน์ |
 |---|---|---|
 | `competitor_logs` | 7 | `record_id` `visit_id` `customer_id` `brand` `product` `price` `created_at` |
+| `delivery_plan_items` | 6 | `record_id` `plan_id` `order_id` `product_id` `unit_code` `qty` |
+| `delivery_plans` | 14 | `record_id` `order_id` `seq` `status` `ship_to_id` `ship_to_name` `ship_to_address` `ship_to_contact` `ship_to_phone` `planned_date` `note` `round_id` `created_at` `created_by` |
 | `delivery_round_items` | 9 | `record_id` `round_id` `order_id` `item_id` `product_id` `unit_code` `unit_factor` `qty` `base_qty` |
-| `delivery_rounds` | 25 | `record_id` `order_id` `round_no` `status` `picking_no` `picking_at` `delivery_order_no` `delivery_order_at` `shipped_at` `note` `created_at` `created_by` `updated_at` `updated_by` `tax_invoice_no` `tax_invoice_at` `ar_invoice_id` `ar_invoice_no` `invoiced_at` `subtotal` `discount` `total` `subtotal_ex_vat` `vat_amount` `exempt_amount` |
+| `delivery_rounds` | 31 | `record_id` `order_id` `round_no` `status` `picking_no` `picking_at` `delivery_order_no` `delivery_order_at` `shipped_at` `note` `created_at` `created_by` `updated_at` `updated_by` `tax_invoice_no` `tax_invoice_at` `ar_invoice_id` `ar_invoice_no` `invoiced_at` `subtotal` `discount` `total` `subtotal_ex_vat` `vat_amount` `exempt_amount` `ship_to_id` `ship_to_name` `ship_to_address` `ship_to_contact` `ship_to_phone` `planned_date` |
 | `doc_number_counters` | 3 | `doc_type` `period_key` `last_number` |
 | `doc_number_series` | 8 | `record_id` `doc_type` `prefix` `date_format` `running_digits` `reset_cycle` `separator` `is_active` |
 | `order_discounts` | 8 | `record_id` `order_id` `rule_id` `rule_name` `type` `value` `free_product_id` `free_qty` |
 | `order_items` | 14 | `record_id` `order_id` `product_id` `unit_code` `unit_factor` `qty` `base_qty` `price` `line_total` `unit_discount` `line_discount` `list_price_ex_vat` `is_free` `tax_status` |
 | `order_status_log` | 10 | `record_id` `order_id` `from_status` `to_status` `from_payment` `to_payment` `note` `changed_by` `changed_by_role` `changed_at` |
-| `sales_orders` | 44 | `record_id` `order_code` `customer_id` `subtotal` `discount` `total` `payment_method` `fulfillment_type` `status` `sale_by` `lat` `lng` `map` `note` `created_at` `payment_status` `paid_amount` `delivered_at` `paid_at` `updated_at` `updated_by` `requested_delivery_date` `delivery_order_no` `delivery_order_at` `picking_no` `picking_at` `receipt_no` `receipt_at` `tax_invoice_no` `tax_invoice_at` `center_edited_at` `center_edited_by` `ship_round_no` `backorder_lines` `campaign_id` `team_id` `stock_holder` `price_basis` `apply_vat` `vat_type` `vat_rate` `subtotal_ex_vat` `vat_amount` `exempt_amount` |
+| `sales_orders` | 50 | `record_id` `order_code` `customer_id` `subtotal` `discount` `total` `payment_method` `fulfillment_type` `status` `sale_by` `lat` `lng` `map` `note` `created_at` `payment_status` `paid_amount` `delivered_at` `paid_at` `updated_at` `updated_by` `requested_delivery_date` `delivery_order_no` `delivery_order_at` `picking_no` `picking_at` `receipt_no` `receipt_at` `tax_invoice_no` `tax_invoice_at` `center_edited_at` `center_edited_by` `ship_round_no` `backorder_lines` `campaign_id` `team_id` `stock_holder` `price_basis` `apply_vat` `vat_type` `vat_rate` `subtotal_ex_vat` `vat_amount` `exempt_amount` `ship_to_id` `ship_to_name` `ship_to_address` `ship_to_contact` `ship_to_phone` `plan_rounds` |
 | `stock_counts` | 7 | `record_id` `line_user_id` `product_id` `system_qty` `counted_qty` `diff_qty` `created_at` |
 | `stock_movements` | 7 | `record_id` `line_user_id` `product_id` `change_qty` `type` `ref_id` `created_at` |
 | `van_stock` | 4 | `line_user_id` `product_id` `qty` `avg_cost` |
@@ -635,10 +644,10 @@
 | `.dev/test-pricing-engine.js` | หน่วย (ไม่ยิงเน็ต) | 415 |
 | `.dev/test-product-categories.js` | หน่วย (ไม่ยิงเน็ต) | 77 |
 | `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,083 |
-| `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 374 |
+| `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 445 |
 | `.dev/test-roles.js` | หน่วย (ไม่ยิงเน็ต) | 239 |
 | `.dev/test-sale-by-label.js` | หน่วย (ไม่ยิงเน็ต) | 76 |
-| `.dev/test-sales-status.js` | หน่วย (ไม่ยิงเน็ต) | 952 |
+| `.dev/test-sales-status.js` | หน่วย (ไม่ยิงเน็ต) | 1,149 |
 | `.dev/test-sales.js` | หน่วย (ไม่ยิงเน็ต) | 266 |
 | `.dev/test-sheet-cache.js` | หน่วย (ไม่ยิงเน็ต) | 114 |
 | `.dev/test-sheet-write-perf.js` | หน่วย (ไม่ยิงเน็ต) | 76 |

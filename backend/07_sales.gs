@@ -206,6 +206,12 @@ function recordSale(user, payload) {
   if (!priced.success) return priced;
   var items = priced.items, calc = priced.calc, priceListUsed = priced.priceListUsed;
 
+  /* ★ ที่อยู่ส่งของ + แผนแยกส่ง (65_ship_split.gs) — ตรวจทั้งหมดตรงนี้ก่อนเขียนอะไรลงชีต
+     ขายจากรถส่งของตรงหน้าลูกค้าตั้งแต่กดบันทึก แยกส่งไม่ได้ จึงทิ้งแผน (ที่อยู่ส่งยังเก็บไว้ได้) */
+  var shipPrep = shipPrepare(user.tenantId, payload.customerId, items, payload);
+  if (!shipPrep.success) return shipPrep;
+  if (fulfillmentType === 'immediate') shipPrep.plan = [];
+
   /* ★ ด่านวงเงินเครดิต (56_customer_credit.gs) — ต้องอยู่ **หลังคิดราคา** เพราะต้องรู้ยอดบิลก่อน
      แต่ **ก่อนตัดสต็อก/เขียนแถว** เพราะถ้าไม่ให้ผ่านต้องไม่เหลือร่องรอยอะไรเลย
      ปิดอยู่เป็นค่าเริ่มต้น → ไม่เสียเวลาอ่านชีตเพิ่มเลยจนกว่าจะเปิดใช้ */
@@ -287,7 +293,11 @@ function recordSale(user, payload) {
   var writeOrder = editing
     ? function(row) { tenantUpdate(user.tenantId, 'sales_orders', orderId, row); }
     : function(row) { tenantAppend(user.tenantId, 'sales_orders', row); };
+  shipCommitAll(shipPrep, user.displayName || user.lineUserId);      // จำที่อยู่เฉพาะกิจที่ขอเก็บไว้ลงทะเบียนร้าน (หลังตรวจครบแล้ว)
+  var shipCols = shipOrderFields(shipPrep);
   writeOrder({
+    ship_to_id: shipCols.ship_to_id, ship_to_name: shipCols.ship_to_name, ship_to_address: shipCols.ship_to_address,
+    ship_to_contact: shipCols.ship_to_contact, ship_to_phone: shipCols.ship_to_phone, plan_rounds: shipCols.plan_rounds,
     record_id: orderId, order_code: orderCode, customer_id: payload.customerId || 0,
     subtotal: calc.subtotal, discount: calc.discount, total: calc.total,
     apply_vat: vatSplit.applyVat ? 'TRUE' : 'FALSE', vat_type: vatSplit.vatType,
@@ -353,6 +363,8 @@ function recordSale(user, payload) {
     });
   });
   tenantAppendMany(user.tenantId, 'order_items', itemRows);
+  // แผนแยกส่ง: เขียนใหม่ทุกครั้ง (แก้ใบร่างต้องล้างแผนเดิมด้วย) · ใบที่ไม่เคยมีแผนและไม่ได้วางแผนใหม่ ข้ามไปเลย ไม่เปิดตาราง
+  if (shipPrep.plan.length || (editing && parseInt(editing.plan_rounds) > 0)) shipWritePlan(user.tenantId, orderId, shipPrep.plan, user.displayName || user.lineUserId);
   tenantAppendMany(user.tenantId, 'order_discounts', calc.appliedRules.map(function(r) {
     return { order_id: orderId, rule_id: r.ruleId, rule_name: r.ruleName, type: r.type, value: r.value, free_product_id: '', free_qty: '' };
   }));

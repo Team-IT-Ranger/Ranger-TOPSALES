@@ -125,6 +125,8 @@ function getSalesOrderAdmin(session, payload) {
       customer: cust ? customerFullName(cust) : 'ลูกค้าทั่วไป', customerCode: cust ? (cust.customer_code || '') : '',
       customerPhone: cust ? cust.phone : '', customerAddress: cust ? cust.address : '',
       customerShipTo: cust ? (cust.ship_to_address || '') : '', customerTaxId: cust ? (cust.tax_id || '') : '',
+      // ที่อยู่ส่งหลักของบิล (65_ship_split.gs) + จำนวนรอบที่เซลส์วางแผนแยกส่งไว้ — ว่าง = ส่งตามที่อยู่ลูกค้า/ไม่ได้วางแผน
+      shipTo: shipOfOrder(order), planRounds: parseInt(order.plan_rounds) || 0,
       customerTaxBranch: cust ? (cust.tax_branch_code || '') : '',
       subtotal: parseFloat(order.subtotal) || 0, discount: parseFloat(order.discount) || 0, total: parseFloat(order.total) || 0,
       vatRate: orderVat.rate, subtotalExVat: orderVat.exVat, vatAmount: orderVat.vat,
@@ -285,6 +287,11 @@ function recordSaleAdmin(session, payload) {
   if (!priced.success) return priced;
   var items = priced.items, calc = priced.calc, priceListUsed = priced.priceListUsed;
 
+  // ที่อยู่ส่งของ + แผนแยกส่ง (65_ship_split.gs) — ตรวจก่อนเขียนอะไร · ขายจากรถแยกส่งไม่ได้ จึงทิ้งแผน
+  var shipPrep = shipPrepare(tenantId, payload.customerId, items, payload);
+  if (!shipPrep.success) return shipPrep;
+  if (fulfillmentType === 'immediate') shipPrep.plan = [];
+
   /* ด่านวงเงินเครดิต — ด่านเดียวกับฝั่งมือถือ (creditSaleGate ใน 56_customer_credit.gs)
      ★ ฝั่งแอดมินก็ต้องผ่านด่านนี้ ไม่งั้นพนักงานถูกกั้นแต่ศูนย์เปิดให้แทนได้โดยไม่มีใครรู้ว่าทำไม
        ถ้าต้องการขายเกินวงเงินจริงๆ ให้ไปปรับวงเงินที่ทะเบียนลูกค้า ซึ่งมีคนรับผิดชอบและมี audit */
@@ -333,7 +340,11 @@ function recordSaleAdmin(session, payload) {
   if (payload.note) noteParts.push(String(payload.note));
 
   var vatSplit = calc.vat;   // เหตุผลเดียวกับ recordSale (07_sales.gs)
+  shipCommitAll(shipPrep, session.displayName || session.username);
+  var shipCols = shipOrderFields(shipPrep);
   tenantAppend(tenantId, 'sales_orders', {
+    ship_to_id: shipCols.ship_to_id, ship_to_name: shipCols.ship_to_name, ship_to_address: shipCols.ship_to_address,
+    ship_to_contact: shipCols.ship_to_contact, ship_to_phone: shipCols.ship_to_phone, plan_rounds: shipCols.plan_rounds,
     record_id: orderId, order_code: orderCode, customer_id: payload.customerId,
     subtotal: calc.subtotal, discount: calc.discount, total: calc.total,
     apply_vat: vatSplit.applyVat ? 'TRUE' : 'FALSE', vat_type: vatSplit.vatType,
@@ -380,6 +391,7 @@ function recordSaleAdmin(session, payload) {
       price: 0, line_total: 0, is_free: 1
     });
   });
+  if (shipPrep.plan.length) shipWritePlan(tenantId, orderId, shipPrep.plan, session.displayName || session.username);
   calc.appliedRules.forEach(function(r) {
     tenantAppend(tenantId, 'order_discounts', { record_id: tenantNextId(tenantId, 'order_discounts'), order_id: orderId, rule_id: r.ruleId, rule_name: r.ruleName, type: r.type, value: r.value, free_product_id: '', free_qty: '' });
   });

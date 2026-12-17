@@ -190,6 +190,10 @@ var CENTRAL_SHEETS = {
   // เกณฑ์อย่าง "ร้านค้าใหม่ที่ยังไม่เคยซื้อ" ตัดสินด้วยดุลพินิจของคนขาย ไม่ใช่วันที่ในฐานข้อมูล
   // แอดมินบริษัทหรือแอดมินตัวแทนทำตารางระบุเองว่าร้านไหนเข้าเกณฑ์ แล้วอ้างในกฎสิทธิ์ด้วย member_of_list
   // tenant_id ว่าง = รายชื่อของบริษัท ทุกตัวแทนใช้ได้ · มีค่า = ของตัวแทนรายนั้น
+  /* ★ ทะเบียนที่อยู่ส่งของ/สาขาของลูกค้า (16 ธ.ค. 2026 — 65_ship_split.gs) · 1 ลูกค้ามีได้หลายที่
+     แทนช่อง customers.ship_to_address ช่องเดียว (ยังอยู่ — ใช้เป็นที่อยู่ส่งตั้งต้นเมื่อลูกค้ายังไม่มีทะเบียนนี้)
+     ที่อยู่บนบิลเป็นภาพนิ่ง ไม่อ้างย้อนหลัง — แก้/ปิดที่อยู่ที่นี่ไม่กระทบเอกสารที่ออกไปแล้ว */
+  customer_ship_tos: ['record_id','customer_id','tenant_id','name','address','contact_name','phone','lat','lng','is_default','is_active','note','created_at','created_by','updated_at','updated_by'],
   customer_lists: ['record_id','name','tenant_id','note','created_at','created_by'],
   customer_list_members: ['record_id','list_id','customer_id','added_at'],
 

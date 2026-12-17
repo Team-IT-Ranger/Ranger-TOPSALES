@@ -81,6 +81,8 @@ function getBootstrap(user) {
   var myReq = listMyCustomerRequests(user, {});
 
   var result = { success: true, products: products, customers: customers, rules: rules,
+    // ที่อยู่ส่งต่อร้าน (65_ship_split.gs) — ยัดมากับ bootstrap ตามกติกาข้อ 1 ไม่ยิงเพิ่มตอนเลือกร้าน · ร้านที่ไม่มีทะเบียนไม่มีคีย์
+    shipTos: shipTosByCustomer(user.tenantId),
     shopTypes: _crShopTypes(),
     customerRequests: myReq.requests || [],
     customerRequestAlerts: myReq.unseenDecided || [],
@@ -327,6 +329,11 @@ function _saleDetailLookup(user) {
   return { products: products, customers: customers, issuer: issuer };
 }
 
+function _saleDetailPlan(user, order, products) {
+  if (!(parseInt(order.plan_rounds) > 0)) return [];
+  try { return shipPlanView(user.tenantId, order, products); } catch (e) { Logger.log('saleDetail plan: ' + e.message); return []; }
+}
+
 function _saleDetailDto(user, order, orderItemRows, lookup) {
   var products = lookup.products, cust = lookup.customers[String(order.customer_id)];
 
@@ -365,6 +372,9 @@ function _saleDetailDto(user, order, orderItemRows, lookup) {
          ไม่งั้นเขาเห็นสถานะ "ถอยกลับ" จากกำลังจัดส่ง → อนุมัติ/เตรียมจัดส่ง แล้วโทรถามศูนย์ว่าเกิดอะไรขึ้น
          (อ่านจากคอลัมน์บนแถวบิลที่อ่านมาแล้ว ไม่มีการอ่านชีตเพิ่มสักครั้ง) */
       shipRoundNo: parseInt(order.ship_round_no) || 0,
+      /* ★ ที่อยู่ส่งของบิล + แผนแยกส่งที่เซลส์วางไว้ (65_ship_split.gs) — แผนอ่านตารางเพิ่มเฉพาะใบที่มีธง plan_rounds
+         ใบปกติ (เกือบทั้งหมด) ไม่เสียค่าอ่านชีตเพิ่มเลย · อ่านแผนไม่ได้ห้ามล้มการเปิดดูบิล */
+      shipTo: shipOfOrder(order), splitPlan: _saleDetailPlan(user, order, products),
       customerAddress: cust ? (cust.address || '') : '',   // พิมพ์ลงใบที่ให้ลูกค้าถือไว้
       statusLabel: SO_STATUS_LABELS[_soStatusOf(order)] || '',
       canConfirm: _soStatusOf(order) === SO_DRAFT,

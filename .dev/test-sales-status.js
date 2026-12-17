@@ -91,7 +91,7 @@ const ctx = {
       'payment_status','paid_amount','delivered_at','paid_at','updated_at','updated_by','sale_by','created_at',
       'requested_delivery_date','center_edited_at','center_edited_by','delivery_order_no','delivery_order_at',
       'picking_no','picking_at','receipt_no','receipt_at','tax_invoice_no','tax_invoice_at',
-      'ship_round_no','backorder_lines'];
+      'ship_round_no','backorder_lines','ship_to_id','ship_to_name','ship_to_address','ship_to_contact','ship_to_phone','plan_rounds'];
     const values = [hdr].concat(rows.map(r => hdr.map(h => (r[h] === undefined ? '' : r[h]))));
     return { getDataRange: () => ({ getValues: () => values }),
       getRange: (row, col) => ({ setValue: v => { rows[row - 2][hdr[col - 1]] = v; } }) };
@@ -134,7 +134,7 @@ vm.createContext(ctx);
 vm.runInContext(B('17_pricing.gs').split('\n').slice(13, 17).join('\n'), ctx, { filename: '17_pricing.gs' });   // ตัวจริงของ function _dOnly (บรรทัด 14-17)
 // 50_cogs.gs: applySaleWarehouseStock เรียก prepareSaleCogs/postSaleCogs แล้ว (16 ต.ค. 2026)
 // บน Apps Script ทุกไฟล์อยู่ scope เดียวกันจึงเห็นกันเสมอ — กล่องทดสอบโหลดเป็นชุดย่อย ต้องใส่เอง
-['20_purchasing_master.gs', '34_sales_status.gs', '48_delivery_rounds.gs', '50_cogs.gs', '52_cash_sales_gl.gs'].forEach(f => {
+['20_purchasing_master.gs', '28_units.gs', '34_sales_status.gs', '48_delivery_rounds.gs', '65_ship_split.gs', '50_cogs.gs', '52_cash_sales_gl.gs'].forEach(f => {
   const src = B(f);
   // 20_purchasing_master มี _withDocLock ที่เราต้องใช้ — โหลดเฉพาะฟังก์ชันนั้นพอ
   if (f === '20_purchasing_master.gs') {
@@ -946,6 +946,203 @@ eq('ยกเลิกใบที่นับแล้ว → หักคื�
 DAILY.length = 0;
 r = ctx.cancelMySalesOrder(MOB, { orderCode: code7102, reason: 'กดซ้ำ' });
 eq('★★ กดยกเลิกซ้ำใบเดิม → ต้องไม่หักอีก', [!!(r.alreadyDone || r.success), DAILY.length], [true, 0]);
+
+/* ══════════ ที่อยู่ส่งของ + แผนแยกส่ง (65_ship_split.gs · 16 ธ.ค. 2026) ══════════
+   โจทย์จากเซลส์: ร้านสั่ง 1 ใบ ต้องส่ง 2-3 ครั้ง ไปที่อยู่เดียวกันหรือต่างสาขา
+   หัวใจ: ยอดบิลไม่ขยับ · รอบเดินทีละรอบ · แต่ละรอบรู้ที่อยู่ส่งของตัวเอง */
+console.log('\n══ ที่อยู่ส่งของ + แผนแยกส่ง ══');
+{
+  WH.customer_ship_tos = WH.customer_ship_tos || [];
+  const origCO = ctx.centralObjects;
+  ctx.centralObjects = name => (name === 'customer_ship_tos' ? WH.customer_ship_tos.map(o => Object.assign({}, o)) : origCO(name));
+  ctx.centralEnsureColumns = () => {};
+  ctx.centralUpdate = (name, id, patch) => { const r = (WH[name] || []).find(x => String(x.record_id) === String(id)); if (r) Object.assign(r, patch); return !!r; };
+  ctx.tenantAppendMany = (tid, n, objs) => { const next = ctx.tenantNextId(tid, n);
+    objs.forEach((o, i) => { if (o.record_id === undefined || o.record_id === '') o.record_id = next + i; sheetOf(n).push(Object.assign({}, o)); }); return objs.length; };
+  ctx.isNotOff = v => !(v === false || ['FALSE', 'NO', '0'].includes(String(v).toUpperCase()));
+  WH.warehouse_stock.filter(x => ['301', '302'].includes(String(x.product_id))).forEach(x => { x.qty = 1000; });
+  const ships = () => WH.customer_ship_tos;
+  let dp;
+
+  console.log('  -- ทะเบียนที่อยู่ส่งต่อลูกค้า --');
+  let sr = ctx.saveCustomerShipTo(S, { customerId: 1, name: 'สาขาบางนา', address: '99 ถ.บางนา-ตราด กรุงเทพฯ', contactName: 'คุณเอ', phone: '0811111111', isDefault: true });
+  const idBangna = sr.id;
+  eq('เพิ่มจุดส่งแรก', [sr.success, ships().length, ships()[0].is_default], [true, 1, 'TRUE']);
+  fails('ชื่อจุดส่งซ้ำในลูกค้าคนเดียวกันไม่ได้', ctx.saveCustomerShipTo(S, { customerId: 1, name: 'สาขาบางนา', address: 'ที่อื่นที่ไหนสักแห่ง 123' }), /ชื่อ "สาขาบางนา" อยู่แล้ว/);
+  fails('ที่อยู่สั้นเกินไปไม่ได้', ctx.saveCustomerShipTo(S, { customerId: 1, name: 'x', address: 'abc' }), /สั้นเกินไป/);
+  fails('ไม่ตั้งชื่อไม่ได้', ctx.saveCustomerShipTo(S, { customerId: 1, name: '', address: 'ที่อยู่ยาวพอสมควรแล้ว' }), /ตั้งชื่อ/);
+  fails('ลูกค้าที่ไม่ใช่ของตัวแทนนี้แตะไม่ได้', ctx.saveCustomerShipTo(S, { customerId: 77, name: 'y', address: 'ที่อยู่ยาวพอสมควรแล้ว' }), /ไม่พบลูกค้า/);
+  sr = ctx.saveCustomerShipTo(S, { customerId: 1, name: 'สาขาระยอง', address: '12 ถ.สุขุมวิท ระยอง 21000', isDefault: true });
+  const idRayong = sr.id;
+  eq('★ ค่าเริ่มต้นมีได้จุดเดียวต่อร้าน — ตั้งจุดใหม่แล้วจุดเก่าต้องถูกปลด',
+    ships().map(x => [x.name, x.is_default]), [['สาขาบางนา', 'FALSE'], ['สาขาระยอง', 'TRUE']]);
+  eq('รายการที่ส่งให้มือถือ: ค่าเริ่มต้นขึ้นก่อน', ctx.shipTosByCustomer('T1')['1'].map(x => x.name), ['สาขาระยอง', 'สาขาบางนา']);
+  eq('แอดมินดูทะเบียนได้ครบ', ctx.listCustomerShipTos(S, { customerId: 1 }).shipTos.length, 2);
+
+  console.log('  -- รับค่าจากหน้าจอ: เลือกจากทะเบียน / พิมพ์เฉพาะกิจ --');
+  let rs = ctx.shipToResolve('T1', 1, { id: idBangna });
+  eq('เลือกจากทะเบียน → ได้ภาพนิ่งชื่อ/ที่อยู่/ผู้ติดต่อ/เบอร์', [rs.success, rs.ship.name, rs.ship.contact, rs.ship.phone], [true, 'สาขาบางนา', 'คุณเอ', '0811111111']);
+  eq('ไม่ระบุเลย → ไม่มีที่อยู่ส่ง (ใช้ตามร้าน)', ctx.shipToResolve('T1', 1, null).ship, null);
+  fails('★ ที่อยู่ของลูกค้าคนอื่นเลือกไม่ได้', (() => { WH.customer_ship_tos.push({ record_id: 900, customer_id: 2, tenant_id: 'T1', name: 'ร้านอื่น', address: 'ที่อยู่ของร้านอื่นทั้งหมด', is_active: 'TRUE' }); return ctx.shipToResolve('T1', 1, { id: 900 }); })(), /ไม่ใช่ของลูกค้า/);
+  fails('★ ที่อยู่ของตัวแทนอื่นเลือกไม่ได้', ctx.shipToResolve('T9', 1, { id: idBangna }), /ไม่ใช่ของลูกค้า/);
+  ctx.setCustomerShipToActive(S, { id: idRayong, active: false });
+  fails('จุดส่งที่ปิดใช้งานแล้วเลือกไม่ได้', ctx.shipToResolve('T1', 1, { id: idRayong }), /ปิดใช้งาน/);
+  eq('  และไม่ถูกส่งไปให้มือถือ', ctx.shipTosByCustomer('T1')['1'].map(x => x.name), ['สาขาบางนา']);
+  fails('พิมพ์เฉพาะกิจแต่ที่อยู่สั้น', ctx.shipToResolve('T1', 1, { address: 'abc' }), /สั้นเกินไป/);
+  fails('ขอจำเป็นที่อยู่ของร้านแต่ไม่ตั้งชื่อ', ctx.shipToResolve('T1', 1, { address: 'ที่อยู่เฉพาะกิจยาวพอ', saveToCustomer: true }), /ตั้งชื่อ/);
+  const before = ships().length;
+  rs = ctx.shipToResolve('T1', 1, { name: 'สาขาใหม่', address: '5 ถ.ใหม่ เมืองใหม่ 10000', contact: 'คุณบี', saveToCustomer: true });
+  eq('★ ตรวจเฉยๆ ยังไม่เขียนทะเบียน (บิลที่ถูกปฏิเสธทีหลังต้องไม่ทิ้งที่อยู่ค้าง)', [rs.success, ships().length], [true, before]);
+  ctx.shipCommitRegistry(rs.ship, 'tester');
+  eq('  commit แล้วลงทะเบียนและได้ id', [ships().length, !!rs.ship.id], [before + 1, true]);
+  const rs2 = ctx.shipToResolve('T1', 1, { name: 'สาขาใหม่', address: '5 ถ.ใหม่ เมืองใหม่ 10000', saveToCustomer: true });
+  ctx.shipCommitRegistry(rs2.ship, 'tester');
+  eq('  จำซ้ำที่เดิมไม่งอกแถวที่สอง', [ships().length, rs2.ship.id], [before + 1, rs.ship.id]);
+
+  console.log('  -- ตรวจแผนแยกส่ง --');
+  const cart = [{ productId: '301', unitCode: 'CT', qty: 6 }, { productId: '302', unitCode: 'CT', qty: 3 }];
+  const L = (a, b) => [{ productId: '301', unitCode: 'CT', qty: a }, { productId: '302', unitCode: 'CT', qty: b }];
+  const V = plan => ctx.shipPlanValidate('T1', 1, cart, plan);
+  eq('ไม่ส่งแผน = ไม่แยก', V(undefined).plan, []);
+  fails('แผนรอบเดียวไม่ใช่การแยกส่ง', V([{ lines: L(6, 3) }]), /อย่างน้อย 2 รอบ/);
+  fails('เกิน 6 รอบไม่ได้', V([1, 2, 3, 4, 5, 6, 7].map(() => ({ lines: L(1, 1) }))), /ไม่เกิน 6/);
+  fails('★ ผลรวมต้องเท่ากับที่สั่งเป๊ะ — ขาด', V([{ lines: L(3, 1) }, { lines: L(2, 1) }]), /เท่ากับที่สั่ง/);
+  fails('★ ผลรวมต้องเท่ากับที่สั่งเป๊ะ — เกิน', V([{ lines: L(4, 2) }, { lines: L(4, 1) }]), /เท่ากับที่สั่ง/);
+  fails('มีสินค้าที่ไม่อยู่ในบิล', V([{ lines: [{ productId: '999', unitCode: 'CT', qty: 1 }].concat(L(3, 1)) }, { lines: L(3, 2) }]), /ไม่อยู่ในบิล/);
+  fails('รอบที่ไม่มีสินค้าเลย', V([{ lines: L(6, 3) }, { lines: [] }]), /ไม่มีสินค้า/);
+  fails('จำนวนติดลบ', V([{ lines: L(-1, 1) }, { lines: L(7, 2) }]), /ไม่ติดลบ/);
+  fails('วันนัดผิดรูปแบบ', V([{ lines: L(3, 1), plannedDate: '22/12/2026' }, { lines: L(3, 2) }]), /yyyy-MM-dd/);
+  fails('ที่อยู่ของรอบไม่ถูกต้อง บอกว่ารอบไหน', V([{ lines: L(3, 1) }, { lines: L(3, 2), shipTo: { id: 900 } }]), /รอบที่ 2/);
+  let ok3 = V([{ lines: L(2, 1), shipTo: { id: idBangna } }, { lines: L(2, 1) }, { lines: L(2, 1), plannedDate: '2026-12-22', shipTo: { name: 'จุดสาม', address: '77 ถ.สาม อ.สาม จ.สาม' } }]);
+  eq('แผนที่ถูกต้อง 3 รอบ', [ok3.success, ok3.plan.length, ok3.plan[0].ship.name, ok3.plan[1].ship, ok3.plan[2].plannedDate], [true, 3, 'สาขาบางนา', null, '2026-12-22']);
+  eq('  หน่วยเก่า/ใหม่ปนกันนับเป็นหน่วยเดียว (CASE = CT)', ctx.shipPlanValidate('T1', 1, cart, [
+    { lines: [{ productId: '301', unitCode: 'CASE', qty: 3 }, { productId: '302', unitCode: 'CT', qty: 1 }] },
+    { lines: [{ productId: '301', unitCode: 'CT', qty: 3 }, { productId: '302', unitCode: 'CASE', qty: 2 }] }]).success, true);
+
+  console.log('  -- เดินบิลจริงทั้งสาย: 3 รอบ ต่างที่อยู่ --');
+  t.sales_orders.push({ record_id: 9590, order_code: 'SO-9590', customer_id: 1, total: 1800, payment_method: 'credit_term',
+    fulfillment_type: 'office_delivery', status: 'pending_delivery', payment_status: 'unpaid', paid_amount: 0,
+    created_at: '2026-12-16 09:00:00', ship_to_name: 'สำนักงานใหญ่', ship_to_address: '1 ถ.สุขุมวิท กรุงเทพฯ', plan_rounds: 3 });
+  t.order_items.push({ record_id: 95901, order_id: 9590, product_id: '301', unit_code: 'CT', unit_factor: 12, qty: 6, base_qty: 72, price: 200, line_total: 1200, line_discount: 0, is_free: 0, tax_status: 'vat' });
+  t.order_items.push({ record_id: 95902, order_id: 9590, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 3, base_qty: 18, price: 200, line_total: 600, line_discount: 0, is_free: 0, tax_status: 'vat' });
+  t.order_items.push({ record_id: 95903, order_id: 9590, product_id: '302', unit_code: 'PC', unit_factor: 1, qty: 1, base_qty: 1, price: 0, line_total: 0, line_discount: 0, is_free: 1 });
+  ctx.shipWritePlan('T1', 9590, ok3.plan, 'tester');
+  eq('เขียนแผน 3 รอบ + 6 บรรทัด', [t.delivery_plans.length, t.delivery_plan_items.length, t.delivery_plans.every(p => p.status === 'pending')], [3, 6, true]);
+
+  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'accepted' });
+  const rd = () => t.delivery_rounds.filter(x => String(x.order_id) === '9590');
+  const itemsOfRound = n => t.delivery_round_items.filter(x => String(x.round_id) === String(rd()[n - 1].record_id)).map(x => [x.product_id, x.unit_code, x.qty]);
+  eq('★ ศูนย์รับงาน → เปิดรอบ 1 ตามแผนข้อแรก ส่งที่ "สาขาบางนา"',
+    [r.success, rd().length, rd()[0].status, rd()[0].ship_to_name, rd()[0].ship_to_address], [true, 1, 'open', 'สาขาบางนา', '99 ถ.บางนา-ตราด กรุงเทพฯ']);
+  eq('  รอบ 1 = ของแผนข้อ 1 + ของแถมทั้งหมด (ลูกค้าได้ของแถมพร้อมการส่งครั้งแรก)',
+    itemsOfRound(1).sort(), [['301', 'CT', 2], ['302', 'CT', 1], ['302', 'PC', 1]]);
+  eq('  แถวบิลรู้ว่าอยู่รอบ 1 · ยังมีของค้างรอรอบถัดไป', [row(9590).ship_round_no, row(9590).backorder_lines], [1, 2]);
+  eq('  แผนข้อ 1 กลายเป็นรอบจริงแล้ว · ข้ออื่นยังรอ', t.delivery_plans.map(p => [p.seq, p.status]), [[1, 'used'], [2, 'pending'], [3, 'pending']]);
+  eq('  ★★ ยอดบิลไม่ขยับแม้แต่บาทเดียว', [row(9590).total, row(9590).status], [1800, 'accepted']);
+  eq('  ยอดจองยังกันไว้ทั้งใบ (ยังไม่ได้ตัดของ)', resOf(9590).sort(), [['301', 72], ['302', 19]]);
+  eq('  ประวัติบอกว่าเปิดรอบตามแผน', /เปิดรอบจัดส่งที่ 1 ตามแผนแยกส่ง 3 รอบ \(ส่งที่ สาขาบางนา\)/.test(logs(9590).pop().note), true);
+  dp = ctx.getSaleDeliveryPlan(S, { id: 9590 });
+  eq('  หน้ารายละเอียดเห็น: ที่อยู่หลักของบิล · แผนที่ยังรอ 2 ข้อ · วางแผนใหม่ได้',
+    [dp.shipTo.name, dp.pendingPlans.map(p => [p.seq, p.inheritsShipTo, p.plannedDate]), dp.canPlan], ['สำนักงานใหญ่', [[2, true, ''], [3, false, '2026-12-22']], true]);
+  eq('  และเห็นที่อยู่ของแต่ละรอบ', [dp.rounds[0].shipTo.name, dp.rounds[0].shipToEffective.name], ['สาขาบางนา', 'สาขาบางนา']);
+
+  console.log('  -- เปลี่ยนที่อยู่ส่ง --');
+  const planRow2 = t.delivery_plans.find(p => p.seq === 2);
+  let ss = ctx.saveOrderShipTo(S, { id: 9590, target: 'plan', targetId: planRow2.record_id, shipTo: { id: idBangna } });
+  eq('เปลี่ยนที่อยู่ของแผนข้อที่ยังรอ', [ss.success, planRow2.ship_to_name], [true, 'สาขาบางนา']);
+  ss = ctx.saveOrderShipTo(S, { id: 9590, target: 'plan', targetId: planRow2.record_id, shipTo: null });
+  eq('ล้างที่อยู่ของแผน = ใช้ที่อยู่หลักของบิล', [ss.success, planRow2.ship_to_address], [true, '']);
+  ss = ctx.saveOrderShipTo(S, { id: 9590, target: 'round', targetId: rd()[0].record_id, shipTo: { name: 'หน้าร้านชั่วคราว', address: '8 ซ.หลังร้าน ถ.หลัก 10110' } });
+  eq('เปลี่ยนที่อยู่ของรอบที่ยังไม่ส่ง (พิมพ์เฉพาะกิจ)', [ss.success, rd()[0].ship_to_name], [true, 'หน้าร้านชั่วคราว']);
+  fails('เป้าหมายไม่ถูกต้อง', ctx.saveOrderShipTo(S, { id: 9590, target: 'อะไรก็ไม่รู้', shipTo: null }), /เป้าหมาย/);
+  fails('ที่อยู่ของร้านอื่นใช้ไม่ได้', ctx.saveOrderShipTo(S, { id: 9590, target: 'order', shipTo: { id: 900 } }), /ไม่ใช่ของลูกค้า/);
+  eq('  แก้ที่อยู่แล้วต้องมีประวัติ', /เปลี่ยนที่อยู่ส่งของรอบที่ 1/.test(logs(9590).pop().note), true);
+
+  console.log('  -- รอบ 1 พร้อมจัดส่ง → ส่งสำเร็จ → เปิดรอบ 2 ตามแผน --');
+  const w301 = whQty(301), w302 = whQty(302);
+  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'ready_to_ship' });
+  eq('ตัดสต็อกเฉพาะของรอบ 1 (301: 2×12 · 302: 1×6 + แถม 1)', [r.success, w301 - whQty(301), w302 - whQty(302)], [true, 24, 7]);
+  ctx.updateSalesOrderStatus(S, { id: 9590, status: 'delivering' });
+  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'completed' });
+  eq('ส่งรอบ 1 สำเร็จ → บิลไม่ปิด กลับมาเตรียมจัดส่งรอบ 2', [r.success, row(9590).status, rd().map(x => [x.round_no, x.status])], [true, 'accepted', [[1, 'shipped'], [2, 'open']]]);
+  eq('★ รอบ 2 = ของแผนข้อ 2 (ไม่ใช่ของค้างทั้งหมดรวดเดียว)', itemsOfRound(2).sort(), [['301', 'CT', 2], ['302', 'CT', 1]]);
+  eq('  ที่อยู่แผนข้อ 2 ถูกล้างไว้ → ใช้ที่อยู่หลักของบิล', [rd()[1].ship_to_name, rd()[1].ship_to_address], ['สำนักงานใหญ่', '1 ถ.สุขุมวิท กรุงเทพฯ']);
+  eq('  ยังเหลือของรอบ 3 → ค้างรอ 2 รายการ', [row(9590).backorder_lines, row(9590).ship_round_no], [2, 2]);
+  fails('★ รอบที่ส่งแล้วเปลี่ยนที่อยู่ไม่ได้ (ใบที่พิมพ์ไปแล้วอ้างที่อยู่เดิม)', ctx.saveOrderShipTo(S, { id: 9590, target: 'round', targetId: rd()[0].record_id, shipTo: null }), /ส่งแล้ว/);
+  eq('  ที่อยู่ของรอบที่ส่งแล้วยังเป็นของเดิม', rd()[0].ship_to_name, 'หน้าร้านชั่วคราว');
+
+  fails('ส่งของไปแล้วบางส่วน แก้แผนไม่ได้', ctx.saveDeliveryPlan(S, { id: 9590, splitPlan: [] }), /ส่งของไปแล้วบางส่วน/);
+
+  ctx.updateSalesOrderStatus(S, { id: 9590, status: 'ready_to_ship' });
+  ctx.updateSalesOrderStatus(S, { id: 9590, status: 'delivering' });
+  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'completed' });
+  eq('รอบ 3: ส่งที่ "จุดสาม" ตามแผน พร้อมวันนัด', [row(9590).status, rd()[2].ship_to_name, rd()[2].planned_date, itemsOfRound(3).sort()],
+    ['accepted', 'จุดสาม', '2026-12-22', [['301', 'CT', 2], ['302', 'CT', 1]]]);
+  ctx.updateSalesOrderStatus(S, { id: 9590, status: 'ready_to_ship' });
+  ctx.updateSalesOrderStatus(S, { id: 9590, status: 'delivering' });
+  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'completed' });
+  eq('★ ส่งครบ 3 รอบ → บิลปิด · ทุกรอบ "ส่งสำเร็จ" · แผนใช้หมดแล้ว',
+    [row(9590).status, rd().map(x => x.status), t.delivery_plans.map(p => p.status)], ['completed', ['shipped', 'shipped', 'shipped'], ['used', 'used', 'used']]);
+  eq('  ตัดสต็อกรวมทุกรอบเท่ากับที่สั่งเป๊ะ (301: 72 · 302: 18+แถม 1)', [w301 - whQty(301), w302 - whQty(302)], [72, 19]);
+  eq('  ใบแจ้งหนี้ออกตามรอบ 3 ใบ (ใบเครดิต) · ไม่มียอดจองค้าง', [ctx.arCalls.filter(a => String(a.salesOrderId) === '9590').length, resOf(9590).length], [3, 0]);
+
+  console.log('  -- ศูนย์วาง/แก้/ล้างแผนเอง (เซลส์ไม่ได้วางไว้) --');
+  const seed = (id, status) => {
+    t.sales_orders.push({ record_id: id, order_code: 'SO-' + id, customer_id: 1, total: 900, payment_method: 'cash', fulfillment_type: 'office_delivery',
+      status: status, payment_status: 'unpaid', paid_amount: 0, created_at: '2026-12-16 10:00:00' });
+    t.order_items.push({ record_id: id * 10 + 1, order_id: id, product_id: '301', unit_code: 'CT', unit_factor: 12, qty: 4, base_qty: 48, price: 150, line_total: 600, line_discount: 0, is_free: 0, tax_status: 'vat' });
+    t.order_items.push({ record_id: id * 10 + 2, order_id: id, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 2, base_qty: 12, price: 150, line_total: 300, line_discount: 0, is_free: 0, tax_status: 'vat' });
+    if (status === 'accepted') ctx.reserveStockForSale('T1', 'W1', { '301': 48, '302': 12 }, id);
+  };
+  seed(9592, 'confirmed');
+  const P2 = (a, b) => [{ lines: [{ productId: '301', unitCode: 'CT', qty: a }, { productId: '302', unitCode: 'CT', qty: 1 }] },
+                        { lines: [{ productId: '301', unitCode: 'CT', qty: 4 - a }, { productId: '302', unitCode: 'CT', qty: 1 }], shipTo: { id: idBangna } }];
+  r = ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: P2(2) });
+  eq('ใบที่ยังไม่รับงาน: วางแผน 2 รอบได้ (ยังไม่เปิดรอบ)', [r.success, row(9592).plan_rounds, (t.delivery_rounds || []).filter(x => String(x.order_id) === '9592').length], [true, 2, 0]);
+  fails('แผนที่ไม่ครบจำนวนถูกปฏิเสธ', ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: [{ lines: [{ productId: '301', unitCode: 'CT', qty: 1 }] }, { lines: [{ productId: '302', unitCode: 'CT', qty: 1 }] }] }), /เท่ากับที่สั่ง/);
+  ctx.updateSalesOrderStatus(S, { id: 9592, status: 'accepted' });
+  const rd92 = () => t.delivery_rounds.filter(x => String(x.order_id) === '9592');
+  eq('รับงานแล้วเปิดรอบ 1 ตามแผนที่ศูนย์วางไว้', [rd92().length, rd92()[0].status], [1, 'open']);
+  r = ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: P2(3) });
+  eq('★ ยังไม่ได้ส่งอะไร → แก้แผนได้ รอบที่เปิดไว้ถูกล้างแล้วเปิดใหม่ตามแผนใหม่',
+    [r.success, rd92().length, t.delivery_round_items.filter(x => String(x.round_id) === String(rd92()[0].record_id)).map(x => [x.product_id, x.qty]).sort()],
+    [true, 1, [['301', 3], ['302', 1]]]);
+  eq('  แผนเก่าถูกแทนที่ทั้งชุด (ไม่ปนกับของใหม่)', [t.delivery_plans.filter(p => String(p.order_id) === '9592').length, t.delivery_plan_items.filter(p => String(p.order_id) === '9592').length], [2, 4]);
+  r = ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: [] });
+  eq('ล้างแผน → ส่งทั้งใบตามเดิม ไม่เหลือรอบ/แผน', [r.success, rd92().length, row(9592).plan_rounds === '' || !row(9592).plan_rounds, row(9592).ship_round_no === '' || !row(9592).ship_round_no,
+    t.delivery_plans.filter(p => String(p.order_id) === '9592').length], [true, 0, true, true, 0]);
+  eq('  ยอดจองยังกันทั้งใบ', resOf(9592).sort(), [['301', 48], ['302', 12]]);
+  fails('ใบที่ยังไม่ได้เป็นขั้นที่ตั้งแผนได้ (พร้อมจัดส่งแล้ว)', (() => { ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: P2(2) });
+    ctx.updateSalesOrderStatus(S, { id: 9592, status: 'ready_to_ship' }); return ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: [] }); })(), /ถอยขั้น|รออนุมัติ/);
+
+  console.log('  -- แผนที่ไม่ตรงกับบิลแล้ว: ตัดให้พอดี ไม่ทำของหาย --');
+  seed(9593, 'confirmed');
+  ctx.saveDeliveryPlan(S, { id: 9593, splitPlan: P2(2) });
+  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'accepted' });
+  const rd93 = () => t.delivery_rounds.filter(x => String(x.order_id) === '9593');
+  // ศูนย์ลดของรอบ 1 เหลือ 301×1 + 302×1 (ของไม่พอ) → ที่เหลือต้องไปอยู่รอบถัดไปไม่หาย
+  const it931 = t.order_items.find(x => String(x.order_id) === '9593' && x.product_id === '301'), it932 = t.order_items.find(x => String(x.order_id) === '9593' && x.product_id === '302');
+  ctx.saveDeliveryRound(S, { id: 9593, lines: [{ itemId: it931.record_id, qty: 1 }, { itemId: it932.record_id, qty: 1 }] });
+  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'ready_to_ship' });
+  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'delivering' });
+  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'completed' });
+  eq('รอบ 2 รับตามแผนข้อ 2 (301×2 · 302×1) ที่ไม่เกินของที่เหลือ',
+    t.delivery_round_items.filter(x => String(x.round_id) === String(rd93()[1].record_id)).map(x => [x.product_id, x.qty]).sort(), [['301', 2], ['302', 1]]);
+  eq('  ★ ที่แผนไม่ครอบคลุม (301 อีก 1 ลัง) ยังเป็นของค้างส่ง ไม่หาย', [row(9593).backorder_lines, ctx.getSaleDeliveryPlan(S, { id: 9593 }).lines.map(l => l.outstanding)], [1, [1, 0]]);
+  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'ready_to_ship' });
+  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'delivering' });
+  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'completed' });
+  eq('  ไม่มีแผนเหลือ → รอบ 3 รับของค้างทั้งหมดตามเดิม (301×1)',
+    [rd93().length, t.delivery_round_items.filter(x => String(x.round_id) === String(rd93()[2].record_id)).map(x => [x.product_id, x.qty])], [3, [['301', 1]]]);
+
+  console.log('  -- บิลที่ไม่เคยมีแผน ต้องเดินทางเดิมเป๊ะ --');
+  seed(9594, 'pending_delivery');
+  r = ctx.updateSalesOrderStatus(S, { id: 9594, status: 'accepted' });
+  eq('รับงานแล้วไม่มีรอบ ไม่มีแผน (ไม่เปิดตารางใหม่เลย)', [r.success, (t.delivery_rounds || []).filter(x => String(x.order_id) === '9594').length, ctx.getSaleDeliveryPlan(S, { id: 9594 }).pendingPlans], [true, 0, []]);
+  eq('  ที่อยู่ส่งหลักว่าง = ใช้ที่อยู่ตามร้าน', ctx.getSaleDeliveryPlan(S, { id: 9594 }).shipTo, { id: '', name: '', address: '', contact: '', phone: '' });
+  ctx.saveDeliveryRound(S, { id: 9594, lines: [{ itemId: 95941, qty: 2 }, { itemId: 95942, qty: 2 }] });
+  eq('  แยกรอบด้วยมือเหมือนเดิม → รอบรับที่อยู่หลักของบิล (ว่างก็ว่าง)', t.delivery_rounds.filter(x => String(x.order_id) === '9594')[0].ship_to_address, '');
+}
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

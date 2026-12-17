@@ -38,7 +38,7 @@ const ctx = {
 vm.createContext(ctx);
 require('./lib-fake-tenant-sheets').install(ctx, t);   // ชีตจำลอง 2 มิติ + ตัวอ่านจริงจาก 02_helpers.gs (tenantRowsWhere/ท้ายตาราง)
 // 34_sales_status.gs โหลดเพิ่ม 1 ต.ค. 2026 — getSaleDetail ส่งสถานะ + สิทธิ์ยืนยัน/ยกเลิกไปให้มือถือ
-['18_pricing_engine.gs', '33_customers.gs', '34_sales_status.gs', '06_bootstrap.gs'].forEach(f => vm.runInContext(B(f), ctx, { filename: f }));
+['18_pricing_engine.gs', '33_customers.gs', '34_sales_status.gs', '65_ship_split.gs', '06_bootstrap.gs'].forEach(f => vm.runInContext(B(f), ctx, { filename: f }));
 
 let failed = 0;
 const eq = (name, actual, expected) => {

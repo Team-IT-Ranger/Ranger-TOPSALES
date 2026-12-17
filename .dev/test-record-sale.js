@@ -13,7 +13,9 @@ const B = f => fs.readFileSync(path.join(__dirname, '..', 'backend', f), 'utf8')
 const HEADERS = {
   van_stock: ['line_user_id', 'product_id', 'qty'],
   order_items: ['record_id', 'order_id', 'product_id', 'unit_code', 'unit_factor', 'qty', 'base_qty',
-    'price', 'line_total', 'unit_discount', 'line_discount', 'list_price_ex_vat', 'is_free', 'tax_status']
+    'price', 'line_total', 'unit_discount', 'line_discount', 'list_price_ex_vat', 'is_free', 'tax_status'],
+  delivery_plans: ['record_id', 'order_id', 'seq', 'status', 'ship_to_id', 'ship_to_name', 'ship_to_address', 'ship_to_contact', 'ship_to_phone', 'planned_date', 'note', 'round_id', 'created_at', 'created_by'],
+  delivery_plan_items: ['record_id', 'plan_id', 'order_id', 'product_id', 'unit_code', 'qty']
 };
 function sheetView(name) {
   const hdr = HEADERS[name];
@@ -30,7 +32,7 @@ let sheets, dailyBumps, statusLogs, officeStockResult;
 const CENTRAL = {};   // ตารางกลางเพิ่มเติม (blitz_*) — ว่าง = ไม่มีแคมเปญ
 function reset() {
   sheets = {
-    sales_orders: [], order_items: [], order_discounts: [], stock_movements: [],
+    sales_orders: [], order_items: [], order_discounts: [], stock_movements: [], delivery_plans: [], delivery_plan_items: [],
     van_stock: [{ line_user_id: 'U1', product_id: '101', qty: 50 }, { line_user_id: 'U1', product_id: '102', qty: 3 }]
   };
   dailyBumps = [];
@@ -66,6 +68,7 @@ const ctx = {
   SO_MOBILE_EDITABLE: ['draft'],
   SO_STATUS_LABELS: { draft: 'ร่าง', completed: 'เสร็จสมบูรณ์', pending_delivery: 'รอจัดส่ง' },
   UNIT_PC: 'PC',
+  normUnitCode: (c, d) => { const s = String(c == null ? '' : c).trim(); return s ? s.toUpperCase() : (d === undefined ? '' : d); },   // ตัวจริง 28_units.gs (มีเทสต์ของตัวเอง)
   _soStatusOf: o => (o && o.status) || 'draft',
   initialPaymentStatus: (pay, ful) => (ful === 'immediate' ? 'paid' : 'unpaid'),
   // ── I/O ที่ recordSale เรียกตรงๆ ──
@@ -124,6 +127,7 @@ vm.createContext(ctx);
 // 50/52: recordSale ลงบัญชีขายสดแล้ว (16 ต.ค. 2026) — บน Apps Script ทุกไฟล์อยู่ scope เดียวกัน
 // กล่องทดสอบโหลดเป็นชุดย่อย จึงต้องใส่เอง ไม่งั้น ReferenceError ตอนเรียก postCashSaleGl
 ['50_cogs.gs', '52_cash_sales_gl.gs', '55_van_stock_link.gs', '62_blitz.gs', '08_stock.gs'].forEach(f => vm.runInContext(B(f), ctx, { filename: f }));
+vm.runInContext(B('65_ship_split.gs'), ctx, { filename: '65_ship_split.gs' });
 vm.runInContext(B('07_sales.gs'), ctx, { filename: '07_sales.gs' });
 
 // override หลังโหลดไฟล์ — recordSale เรียก _priceSaleCart() แบบ global lookup ตอนรันจริง ไม่ใช่ closure
@@ -367,6 +371,73 @@ Object.keys(CENTRAL).forEach(k => delete CENTRAL[k]);
   r = ctx._restockHolder('T1', 'U1', [{ productId: 101, qty: 0 }], 'ทดสอบ', 'restock');
   eq('ทุกรายการจำนวน 0 = ไม่มีรายการเบิก', [r.success, r.message], [false, 'ไม่มีรายการเบิก']);
   ctx.issueVanStockFromWarehouse = saved.issue; ctx.cacheClear = saved.clear;
+}
+
+/* ══ ที่อยู่ส่งของ + แผนแยกส่ง จากแอปมือถือ (65_ship_split.gs · 16 ธ.ค. 2026) ══ */
+console.log('\n── ที่อยู่ส่งของ + แผนแยกส่ง ──');
+{
+  CENTRAL.customer_ship_tos = [
+    { record_id: 11, customer_id: 1, tenant_id: 'T1', name: 'สาขาบางนา', address: '99 ถ.บางนา-ตราด กรุงเทพฯ', contact_name: 'คุณเอ', phone: '0811111111', is_active: 'TRUE', is_default: 'TRUE' },
+    { record_id: 12, customer_id: 2, tenant_id: 'T1', name: 'ร้านอื่น', address: 'ที่อยู่ของร้านอื่นทั้งหมด', is_active: 'TRUE' }
+  ];
+  const saved = { cn: ctx.centralNextId, ca: ctx.centralAppend, cs: ctx.centralSheet, ce: ctx.centralEnsureColumns };
+  ctx.centralNextId = n => (CENTRAL[n] || []).reduce((m, o) => Math.max(m, parseInt(o.record_id) || 0), 0) + 1;
+  ctx.centralAppend = (n, o) => { (CENTRAL[n] = CENTRAL[n] || []).push(Object.assign({}, o)); };
+  ctx.centralSheet = () => ({}); ctx.centralEnsureColumns = () => {};
+
+  const two = (a) => [{ lines: [{ productId: 101, unitCode: 'PC', qty: a }, { productId: 102, unitCode: 'PC', qty: 1 }], shipTo: { id: 11 } },
+                      { lines: [{ productId: 101, unitCode: 'PC', qty: 4 - a }, { productId: 102, unitCode: 'PC', qty: 1 }], plannedDate: '2026-12-22' }];
+  const pricedTwo = () => stubPriced([
+    { productId: 101, unitCode: 'PC', qty: 4, baseQty: 4, price: 100, lineTotal: 400, unitDiscount: 0, lineDiscount: 0 },
+    { productId: 102, unitCode: 'PC', qty: 2, baseQty: 2, price: 50, lineTotal: 100, unitDiscount: 0, lineDiscount: 0 }]);
+  const items2 = [{ productId: 101, unitCode: 'PC', qty: 4 }, { productId: 102, unitCode: 'PC', qty: 2 }];
+
+  reset(); sheets.delivery_plans = []; sheets.delivery_plan_items = [];
+  ctx._priceSaleCart = pricedTwo;
+  r = ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', items: items2, shipTo: { id: 11 }, splitPlan: two(2) });
+  eq('บันทึกบิลพร้อมที่อยู่ส่ง + แผน 2 รอบ', r.success, true);
+  eq('  ที่อยู่ส่งหลักเขียนลงแถวบิลเป็นภาพนิ่ง', [sheets.sales_orders[0].ship_to_id, sheets.sales_orders[0].ship_to_name, sheets.sales_orders[0].ship_to_address, sheets.sales_orders[0].ship_to_phone],
+    ['11', 'สาขาบางนา', '99 ถ.บางนา-ตราด กรุงเทพฯ', '0811111111']);
+  eq('  ธงจำนวนรอบ + แผน 2 แถว + 4 บรรทัด', [sheets.sales_orders[0].plan_rounds, sheets.delivery_plans.length, sheets.delivery_plan_items.length], [2, 2, 4]);
+  eq('  รอบที่ 1 ส่งสาขาบางนา · รอบที่ 2 ใช้ที่อยู่หลัก (ว่าง) + วันนัด',
+    sheets.delivery_plans.map(p => [p.seq, p.status, p.ship_to_name, p.planned_date]), [[1, 'pending', 'สาขาบางนา', ''], [2, 'pending', '', '2026-12-22']]);
+  eq('  ★ ยอดบิลไม่เกี่ยวกับการแยกส่ง', sheets.sales_orders[0].total, 500);
+  eq('  แผนผูกกับบิลใบนี้', sheets.delivery_plans.every(p => String(p.order_id) === String(sheets.sales_orders[0].record_id)), true);
+
+  const nOrd = sheets.sales_orders.length, nPlan = sheets.delivery_plans.length;
+  r = ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', items: items2, splitPlan: two(2).map((x, i) => i ? { lines: [{ productId: 101, unitCode: 'PC', qty: 1 }] } : x) });
+  eq('★ แผนไม่ครบจำนวน → ปฏิเสธทั้งใบ ไม่เหลือแถวบิล/แผนค้าง', [r.success, /เท่ากับที่สั่ง/.test(r.message || ''), sheets.sales_orders.length - nOrd, sheets.delivery_plans.length - nPlan], [false, true, 0, 0]);
+  r = ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', items: items2, shipTo: { id: 12 } });
+  eq('★ ที่อยู่ของร้านอื่นใช้ไม่ได้', [r.success, /ไม่ใช่ของลูกค้า/.test(r.message || ''), sheets.sales_orders.length - nOrd], [false, true, 0]);
+
+  const nReg = CENTRAL.customer_ship_tos.length;
+  r = ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', items: items2,
+    shipTo: { name: 'สาขาใหม่', address: '5 ถ.ใหม่ เมืองใหม่ 10000', saveToCustomer: true }, splitPlan: [{ lines: [{ productId: 101, unitCode: 'PC', qty: 1 }] }, { lines: [{ productId: 101, unitCode: 'PC', qty: 1 }] }] });
+  eq('★ ขอจำที่อยู่ใหม่แต่แผนไม่ผ่าน → ต้องไม่ลงทะเบียนร้านทิ้งไว้', [r.success, CENTRAL.customer_ship_tos.length - nReg], [false, 0]);
+  r = ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', items: items2,
+    shipTo: { name: 'สาขาใหม่', address: '5 ถ.ใหม่ เมืองใหม่ 10000', saveToCustomer: true } });
+  const last = sheets.sales_orders[sheets.sales_orders.length - 1];
+  eq('ขอจำที่อยู่ใหม่ + บิลผ่าน → ลงทะเบียนร้าน 1 แถว และบิลอ้าง id นั้น',
+    [r.success, CENTRAL.customer_ship_tos.length - nReg, last.ship_to_id === String(CENTRAL.customer_ship_tos[CENTRAL.customer_ship_tos.length - 1].record_id), last.ship_to_name], [true, 1, true, 'สาขาใหม่']);
+  eq('  ไม่ได้ส่งแผน → ไม่มีธงรอบ', last.plan_rounds, '');
+
+  /* ขายจากรถส่งตรงหน้าลูกค้า แยกส่งไม่ได้ → ทิ้งแผน (ที่อยู่ส่งเก็บไว้ได้) */
+  reset(); sheets.delivery_plans = []; sheets.delivery_plan_items = [];
+  ctx._priceSaleCart = pricedTwo;
+  r = ctx.recordSale(U1, { customerId: 1, paymentType: 'cash', fulfillmentType: 'immediate', items: items2, shipTo: { id: 11 }, splitPlan: two(2) });
+  eq('ขายจากรถ: บันทึกได้ ทิ้งแผน เก็บที่อยู่', [r.success, sheets.delivery_plans.length, sheets.sales_orders[0].plan_rounds, sheets.sales_orders[0].ship_to_name], [true, 0, '', 'สาขาบางนา']);
+
+  /* แก้ใบร่าง: แผนต้องถูกแทนที่ทั้งชุด · ไม่ส่งแผนใหม่ = ล้างแผนเดิม */
+  reset(); sheets.delivery_plans = []; sheets.delivery_plan_items = [];
+  ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', items: items2, splitPlan: two(2) });
+  const code = sheets.sales_orders[0].order_code;
+  r = ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', editOrderCode: code, items: items2, splitPlan: two(3) });
+  eq('แก้ใบร่างพร้อมแผนใหม่ → แทนที่แผนเดิม (ยัง 2 รอบ 4 บรรทัด ไม่ปน)', [r.success, sheets.delivery_plans.length, sheets.delivery_plan_items.length,
+    sheets.delivery_plan_items.filter(x => String(x.product_id) === '101' && x.qty === 3).length], [true, 2, 4, 1]);
+  r = ctx.recordSale(U1, { customerId: 1, paymentType: 'credit_term', fulfillmentType: 'office_delivery', editOrderCode: code, items: items2 });
+  eq('★ แก้ใบร่างโดยไม่ส่งแผน → ล้างแผนเดิมทิ้ง (ไม่ค้างแผนผีของใบที่ไม่แยกแล้ว)', [r.success, sheets.delivery_plans.length, sheets.delivery_plan_items.length, sheets.sales_orders[0].plan_rounds], [true, 0, 0, '']);
+
+  ctx.centralNextId = saved.cn; ctx.centralAppend = saved.ca; ctx.centralSheet = saved.cs; ctx.centralEnsureColumns = saved.ce;
 }
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');

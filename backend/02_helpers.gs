@@ -27,7 +27,7 @@ var SHEET_CACHE_TABLES = {
   provinces: 1, districts: 1,   // ข้อมูลอ้างอิง เปลี่ยนแทบไม่เคย · districts ~930 แถว เดิมอ่านชีตใหม่ทุกคำขอ (เขียนผ่าน importAddressRefs ซึ่งล้างแคชอยู่แล้ว)
   price_lists: 1, price_list_items: 1, price_list_bill_promos: 1,
   price_list_rules: 1, price_list_rule_conditions: 1, package_tenants: 1,
-  free_goods_sets: 1, free_goods_items: 1, customer_lists: 1, customer_list_members: 1, help_articles: 1,
+  free_goods_sets: 1, free_goods_items: 1, customer_lists: 1, customer_list_members: 1, customer_ship_tos: 1, help_articles: 1,
   // price_list_change_log ไม่แคช — เป็นตารางประวัติ ต้องเห็นของใหม่ทันที
   distribution_channels: 1, payment_types: 1, discount_rules: 1,
   vendors: 1, warehouses: 1, approval_flows: 1, approval_flow_steps: 1, gl_accounts: 1,
@@ -84,7 +84,7 @@ function _cacheBigRemove(key) {
 }
 
 // ตารางที่แอปมือถือ (getBootstrap) เอาไปทำแคตตาล็อก — เปลี่ยนเมื่อไหร่ ต้องให้แคช bootstrap ของทุกคนหมดอายุ (ดู 03_cache.gs)
-var CATALOG_TABLES = { products: 1, product_units: 1, customers: 1, discount_rules: 1 };
+var CATALOG_TABLES = { products: 1, product_units: 1, customers: 1, discount_rules: 1, customer_ship_tos: 1 };   // customer_ship_tos: ที่อยู่ส่ง/สาขาอยู่ใน bootstrap มือถือ (65_ship_split.gs) — ลงทะเบียนสาขาใหม่แล้วเซลส์ต้องเห็นทันที ไม่ใช่รอแคช 10 นาที
 function centralInvalidate(name) {
   delete _objMemo[name];
   if (SHEET_CACHE_TABLES[name]) { try { _cacheBigRemove(_sheetCacheKey(name)); } catch (e) {} }

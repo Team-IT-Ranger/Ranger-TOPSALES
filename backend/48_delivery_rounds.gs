@@ -210,16 +210,21 @@ function _drWriteRoundItems(tenantId, roundId, orderId, lines) {
 
 /** เปิดรอบใหม่ 1 รอบ — รอบ 1 ใช้เลข PICK/DO ที่ออกไว้แล้วตอนรับงาน (อาจพิมพ์ไปแล้ว ห้ามเปลี่ยน)
  *  รอบ 2 ขึ้นไปออกเลขใหม่ของตัวเอง เพราะเป็นของอีกเที่ยวรถ ลูกค้าเซ็นรับอีกใบ */
-function _drOpenRound(tenantId, order, roundNo, lines, by) {
+/* extra = ที่อยู่ส่ง/วันนัดของรอบนี้ (shipRowFields ใน 65_ship_split.gs) · ไม่ส่ง = ใช้ที่อยู่ส่งหลักของบิล
+   ★ เก็บเป็นภาพนิ่งบนแถวรอบ — ใบจัดของ/ใบส่งสินค้า/ป้ายพัสดุของรอบอ่านจากที่นี่ ไม่ย้อนไปอ่านทะเบียนทีหลัง */
+function _drOpenRound(tenantId, order, roundNo, lines, by, extra) {
   var now = nowStr();
   var pick = (roundNo === 1 && String(order.picking_no || '').trim()) ? String(order.picking_no) : getNextDocNumber(tenantId, 'PICK');
   var dlv = (roundNo === 1 && String(order.delivery_order_no || '').trim()) ? String(order.delivery_order_no) : getNextDocNumber(tenantId, 'DO');
   var id = tenantNextId(tenantId, 'delivery_rounds');
-  tenantAppend(tenantId, 'delivery_rounds', {
+  var roundRow = {
     record_id: id, order_id: order.record_id, round_no: roundNo, status: DR_OPEN,
     picking_no: pick, picking_at: now, delivery_order_no: dlv, delivery_order_at: now,
     shipped_at: '', note: '', created_at: now, created_by: by, updated_at: now, updated_by: by
-  });
+  };
+  var shipFields = extra || shipRowFields(shipOfOrder(order), '');
+  for (var sk in shipFields) roundRow[sk] = shipFields[sk];
+  tenantAppend(tenantId, 'delivery_rounds', roundRow);
   _drWriteRoundItems(tenantId, id, order.record_id, lines);
   return { id: id, roundNo: roundNo, pickingNo: pick, deliveryOrderNo: dlv, at: now };
 }
@@ -349,16 +354,28 @@ function rolloverDeliveryRound(tenantId, order, session, plan) {
     .filter(function(l) { return l.ordered - l.shipped - l.round > 0.0001; })
     .map(function(l) { return { itemId: l.itemId, productId: l.productId, unitCode: l.unitCode, factor: l.factor,
       qty: l.ordered - l.shipped - l.round }; });
-  var opened = _drOpenRound(tenantId, order, curNo + 1, rest, by);
+  /* ★ มีแผนแยกส่งที่เซลส์วางไว้ → รอบถัดไปคือ "แผนข้อถัดไป" (ที่อยู่/วันนัด/ของตามแผน) ไม่ใช่ของค้างทั้งหมดรวดเดียว
+     ไม่มีแผนเหลือ = ของค้างทั้งหมดเหมือนเดิมทุกอย่าง (65_ship_split.gs) */
+  var pn = shipPlanNextRound(tenantId, order, rest);
+  var nextLines = pn ? pn.lines : rest;
+  order.ship_round_no = curNo;   // ให้ shipOfOrder/แผนอ่านบิลที่ "มีรอบ" ตามจริง
+  var opened = _drOpenRound(tenantId, order, curNo + 1, nextLines, by, pn ? pn.extra : null);
+  if (pn) _shipMarkPlan(tenantId, pn.planId, DP_USED, opened.id);
+  var stillShort = 0;
+  rest.forEach(function(r) {
+    var got = 0; nextLines.forEach(function(n) { if (String(n.itemId) === String(r.itemId)) got += n.qty; });
+    if (r.qty - got > 0.0001) stillShort++;
+  });
 
   return {
     fields: { status: SO_ACCEPTED, delivered_at: '',
       picking_no: opened.pickingNo, picking_at: opened.at,
       delivery_order_no: opened.deliveryOrderNo, delivery_order_at: opened.at,
-      ship_round_no: opened.roundNo, backorder_lines: 0 },
+      ship_round_no: opened.roundNo, backorder_lines: stillShort },
     status: SO_ACCEPTED, roundNo: curNo, nextRoundNo: opened.roundNo,
     changes: ['ปิดรอบที่ ' + curNo + ' (ส่งสำเร็จ)',
-      'เปิดรอบที่ ' + opened.roundNo + ' ให้ของค้างส่ง ' + rest.length + ' รายการ (ใบจัดของ ' + opened.pickingNo + ' · ใบส่งสินค้า ' + opened.deliveryOrderNo + ')']
+      'เปิดรอบที่ ' + opened.roundNo + (pn ? ' ตามแผนแยกส่ง' + (pn.extra.ship_to_name ? ' (ส่งที่ ' + pn.extra.ship_to_name + ')' : '') : ' ให้ของค้างส่ง') +
+        ' ' + nextLines.length + ' รายการ (ใบจัดของ ' + opened.pickingNo + ' · ใบส่งสินค้า ' + opened.deliveryOrderNo + ')']
   };
 }
 
@@ -646,7 +663,8 @@ function getSaleDeliveryPlan(session, payload) {
       subtotal: Number(r.subtotal) || 0, discount: Number(r.discount) || 0, total: Number(r.total) || 0,
       subtotalExVat: Number(r.subtotal_ex_vat) || 0, vatAmount: Number(r.vat_amount) || 0,
       exemptAmount: Number(r.exempt_amount) || 0,
-      shippedAt: safeDateStr(r.shipped_at), createdAt: safeDateStr(r.created_at), note: r.note || '', items: its };
+      shippedAt: safeDateStr(r.shipped_at), createdAt: safeDateStr(r.created_at), note: r.note || '', items: its,
+      shipTo: shipOfRow(r), shipToEffective: shipEffectiveForRound(order, r), plannedDate: String(r.planned_date || '').substring(0, 10) };
   });
 
   /* ★ ประวัติสถานะมาด้วยกับคำขอนี้ (15 ต.ค. 2026) — ไฟล์ตัวแทนถูกเปิดอยู่แล้วตรงนี้
@@ -656,5 +674,11 @@ function getSaleDeliveryPlan(session, payload) {
     statusLog: orderStatusLog(tenantId, order.record_id),
     status: _soStatusOf(order), canSplit: _soStatusOf(order) === SO_ACCEPTED && hasPermission(session, 'sales', 'edit'),
     hasRounds: plan.hasRounds, currentRoundNo: plan.currentRound ? (parseInt(plan.currentRound.round_no) || 1) : 0,
-    shortLines: plan.shortLines, unshippedLines: plan.unshippedLines, lines: lines, rounds: rounds };
+    shortLines: plan.shortLines, unshippedLines: plan.unshippedLines, lines: lines, rounds: rounds,
+    /* ★ ที่อยู่ส่งหลักของบิล + แผนแยกส่งที่ยังไม่เป็นรอบจริง (65_ship_split.gs) — ว่าง = ไม่ได้วางแผน */
+    shipTo: shipOfOrder(order),
+    // ที่อยู่ส่งที่ใช้งานอยู่ของลูกค้า (เลือกในหน้าเปลี่ยนที่อยู่/วางแผน) — มากับคำขอนี้เลย แอดมินฝ่ายขายไม่ต้องมีสิทธิ์ดูทะเบียนลูกค้า
+    shipTos: (String(order.customer_id || '') !== '' && String(order.customer_id) !== '0') ? (shipTosByCustomer(tenantId)[String(order.customer_id)] || []) : [],
+    pendingPlans: shipPlanView(tenantId, order, products).filter(function(p) { return p.status === DP_PENDING; }),
+    canPlan: ['confirmed', 'pending_delivery', 'accepted'].indexOf(_soStatusOf(order)) !== -1 && hasPermission(session, 'sales', 'edit') };
 }

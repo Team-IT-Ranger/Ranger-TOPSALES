@@ -414,6 +414,22 @@ function updateSalesOrderStatus(session, payload) {
           var issA = issueSaleDocNos(tenantId, order, ['picking', 'delivery']);
           for (var ak in issA.fields) fields[ak] = issA.fields[ak];
           issA.issued.forEach(function(t) { changes.push('ออก' + t); });
+          /* ★ เซลส์วางแผนแยกส่งไว้ตอนเปิดบิล (65_ship_split.gs) → รับงานแล้วเปิดรอบที่ 1 ตามแผนข้อแรกเลย
+             (เลข PICK/DO ที่เพิ่งออกเป็นของรอบที่ 1 — _drOpenRound ใช้เลขบนบิลสำหรับรอบแรก) · ไม่มีแผน = ไม่ทำอะไร เดินทางเดิม
+             ★ ทำเฉพาะตอนยังไม่เคยมีรอบ — ถอยกลับมารับงานใหม่หรือรอบถัดไป (rollover) มีรอบอยู่แล้ว ข้ามเอง */
+          if (!saleOrderHasRounds(order) && parseInt(order.plan_rounds) > 0) {
+            if (fields.picking_no) order.picking_no = fields.picking_no;
+            if (fields.delivery_order_no) order.delivery_order_no = fields.delivery_order_no;
+            var mat = shipMaterializeFirstRound(tenantId, order, String(session.displayName || session.username || ''));
+            if (mat) {
+              order.ship_round_no = 1;
+              var matHint = _drOrderHintFields(saleDeliveryPlan(tenantId, order));
+              for (var mk in matHint) fields[mk] = matHint[mk];
+              var matText = 'เปิดรอบจัดส่งที่ 1 ตามแผนแยกส่ง ' + mat.planCount + ' รอบ' + (mat.shipName ? ' (ส่งที่ ' + mat.shipName + ')' : '');
+              changes.push(matText);
+              rollNote = rollNote ? rollNote + ' · ' + matText : matText;   // ประวัติบิลต้องบอกเองว่าทำไมมีรอบเกิดขึ้น
+            }
+          }
         }
         if (toStatus === SO_READY) {
           /* ★ ส่งมอบสินค้า = จุดที่ภาระภาษีเกิด (tax point ของการขายสินค้าคือการส่งมอบ)
@@ -803,6 +819,7 @@ function _editSalesOrderCore(session, payload, tenantId, opts) {
   };
   if (wantDate !== undefined && wantDate !== null) row.requested_delivery_date = String(wantDate);
   if (dpEdit) { row.ship_round_no = ''; row.backorder_lines = 0; }   // รอบที่แยกไว้ถูกล้างไปแล้ว ต้องล้างตัวบอกใบ้ด้วย
+  if (dpEdit) shipResetPlansAfterRoundsCleared(tenantId, order);     // แผนแยกส่งที่เคยกลายเป็นรอบ กลับมาเป็น "รอ" (65_ship_split.gs)
   tenantUpdate(tenantId, 'sales_orders', order.record_id, row);
 
   // ล้างบรรทัด/ส่วนลดเดิมแล้วเขียนชุดใหม่
@@ -829,6 +846,17 @@ function _editSalesOrderCore(session, payload, tenantId, opts) {
     tenantAppend(tenantId, 'order_discounts', { record_id: tenantNextId(tenantId, 'order_discounts'), order_id: order.record_id,
       rule_id: r.ruleId, rule_name: r.ruleName, type: r.type, value: r.value, free_product_id: '', free_qty: '' });
   });
+
+  /* ★ แก้รายการแล้ว ถ้ามีแผนแยกส่ง และบิลอยู่ขั้นรับงาน → เปิดรอบที่ 1 ใหม่จากแผน (แจกจำนวนตามรายการใหม่ ตัดให้พอดี)
+     ต้องอยู่หลังเขียนบรรทัดใหม่ครบแล้ว เพราะแจกลงตาม order_items ที่เพิ่งสร้าง */
+  if (dpEdit && parseInt(order.plan_rounds) > 0 && from === SO_ACCEPTED) {
+    order.ship_round_no = '';
+    var remat = shipMaterializeFirstRound(tenantId, order, String(by || ''));
+    if (remat) {
+      order.ship_round_no = 1;
+      tenantUpdate(tenantId, 'sales_orders', order.record_id, _drOrderHintFields(saleDeliveryPlan(tenantId, order)));
+    }
+  }
 
   // ยอดขายรายวัน: จำนวนใบเท่าเดิม ขยับเฉพาะส่วนต่างของยอด (นับที่วันที่เปิดบิลเหมือนตอนยืนยัน/ยกเลิก)
   var delta = _round2((calc.total || 0) - oldTotal);

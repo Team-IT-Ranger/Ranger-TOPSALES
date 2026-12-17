@@ -35,7 +35,11 @@ var TENANT_SHEET_TABS = {
     'campaign_id', 'team_id', 'stock_holder', 'price_basis',
     // ภาพนิ่งภาษี ณ วันที่ออกบิล — ห้ามคำนวณใหม่ตอนเปิดดู ไม่งั้นวันที่อัตราภาษีเปลี่ยน ใบเก่าทั้งหมดขยับตาม
     // และงบที่ปิดไปแล้วจะเคลื่อน · apply_vat: ใบนี้คิด VAT ไหม · vat_type: inclusive/exclusive ณ ตอนออก
-    'apply_vat','vat_type','vat_rate','subtotal_ex_vat','vat_amount','exempt_amount'],
+    'apply_vat','vat_type','vat_rate','subtotal_ex_vat','vat_amount','exempt_amount',
+    /* ★ ที่อยู่ส่งของ (16 ธ.ค. 2026 — 65_ship_split.gs) ภาพนิ่ง ณ วันที่บันทึกบิล: ที่อยู่ส่งหลักของทั้งใบ
+       ว่าง = ส่งตามที่อยู่ลูกค้าเหมือนเดิม · ship_to_id ชี้ทะเบียน customer_ship_tos (ว่าง = พิมพ์เฉพาะกิจ)
+       plan_rounds = จำนวนรอบที่เซลส์วางแผนแยกส่งไว้ (ตัวบอกใบ้ — ของจริงอยู่ใน delivery_plans) ว่าง/0 = ไม่ได้วางแผน */
+    'ship_to_id','ship_to_name','ship_to_address','ship_to_contact','ship_to_phone','plan_rounds'],
   // qty/price/line_total เป็น "หน่วยที่ขายจริง" (เช่น ลัง) ตรงกับที่ลูกค้าเห็นบนบิล
   // base_qty คือจำนวนแปลงเป็นหน่วยฐานแล้ว (qty × unit_factor) ใช้ตัดสต็อกและเช็คโปรโมชั่นเท่านั้น
   // tax_status = สถานะภาษีของสินค้า "ณ ตอนขาย" — ถ่ายภาพเก็บไว้ ไม่อ่านจากทะเบียนสินค้าตอนแสดงผล
@@ -74,8 +78,18 @@ var TENANT_SHEET_TABS = {
      (subtotal/discount/total = รวม VAT แล้ว · subtotal_ex_vat/vat_amount/exempt_amount = ยอดแยกภาษี) */
   delivery_rounds:     ['record_id','order_id','round_no','status','picking_no','picking_at','delivery_order_no','delivery_order_at','shipped_at','note','created_at','created_by','updated_at','updated_by',
     'tax_invoice_no','tax_invoice_at','ar_invoice_id','ar_invoice_no','invoiced_at',
-    'subtotal','discount','total','subtotal_ex_vat','vat_amount','exempt_amount'],
+    'subtotal','discount','total','subtotal_ex_vat','vat_amount','exempt_amount',
+    // ที่อยู่ส่งของ "ของรอบนี้" (ภาพนิ่ง) — ใบจัดของ/ใบส่งสินค้า/ป้ายพัสดุของรอบอ่านจากที่นี่ (65_ship_split.gs)
+    'ship_to_id','ship_to_name','ship_to_address','ship_to_contact','ship_to_phone','planned_date'],
   delivery_round_items:['record_id','round_id','order_id','item_id','product_id','unit_code','unit_factor','qty','base_qty'],
+  /* ★ แผนแยกส่งที่เซลส์วางไว้ตอนเปิดบิล (16 ธ.ค. 2026 — 65_ship_split.gs) · 1 แถว = 1 รอบที่ "ยังไม่เกิด"
+     status: pending (รอ) | used (กลายเป็นรอบจริงแล้ว — round_id ชี้ไป) | cancelled
+     ★ แยกจาก delivery_rounds โดยตั้งใจ: รอบจริงมีเอกสาร/สต็อก/ยอดเงินผูกอยู่ แผนยังไม่มีอะไรทั้งนั้น
+       เก็บแผนไว้ที่นี่จึงไม่ต้องแตะตรรกะรอบเดิมเลย · ship_to_* ว่าง = ใช้ที่อยู่ส่งหลักของบิล
+     ★ บรรทัดแผนอ้างด้วย product_id + unit_code (ไม่ใช่ record_id ของ order_items) เพราะ order_items
+       ถูกลบแล้วสร้างใหม่ทุกครั้งที่แก้ใบ */
+  delivery_plans:      ['record_id','order_id','seq','status','ship_to_id','ship_to_name','ship_to_address','ship_to_contact','ship_to_phone','planned_date','note','round_id','created_at','created_by'],
+  delivery_plan_items: ['record_id','plan_id','order_id','product_id','unit_code','qty'],
   doc_number_series:   ['record_id','doc_type','prefix','date_format','running_digits','reset_cycle','separator','is_active'],
   doc_number_counters: ['doc_type','period_key','last_number']
 };
