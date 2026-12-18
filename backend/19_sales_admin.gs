@@ -46,11 +46,12 @@ function listSalesOrdersAdmin(session, payload) {
       deliveryOrderNo: o.delivery_order_no || '',
       // ★ รอบจัดส่ง/ของค้างส่ง (14 ต.ค. 2026) — อ่านจากคอลัมน์บอกใบ้บนแถวบิล ไม่ได้เปิดตารางรอบ (48_delivery_rounds.gs)
       shipRoundNo: parseInt(o.ship_round_no) || 0, backorderLines: parseInt(o.backorder_lines) || 0,
+      shipRoundsDone: parseInt(o.ship_rounds_done) || 0, shipRoundsTotal: parseInt(o.ship_rounds_total) || 0,
       /* ★ ส่งขั้นถัดไปมากับรายการด้วย เพื่อให้กระดานลากการ์ด (dragboard.js) รู้ว่าลากไปไหนได้บ้าง
          **โดยไม่ต้องก๊อป SO_TRANSITIONS ไปไว้ในหน้าเว็บ** — ตารางสถานะมีที่เดียวคือ 34_sales_status.gs
          ก๊อปไปแล้ววันหนึ่งสองฝั่งจะไม่ตรงกัน แล้วผู้ใช้จะลากได้แต่โดนปฏิเสธ หรือลากไม่ได้ทั้งที่ควรได้
          (รูปแบบเดียวกับที่หน้ารายละเอียดใช้อยู่แล้ว) */
-      nextStatuses: (SO_TRANSITIONS[_soStatusOf(o)] || []).filter(function(x) { return x !== 'cancelled'; }),
+      nextStatuses: soNextStatusesFor(o, null),   // บิลที่แยกครั้งส่ง: ลากเลื่อนสถานะที่กระดานไม่ได้ (เลื่อนที่ครั้งส่งนั้น)
       note: o.note || '', createdAt: safeDateStr(o.created_at)
     }; });
   return { success: true, data: data };
@@ -139,7 +140,7 @@ function getSalesOrderAdmin(session, payload) {
       paymentStatus: orderPaymentStatus(order), paymentLabel: SO_PAYMENT_LABELS[orderPaymentStatus(order)] || '',
       paidAmount: parseFloat(order.paid_amount) || 0,
       deliveredAt: safeDateStr(order.delivered_at), paidAt: safeDateStr(order.paid_at),
-      nextStatuses: (SO_TRANSITIONS[status] || []).filter(function(x) { return x !== 'cancelled'; })
+      nextStatuses: soNextStatusesFor(order, dplan)
         .map(function(x) { return { code: x, label: SO_STATUS_LABELS[x] }; }),
       saleBy: order.sale_by, saleByName: _saleByLabel(order.sale_by),
       note: order.note || '', createdAt: safeDateStr(order.created_at),
@@ -164,6 +165,7 @@ function getSalesOrderAdmin(session, payload) {
       // แก้รายการได้เฉพาะขั้น "บันทึกรับงานแล้ว" และยังไม่มีการรับชำระ (ดู editSalesOrderAdmin ใน 34_sales_status.gs)
       /* รอบจัดส่ง: ว่าง/0 = ใบนี้ส่งรอบเดียวทั้งใบตามปกติ (หน้าเว็บไม่ต้องแสดงอะไรเพิ่ม) */
       shipRoundNo: parseInt(order.ship_round_no) || 0, backorderLines: parseInt(order.backorder_lines) || 0,
+      shipRoundsDone: parseInt(order.ship_rounds_done) || 0, shipRoundsTotal: parseInt(order.ship_rounds_total) || 0,
       shippedAnyRound: shippedAnyRound,
       canSplitDelivery: status === SO_ACCEPTED && String(order.fulfillment_type) !== 'immediate' && hasPermission(session, 'sales', 'edit'),
       // ★ ส่งของไปแล้วบางส่วน = แก้รายการไม่ได้ (บรรทัดบิลถูกสร้างใหม่ทั้งชุด id จะไม่ตรงกับรอบที่ส่งไปแล้ว)
@@ -454,7 +456,19 @@ function _cancelSalesOrderCore(session, payload, tenantId) {
   // คืนของเข้าที่เดิม ถ้าบิลนี้เลยจุดตัดสต็อกไปแล้ว — saleStockTaken() คือนิยามเดียวกับที่ใช้ตอนตัดของ
   // ย้ายจุดตัดเมื่อไหร่ ตรงนี้ขยับตามเองทันที (guide ข้อ 1.4 · ดู 34_sales_status.gs)
   // ไม่คืน = ของหายจากระบบถาวรทั้งที่ยังวางอยู่ และไม่มีอะไรเตือนเลย เพราะยอดขายกับยอดสต็อกลดพร้อมกันดูสมเหตุสมผล
-  if (saleStockTaken(order)) {
+  if (String(order.fulfillment_type) !== 'immediate' && saleOrderHasRounds(order)) {
+    /* ★ บิลที่แยกครั้งส่ง (18 ธ.ค. 2026): ของถูกตัดออกจากคลังตามแต่ละครั้ง — คืนเฉพาะครั้งที่ "ตัดแล้วแต่ยังไม่ถึงลูกค้า" (ready/delivering)
+       คืนทีละครั้งด้วยเลขครั้งเดิม ต้นทุนขายของแต่ละครั้งจึงกลับรายการตรงกับที่เคยลง · ครั้งที่ส่งสำเร็จแล้วอยู่กับลูกค้า ไม่คืน (มีคำเตือนด้านล่าง) */
+    var cutPlan = saleDeliveryPlan(tenantId, order);
+    var cutRounds = cutPlan.rounds.filter(function(r) { return DR_CUT.indexOf(String(r.status)) !== -1; });
+    for (var ci = 0; ci < cutRounds.length; ci++) {
+      var cr = cutRounds[ci];
+      var backR = applySaleWarehouseStock(tenantId, order, 1, 'ยกเลิกบิล ' + order.order_code + ' ครั้งที่ ' + cr.round_no, session.adminUserId,
+        { need: saleRoundBaseByProduct(cutPlan, cr.record_id), roundNo: parseInt(cr.round_no) || 1 });
+      if (!backR.success) return backR;
+    }
+    releaseStockReservation(tenantId, order.record_id);
+  } else if (saleStockTaken(order)) {
     if (String(order.fulfillment_type) === 'immediate') {
       // ขายจากรถ: คืนเข้าสต็อกรถของคนที่ขาย (บิลที่แอดมินเปิดเองแบบไม่ผูกกับรถคันไหน ไม่มีอะไรให้คืน)
       if (order.sale_by && String(order.sale_by).indexOf('admin:') !== 0) {

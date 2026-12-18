@@ -103,6 +103,21 @@ function saleStockTaken(order) {
   return SO_STOCK_TAKEN_STATUSES.indexOf(_soStatusOf(order)) !== -1;
 }
 
+/**
+ * ขั้นถัดไปที่ "ระดับบิล" กดได้ — บิลที่แยกครั้งส่ง (18 ธ.ค. 2026) เดินหน้าที่ระดับบิลไม่ได้ (เลื่อนที่ครั้งส่งนั้น)
+ * และย้อนได้เฉพาะตอนไม่มีครั้งไหนถูกตัดของ/ส่งไปแล้ว · plan = null → ไม่รู้ว่าครั้งไหนไปถึงไหน (หน้ารายการ/กระดาน) จึงไม่ให้ย้อน ปลอดภัยไว้ก่อน
+ * ตารางสถานะมีที่เดียว (SO_TRANSITIONS) — ฟังก์ชันนี้แค่ตัดของที่บิลแบบนี้ทำไม่ได้ออก ไม่ได้เป็นตารางที่สอง
+ */
+function soNextStatusesFor(order, plan) {
+  var base = (SO_TRANSITIONS[_soStatusOf(order)] || []).filter(function(x) { return x !== 'cancelled'; });
+  if (!saleOrderHasRounds(order)) return base;
+  var started = plan ? plan.rounds.some(function(r) { return [DR_READY, DR_DELIVERING, DR_SHIPPED].indexOf(String(r.status)) !== -1; }) : true;
+  return base.filter(function(x) {
+    if ([SO_READY, SO_DELIVERING, SO_COMPLETED].indexOf(x) !== -1) return false;
+    return (x === SO_ACCEPTED && (_soStatusOf(order) === SO_CONFIRMED || _soStatusOf(order) === SO_PENDING)) ? true : !started;
+  });
+}
+
 /** คลังที่บิลนี้ตัดของออก — ตัวแทนใช้คลังของตัวเอง - ขายตรงของบริษัท (HOUSE) ใช้คลังกลางของบริษัท (scope ว่าง) */
 function _saleStockScope(tenantId) {
   return String(tenantId) === HOUSE_TENANT_ID ? '' : String(tenantId || '');
@@ -113,13 +128,19 @@ function _saleStockScope(tenantId) {
  * ของไม่พอ = ไม่ขยับอะไรเลยสักตัว (เช็คให้ครบก่อนค่อยเขียน ไม่ตัดครึ่งๆ กลางๆ แล้วค้างไว้แบบนั้น)
  * ต้องเรียกใต้ _withDocLock เท่านั้น - ใช้ _applyStockIn ตัวเดียวกับงานรับของเข้าคลัง (22_purchase_order.gs)
  */
-function applySaleWarehouseStock(tenantId, order, dir, reason, userId) {
+function applySaleWarehouseStock(tenantId, order, dir, reason, userId, opts) {
+  opts = opts || {};
   var scope = _saleStockScope(tenantId);
   var warehouseId = _ensureScopeWarehouse(scope);
   /* ★ 14 ต.ค. 2026 — ตัด/คืน "ตามรอบจัดส่งปัจจุบัน" ไม่ใช่ทั้งใบ (48_delivery_rounds.gs)
      บิลที่ไม่เคยแยกรอบ ตัวนี้คืนทั้งใบให้เหมือนเดิมเป๊ะ จึงไม่กระทบบิลใบไหนที่มีอยู่
      ★★ ขาคืนต้องอ่านจากตัวเดียวกับขาตัดเสมอ — รอบที่เลยขั้นรับงานไปแล้วจึงห้ามแก้จำนวน (saveDeliveryRound กันไว้) */
-  var need = saleShipBaseByProduct(tenantId, order);
+  /* opts.need = ของ "ครั้งส่งครั้งเดียว" (updateDeliveryRoundStatus ตัด/คืนทีละครั้ง) · opts.roundNo = เลขครั้ง — ใช้เป็นคีย์ต้นทุนขายรายครั้ง
+     (_cogsRefId = บิล#ครั้ง) ตัดกับคืนของครั้งเดียวกันจึงจับคู่กันได้ และไม่ไปกลับรายการของครั้งอื่น
+     ไม่ส่ง = ทั้งใบ (บิลปกติ) หรือของที่ถูกตัดไปแล้วทุกครั้ง (ยกเลิกบิลที่แยกครั้ง — ดู saleDeliveryPlan.shipBase) */
+  var need = opts.need || saleShipBaseByProduct(tenantId, order);
+  var cogsOrder = order;
+  if (opts.roundNo) { cogsOrder = {}; for (var ck in order) cogsOrder[ck] = order[ck]; cogsOrder.ship_round_no = opts.roundNo; }
   var pids = Object.keys(need);
   if (!pids.length) return { success: true, moved: 0 };
 
@@ -143,7 +164,7 @@ function applySaleWarehouseStock(tenantId, order, dir, reason, userId) {
 
   /* ★★ คิดต้นทุน **ก่อน** ของออกจากคลัง — FIFO ไล่ล็อตจาก stock_ledger ซึ่ง _applyStockIn
      เพิ่งเขียนแถวของการขายรอบนี้ลงไป คิดทีหลังจะได้ล็อตถัดไปที่แพงกว่า (ดู prepareSaleCogs) */
-  var prepared = dir < 0 ? prepareSaleCogs(scope, warehouseId, order, need, cost) : null;
+  var prepared = dir < 0 ? prepareSaleCogs(scope, warehouseId, cogsOrder, need, cost) : null;
 
   pids.forEach(function(pid) {
     _applyStockIn(scope, warehouseId, pid, dir * need[pid], cost[pid] || 0,
@@ -157,8 +178,8 @@ function applySaleWarehouseStock(tenantId, order, dir, reason, userId) {
        ล็อตจึงถูกกินไปด้วยพอดี ถ้าเรียกก่อนจะได้ต้นทุนของล็อตที่ยังไม่ถูกตัด = นับซ้ำรอบหน้า
      ★ ลงบัญชีล้มไม่ทำให้ของที่ตัดไปแล้วย้อนกลับ — postSaleCogs จับ error เองและคืนเหตุผลมา */
   var cogs = dir < 0
-    ? postSaleCogs(scope, order, prepared, userId)
-    : reverseSaleCogs(scope, order, userId, reason);
+    ? postSaleCogs(scope, cogsOrder, prepared, userId)
+    : reverseSaleCogs(scope, cogsOrder, userId, reason);
   return { success: true, moved: pids.length, cogs: cogs };
 }
 
@@ -334,19 +355,25 @@ function updateSalesOrderStatus(session, payload) {
         if (SO_TRANSITIONS[fromStatus].indexOf(toStatus) === -1) {
           return { success: false, message: 'เปลี่ยนจาก "' + SO_STATUS_LABELS[fromStatus] + '" เป็น "' + SO_STATUS_LABELS[toStatus] + '" ไม่ได้' };
         }
-        /* ★ ของในรอบนี้ยังไม่ได้ระบุเลย = เดินหน้าไปไม่ได้ (จะได้ใบจัดของเปล่าและไม่มีของออกจากคลัง)
-           เกิดได้เฉพาะใบที่แยกรอบไว้แล้ว — เช็คจากคอลัมน์บนแถวบิลก่อน ใบปกติจึงไม่จ่ายค่าอ่านตารางรอบ */
-        if (toStatus === SO_READY && saleOrderHasRounds(order)) {
-          var pReady = saleDeliveryPlan(tenantId, order);
-          if (!pReady.roundQty) return { success: false, message: 'รอบจัดส่งนี้ยังไม่ได้ระบุของที่จะส่ง — กด "แยกของค้างส่ง" เพื่อเลือกของที่จะส่งรอบนี้ก่อน' };
+        /* ★★★ บิลที่แยกครั้งส่ง (18 ธ.ค. 2026): สถานะบิลคำนวณจากสถานะของแต่ละครั้ง (saleDerivedStatus ใน 48_delivery_rounds.gs)
+           ไม่มีใครตั้งที่ระดับบิลได้อีก — ตั้งเองได้ จะขัดกับครั้งที่เดินไปคนละขั้น และสต็อก/ใบกำกับของแต่ละครั้งผูกกับสถานะของครั้งนั้น
+           เดินหน้า (พร้อมจัดส่ง/กำลังจัดส่ง/จัดส่งสำเร็จ) = ไปกดที่ครั้งส่งนั้นๆ ในแท็บ "การจัดส่ง"
+           ย้อน/ปฏิเสธการขาย = ทำได้เฉพาะตอนยังไม่มีครั้งไหนถูกตัดของหรือส่งไปแล้ว (ย้อนครั้งนั้นก่อน ระบบคืนของให้เอง) */
+        if (saleOrderHasRounds(order)) {
+          if ([SO_READY, SO_DELIVERING, SO_COMPLETED].indexOf(toStatus) !== -1) {
+            return { success: false, message: 'บิลนี้แยกส่งหลายครั้ง — สถานะบิลคำนวณจากแต่ละครั้งที่ส่ง · เลื่อนสถานะที่แท็บ "การจัดส่ง" ของครั้งนั้น (ครั้งไหนก็ได้ ไม่ต้องเรียงลำดับ)' };
+          }
+          // รับงานซ้ำจาก "ยืนยันแล้ว" ทำได้เสมอ · นอกนั้น (ย้อน/ปฏิเสธ รวมถึงย้อนมา "อนุมัติ" จากขั้นล้ำหน้า) ต้องไม่มีครั้งไหนถูกตัดของ/ส่งไปแล้ว
+          if (!(toStatus === SO_ACCEPTED && (fromStatus === SO_CONFIRMED || fromStatus === SO_PENDING))) {
+            var pChk = saleDeliveryPlan(tenantId, order);
+            var started = pChk.rounds.filter(function(r) { return [DR_READY, DR_DELIVERING, DR_SHIPPED].indexOf(String(r.status)) !== -1; });
+            if (started.length) {
+              return { success: false, message: 'ย้อนบิลไม่ได้ — ครั้งที่ ' + started.map(function(r) { return r.round_no; }).join(', ') +
+                ' เริ่มตัดของ/ส่งไปแล้ว · ย้อนครั้งนั้นกลับไปขั้น "' + DR_STATUS_LABELS[DR_OPEN] + '" ที่แท็บ "การจัดส่ง" ก่อน' };
+            }
+          }
         }
-        /* ★★ "จัดส่งสำเร็จ" แต่ยังมีของค้างส่ง = **ปิดรอบนี้แล้วเปิดรอบถัดไป ไม่ใช่ปิดบิล** (14 ต.ค. 2026)
-           แอดมินกดปุ่มเดิมปุ่มเดียว ระบบตัดสินจากของที่ยังไม่ได้ส่งเอง — จึงไม่ต้องมีสถานะบิลใหม่
-           และของรอบที่ปิดแล้ว **ห้ามคืนเข้าคลัง** (ถึงมือลูกค้าไปแล้ว) ต้องข้ามบล็อกขยับสต็อกข้างล่างทั้งก้อน
-           เพราะปลายทางถูกเปลี่ยนเป็น accepted ซึ่งเป็นสถานะ "ยังไม่ตัดของ" ถ้าปล่อยให้เข้าบล็อกนั้นของจะงอกคืน */
-        var roll = (toStatus === SO_COMPLETED) ? saleDeliveryPlan(tenantId, order) : null;
-        if (roll && !(roll.currentRound && roll.shortLines)) roll = null;
-        if (roll) toStatus = SO_ACCEPTED;
+        var roll = null;   // (ของเดิม: ปิดรอบแล้วเปิดรอบถัดไปตอนกด "จัดส่งสำเร็จ" — ตอนนี้แต่ละครั้งเดินเอง ดู updateDeliveryRoundStatus)
 
         if (!roll) {
           // ★ ขยับสต็อกเฉพาะตอนค่า "ของถูกตัดไปแล้ว" เปลี่ยน — ขั้นถัดไปจากจุดตัดจึงไม่ตัดซ้ำ
@@ -378,23 +405,7 @@ function updateSalesOrderStatus(session, payload) {
           order.order_code = fields.order_code;          // ให้โค้ดที่เหลือในฟังก์ชันเห็นเลขใหม่
           changes.push('ออกเลขที่เอกสาร ' + fields.order_code);
         }
-        if (roll) {
-          var rv = rolloverDeliveryRound(tenantId, order, session, roll);
-          for (var fk in rv.fields) fields[fk] = rv.fields[fk];
-          rv.changes.forEach(function(c) { changes.push(c); });
-          /* ★ ประวัติต้องตอบได้เองว่า "ทำไมบิลถึงถอยจากกำลังจัดส่งกลับมาขั้นรับงาน"
-             บรรทัดที่เขียนว่า delivering → accepted เฉยๆ โดยไม่มีเหตุผล คือสิ่งที่คนมาอ่านย้อนหลังแล้วงง
-             (และเป็นคนละคนกับคนที่กดด้วย) */
-          rollNote = rv.changes.join(' · ');
-        }
-        if (!roll && toStatus === SO_COMPLETED) {
-          fields.delivered_at = nowStr();
-          // ใบที่แยกรอบไว้และส่งครบแล้ว — ปิดรอบสุดท้ายเป็น "ส่งสำเร็จ" ด้วย ไม่ปล่อยค้างเป็น open ตลอดไป
-          if (saleOrderHasRounds(order)) {
-            var lastNo = closeLastDeliveryRound(tenantId, order, saleDeliveryPlan(tenantId, order), session);
-            if (lastNo) changes.push('ปิดรอบที่ ' + lastNo + ' (ส่งสำเร็จ)');
-          }
-        }
+        if (!roll && toStatus === SO_COMPLETED) fields.delivered_at = nowStr();
         if (toStatus === SO_PENDING || toStatus === SO_DELIVERING) fields.delivered_at = '';
         /* ยอดจอง: ทำให้ตรงกับ "ที่ควรเป็น ณ สถานะปลายทาง" (syncSaleReservations ใน 48_delivery_rounds.gs)
            = ของที่สั่ง − ที่ส่งไปแล้ว − ที่เพิ่งถูกตัด · เรียกซ้ำไม่เกิดผลซ้ำ (ตรงอยู่แล้ว = ไม่เขียนอะไรเลย)
@@ -420,12 +431,12 @@ function updateSalesOrderStatus(session, payload) {
           if (!saleOrderHasRounds(order) && parseInt(order.plan_rounds) > 0) {
             if (fields.picking_no) order.picking_no = fields.picking_no;
             if (fields.delivery_order_no) order.delivery_order_no = fields.delivery_order_no;
-            var mat = shipMaterializeFirstRound(tenantId, order, String(session.displayName || session.username || ''));
+            var mat = shipMaterializeRounds(tenantId, order, String(session.displayName || session.username || ''));
             if (mat) {
               order.ship_round_no = 1;
               var matHint = _drOrderHintFields(saleDeliveryPlan(tenantId, order));
               for (var mk in matHint) fields[mk] = matHint[mk];
-              var matText = 'เปิดรอบจัดส่งที่ 1 ตามแผนแยกส่ง ' + mat.planCount + ' รอบ' + (mat.shipName ? ' (ส่งที่ ' + mat.shipName + ')' : '');
+              var matText = 'เปิดครั้งส่งตามแผนแยกส่ง ' + mat.opened + ' ครั้ง (แต่ละครั้งมีใบจัดของ/ใบส่งสินค้าของตัวเอง · เดินสถานะอิสระต่อกันที่แท็บ "การจัดส่ง")';
               changes.push(matText);
               rollNote = rollNote ? rollNote + ' · ' + matText : matText;   // ประวัติบิลต้องบอกเองว่าทำไมมีรอบเกิดขึ้น
             }
@@ -443,18 +454,10 @@ function updateSalesOrderStatus(session, payload) {
           for (var rk2 in issR.fields) fields[rk2] = issR.fields[rk2];
           issR.issued.forEach(function(t) { changes.push('ออก' + t); });
 
-          var planReady = saleOrderHasRounds(order) ? saleDeliveryPlan(tenantId, order) : null;
-          if (planReady && planReady.currentRound) {
-            var inv = issueRoundInvoices(session, tenantId, order, planReady, planReady.currentRound);
-            inv.changes.forEach(function(c) { changes.push(c); });
-            roundWarn = inv.warning || '';
-            // แถวบิลสะท้อนเลขใบกำกับของ "รอบปัจจุบัน" (หลักเดียวกับใบจัดของ/ใบส่งสินค้า) — เลขของรอบก่อนๆ ยังอยู่ที่แถวรอบ
-            if (inv.taxInvoiceNo) { fields.tax_invoice_no = inv.taxInvoiceNo; fields.tax_invoice_at = nowStr(); }
-          } else {
-            var iss = issueSaleDocNos(tenantId, order, ['tax']);
-            for (var kk in iss.fields) fields[kk] = iss.fields[kk];
-            iss.issued.forEach(function(t) { changes.push('ออก' + t); });
-          }
+          // (บิลที่แยกครั้งไม่เข้าทางนี้แล้ว — ใบกำกับ/ใบแจ้งหนี้ออกที่ครั้งส่งตอนเข้า "พร้อมจัดส่ง" ดู updateDeliveryRoundStatus)
+          var iss = issueSaleDocNos(tenantId, order, ['tax']);
+          for (var kk in iss.fields) fields[kk] = iss.fields[kk];
+          iss.issued.forEach(function(t) { changes.push('ออก' + t); });
         }
         justBecameReady = (toStatus === SO_READY);
         changes.push(SO_STATUS_LABELS[fromStatus] + ' → ' + SO_STATUS_LABELS[toStatus]);
@@ -783,6 +786,10 @@ function _editSalesOrderCore(session, payload, tenantId, opts) {
   if (dpEdit) {
     var shippedAny = dpEdit.lines.some(function(l) { return l.shipped > 0.0001; });
     if (shippedAny) return { success: false, message: 'ใบนี้ส่งของไปแล้วบางส่วน (แยกรอบจัดส่งไว้) แก้ไขรายการไม่ได้ — ถ้าของที่ค้างส่งไม่ถูกต้อง ให้ยกเลิกบิลแล้วเปิดใบใหม่สำหรับส่วนที่เหลือ' };
+    // ครั้งที่เคยออกใบกำกับ/ใบแจ้งหนี้ไปแล้ว (พร้อมจัดส่งแล้วย้อนกลับ) ล้างทิ้งไม่ได้ — ใบที่ออกไปแล้วจะกลายเป็นเศษที่ไม่อ้างอะไร
+    if (dpEdit.rounds.some(function(r) { return String(r.status) !== DR_CANCELLED && _drRoundInvoiced(r); })) {
+      return { success: false, message: 'มีครั้งส่งที่ออกใบกำกับภาษี/ใบแจ้งหนี้ไปแล้ว แก้ไขรายการไม่ได้ — ต้องให้ฝ่ายบัญชียกเลิกใบนั้นก่อน' };
+    }
     deleteRowsWhere(tenantSheet(tenantId, 'delivery_round_items'), 'order_id', order.record_id);
     deleteRowsWhere(tenantSheet(tenantId, 'delivery_rounds'), 'order_id', order.record_id);
   }
@@ -832,7 +839,7 @@ function _editSalesOrderCore(session, payload, tenantId, opts) {
     updated_at: at, updated_by: String(session.adminUserId || ''), center_edited_at: at, center_edited_by: String(by || '')
   };
   if (wantDate !== undefined && wantDate !== null) row.requested_delivery_date = String(wantDate);
-  if (dpEdit) { row.ship_round_no = ''; row.backorder_lines = 0; }   // รอบที่แยกไว้ถูกล้างไปแล้ว ต้องล้างตัวบอกใบ้ด้วย
+  if (dpEdit) { row.ship_round_no = ''; row.backorder_lines = 0; row.ship_rounds_done = ''; row.ship_rounds_total = ''; }   // รอบที่แยกไว้ถูกล้างไปแล้ว ต้องล้างตัวบอกใบ้ด้วย
   if (dpEdit) shipResetPlansAfterRoundsCleared(tenantId, order);     // แผนแยกส่งที่เคยกลายเป็นรอบ กลับมาเป็น "รอ" (65_ship_split.gs)
   tenantUpdate(tenantId, 'sales_orders', order.record_id, row);
 
@@ -865,7 +872,7 @@ function _editSalesOrderCore(session, payload, tenantId, opts) {
      ต้องอยู่หลังเขียนบรรทัดใหม่ครบแล้ว เพราะแจกลงตาม order_items ที่เพิ่งสร้าง */
   if (dpEdit && parseInt(order.plan_rounds) > 0 && from === SO_ACCEPTED) {
     order.ship_round_no = '';
-    var remat = shipMaterializeFirstRound(tenantId, order, String(by || ''));
+    var remat = shipMaterializeRounds(tenantId, order, String(by || ''));
     if (remat) {
       order.ship_round_no = 1;
       tenantUpdate(tenantId, 'sales_orders', order.record_id, _drOrderHintFields(saleDeliveryPlan(tenantId, order)));

@@ -22,7 +22,9 @@ const orders = {
   9: { record_id: 9, order_code: 'SO-9', status: 'ready_to_ship', fulfillment_type: 'office_delivery', total: 4000, created_at: '2026-10-22 09:00:00' },
   11: { record_id: 11, order_code: 'SO-11', status: 'completed', fulfillment_type: 'immediate', total: 500, sale_by: 'U1',
         tax_invoice_no: 'TAX-BDC-0007', created_at: '2026-10-22 09:00:00' },
-  12: { record_id: 12, order_code: 'SO-12', status: 'draft', fulfillment_type: 'office_delivery', total: 900, created_at: '2026-10-22 09:00:00' }
+  12: { record_id: 12, order_code: 'SO-12', status: 'draft', fulfillment_type: 'office_delivery', total: 900, created_at: '2026-10-22 09:00:00' },
+  // ★ บิลที่แยกครั้งส่ง (18 ธ.ค. 2026): ครั้ง 1 ส่งสำเร็จแล้ว · ครั้ง 2 พร้อมจัดส่ง (ถูกตัดของแล้ว) · ครั้ง 3 ยังเตรียมจัด (ยังไม่ได้ตัด)
+  13: { record_id: 13, order_code: 'SO-13', status: 'ready_to_ship', fulfillment_type: 'office_delivery', total: 3000, ship_round_no: 2, created_at: '2026-12-18 09:00:00' }
 };
 
 const log = [];
@@ -57,13 +59,16 @@ const ctx = {
   saleStockTaken: o => String(o.fulfillment_type) === 'immediate' ||
     ['ready_to_ship', 'delivering', 'completed'].indexOf(String(o.status)) >= 0,
   releaseStockReservation: (t, id) => log.push('release:' + id),
-  applySaleWarehouseStock: () => ({ success: true }),
+  applySaleWarehouseStock: (t, o, dir, reason, uid, opts) => { log.push('wh:' + o.record_id + ':' + dir + ':' + (opts && opts.roundNo)); return { success: true }; },
+  DR_CUT: ['ready', 'delivering'],
+  saleRoundBaseByProduct: (plan, id) => ({ P1: Number(id) }),
   _cutVanStock: (t, u, need, id) => log.push('vanback:' + id),
   reverseVanSaleCogs: () => log.push('cogsrev'),
   reverseCashSaleGl: () => ({ success: true }),
   cacheClearUser: () => {},
-  saleOrderHasRounds: () => false,
-  saleDeliveryPlan: () => ({ lines: [] }),
+  saleOrderHasRounds: o => String(o && o.record_id) === '13',
+  saleDeliveryPlan: () => ({ lines: [{ shipped: 2 }], rounds: [
+    { record_id: 31, round_no: 1, status: 'shipped' }, { record_id: 32, round_no: 2, status: 'ready' }, { record_id: 33, round_no: 3, status: 'open' }] }),
   /* ★ ยอดสรุปรายวันเก็บทั้งยอดรวมภาษีและยอดก่อนภาษี (31_sales_rollup.gs) — ยกเลิกบิลต้องหักคืนทั้งคู่
      บันทึกทั้งสองค่าไว้ใน log เพื่อให้เทสต์จับได้ถ้าวันหนึ่งมีใครลืมส่งตัวที่สอง */
   bumpSalesDaily: (t, d, b, amt, ex) => log.push('daily:' + b + ':' + amt + ':' + ex),
@@ -134,6 +139,14 @@ r = cancel(12);
 eq('ยกเลิกได้', r.success, true);
 eq('ไม่มีคำเตือนให้รก', r.warning, undefined);
 ok('ปลดของที่จองไว้', log.some(x => x === 'release:12'), log);
+
+console.log('\n-- ★ บิลที่แยกครั้งส่ง: คืนของเฉพาะครั้งที่ "ตัดแล้วแต่ยังไม่ถึงลูกค้า" --');
+r = cancel(13);
+eq('ยกเลิกได้', r.success, true);
+eq('★ คืนสต็อกครั้งที่ 2 (พร้อมจัดส่ง) ด้วยเลขครั้งเดิม · ไม่แตะครั้งที่ 1 (ส่งสำเร็จ อยู่กับลูกค้า) · ไม่แตะครั้งที่ 3 (ยังไม่เคยตัด)',
+  log.filter(x => x.startsWith('wh:')), ['wh:13:1:2']);
+ok('ปลดยอดจองที่เหลือ', log.some(x => x === 'release:13'), log);
+ok('เตือนว่ามีของที่ส่งไปแล้ว (ต้องตามเก็บของคืน/ออกใบลดหนี้)', /ส่งของไปแล้ว/.test(r.warning || ''), r.warning);
 
 console.log('\n-- บิลที่ยกเลิกไปแล้ว --');
 orders['12'].status = 'cancelled';

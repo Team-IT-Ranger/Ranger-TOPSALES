@@ -751,6 +751,8 @@
   th.num,td.num{ text-align:right; }
   .pill.wait{ background:var(--amber-soft); color:var(--amber); }
   .pill.off{ background:var(--grey-soft); color:var(--ink-faint); }
+  .pill.info{ background:var(--blue-soft); color:var(--blue); }
+  .sod-subbar{ flex-wrap:wrap; max-width:100%; }
 
   /* ── การ์ด / ฟอร์ม / ปุ่ม ── */
   .panel,.form-card,.soon-panel{ border-radius:var(--r-card); box-shadow:var(--shadow-sm); }
@@ -2572,7 +2574,7 @@ const baht = n => (parseFloat(n) || 0).toLocaleString('th-TH', {minimumFractionD
      3) action ที่สร้างของใหม่แนบ requestId ไปด้วย — เซิร์ฟเวอร์ทำครั้งเดียวต่อ id ถึงคำขอจะไปถึงสองรอบ
         (กรณีเน็ตหลุดหลังบันทึกสำเร็จแล้วผู้ใช้กดใหม่ — ชั้น 1-2 กันไม่ได้ ดู 35_idempotency.gs)
    เพิ่ม action ใหม่ที่เขียนข้อมูล = ใส่ใน MUTATING_ACTIONS ด้วยเสมอ ลืมแล้วไม่พัง แต่เสียการกันซ้ำเงียบๆ */
-const MUTATING_ACTIONS = new Set(['saveBlitzCampaign','saveBlitzTeam','saveBlitzMember','removeBlitzMember','issueBlitzTeamStock','returnBlitzTeamStock','recordSaleAdmin','cancelSalesOrderAdmin','updateSalesOrderStatus','ensureSaleDocNo','saveDeliveryRound','saveDeliveryPlan','saveOrderShipTo','saveCustomerShipTo','setCustomerShipToActive',
+const MUTATING_ACTIONS = new Set(['saveBlitzCampaign','saveBlitzTeam','saveBlitzMember','removeBlitzMember','issueBlitzTeamStock','returnBlitzTeamStock','recordSaleAdmin','cancelSalesOrderAdmin','updateSalesOrderStatus','ensureSaleDocNo','saveDeliveryRound','updateDeliveryRoundStatus','cancelDeliveryRound','saveDeliveryPlan','saveOrderShipTo','saveCustomerShipTo','setCustomerShipToActive',
   'addCustomerAdmin','updateCustomerAdmin','addCustomerGroup','addProduct','updateProduct','uploadProductImage',
   'createPriceList','clonePriceList','savePriceListLine','deletePriceListLine','savePriceListBillPromos',
   'setPriceListStatus','deletePriceList','importExpressProducts','importExpressCustomers',
@@ -5317,13 +5319,14 @@ function sodWirePrefetch(){
      แล้วเห็นสถานะเดิมค้างอยู่หลายวินาที → นึกว่าไม่ติด แล้วกดซ้ำ (บทเรียนเดิมจากหน้ารายการ) */
 const sodSnapKey = id => 'sodetail_' + id;
 function sodSnapDrop(id){ listSnapDrop(sodSnapKey(id)); SOD_PRE.delete(String(id)); }
-async function openSaleOrderDetail(id){
+async function openSaleOrderDetail(id, opts){
   currentSaleOrderId = id;
   _switchProductView('view-saleorderdetail', 'บิลขาย');
   document.getElementById('sod-actions').innerHTML = '';
   document.getElementById('sod-status-card').innerHTML = '';
   document.getElementById('sod-delivery').innerHTML = '';
-  sodTab('items');                    // เปิดใบไหนก็เริ่มที่รายการขายเสมอ (คาดเดาได้ > ฉลาด)
+  /* เปิดใบไหนก็เริ่มที่รายการขายเสมอ (คาดเดาได้ > ฉลาด) · ยกเว้นโหลดซ้ำหลังกดเลื่อนสถานะของครั้งส่ง (keepTab) — ไม่งั้นกดแล้วเด้งออกจากแท็บที่กำลังทำงานอยู่ */
+  if (!(opts && opts.keepTab)) sodTab('items');
   sodTabBadge('');
   SOD_PLAN = null;
   document.getElementById('sod-history').innerHTML = '';
@@ -5387,7 +5390,7 @@ function renderSaleOrderDetail(r){
   /* ★ อัปเดตแถวในรายการที่ถืออยู่ให้รู้เรื่องรอบจัดส่งด้วย — กลับไปหน้ารายการ/กระดานแล้วเห็นป้าย
      "แยกส่ง รอบ N" ทันทีโดยไม่ต้องโหลดรายการใหม่ (หลักเดียวกับกติกาข้อ 4 ของ CLAUDE.md) */
   const lrow = salesOrdersCache.find(x => String(x.id) === String(o.id));
-  if (lrow) { lrow.shipRoundNo = o.shipRoundNo || 0; lrow.backorderLines = o.backorderLines || 0; }
+  if (lrow) { lrow.shipRoundNo = o.shipRoundNo || 0; lrow.backorderLines = o.backorderLines || 0; lrow.shipRoundsDone = o.shipRoundsDone || 0; lrow.shipRoundsTotal = o.shipRoundsTotal || 0; }
   document.getElementById('sod-title').textContent = o.code;
   document.getElementById('sod-meta').innerHTML = esc(o.customer) +
     (o.customerCode ? ' <span class="mono-data">' + esc(o.customerCode) + '</span>' : '') +
@@ -5522,14 +5525,17 @@ function printParcelLabel(r, rv){
    ★ ยอดบิล/ส่วนลด/ภาษี ไม่เกี่ยวกับการ์ดนี้เลย — การแยกรอบไม่แตะยอดเงินแม้แต่บาทเดียว
      (ตัดรายการออกจากบิลคือสิ่งที่ห้ามทำ เพราะยอดจะตกลงมาไม่ถึงขั้นส่วนลดท้ายบิล) */
 let SOD_PLAN = null;
-const DR_PILL = { open:'wait', shipped:'ok', cancelled:'off' };
+const DR_PILL = { open:'wait', ready:'info', delivering:'info', shipped:'ok', cancelled:'off' };
+const DR_LABELS = { open:'เตรียมการจัดส่ง', ready:'พร้อมจัดส่ง', delivering:'กำลังจัดส่ง', shipped:'จัดส่งสำเร็จ', cancelled:'ยกเลิกครั้งนี้' };
+const DR_SHORT = { open:'เตรียมจัด', ready:'พร้อมส่ง', delivering:'กำลังส่ง', shipped:'ส่งแล้ว', cancelled:'ยกเลิก' };   // ป้ายสั้นบนแท็บย่อย
 /* ป้ายบนการ์ดกระดาน/แถวตาราง — ขึ้นเฉพาะใบที่แยกรอบไว้ ใบปกติไม่มีอะไรเพิ่มมารบกวนสายตา */
 function soRoundBadge(o){
   const n = parseInt(o && o.shipRoundNo) || 0;
   if (!n) return '';
-  const back = parseInt(o.backorderLines) || 0;
-  return '<span class="pill wait" title="ใบนี้แยกส่งหลายรอบ — ยอดบิลและส่วนลดท้ายบิลคงเดิมทั้งใบ">แยกส่ง รอบ ' +
-    n + (back ? ' · ค้าง ' + back + ' รายการ' : '') + '</span>';
+  const back = parseInt(o.backorderLines) || 0, done = parseInt(o.shipRoundsDone) || 0, total = parseInt(o.shipRoundsTotal) || 0;
+  /* ★ แต่ละครั้งเดินอิสระ — "รอบที่ N" ไม่บอกอะไรอีกแล้ว ที่คนอยากรู้คือ "ส่งไปแล้วกี่ครั้งจากทั้งหมด" */
+  return '<span class="pill wait" title="ใบนี้แยกส่งหลายครั้ง — ยอดบิลและส่วนลดท้ายบิลคงเดิมทั้งใบ · แต่ละครั้งเดินสถานะอิสระ">แยกส่ง ' +
+    (total ? 'ส่งแล้ว ' + done + '/' + total + ' ครั้ง' : 'รอบ ' + n) + (back ? ' · ยังไม่ได้จัด ' + back + ' รายการ' : '') + '</span>';
 }
 const sodNum = n => String(Math.round((Number(n) || 0) * 100) / 100);
 
@@ -5552,127 +5558,243 @@ function renderSaleDelivery(dp){
     sodShipNote('ใบนี้ส่งรอบเดียวทั้งใบและปิดงานแล้ว — ไม่มีรอบจัดส่งให้จัดการ');
     return;
   }
+  // เปลี่ยนใบ = กลับไปแท็บ "ภาพรวม" · ใบเดิม (โหลดซ้ำหลังกดเลื่อนสถานะ) = อยู่แท็บย่อยเดิม ไม่เด้งกลับ
+  if (sodSubOrder !== currentSaleOrderId) { sodSub = 'all'; sodSubOrder = currentSaleOrderId; }
+  const rounds = (dp.rounds || []);
+  const shown = rounds.filter(r => r.status !== 'cancelled');
+  if (sodSub !== 'all' && !shown.some(r => String(r.id) === String(sodSub))) sodSub = 'all';
 
-  const short = dp.lines.filter(l => l.shortBase > 0 && (l.ordered - l.shipped) > 0);
-  const rows = dp.lines.map(l => {
-    const remain = l.ordered - l.shipped;
-    const tight = remain > 0 && l.canShip < remain;
-    return '<tr'+(tight ? ' style="background:var(--red-pale,#FFF1F0)"' : '')+'>' +
-      '<td class="mono-data">'+esc(l.productCode || '-')+'</td>' +
-      '<td class="wrap">'+esc(l.productName)+(l.isFree ? ' <span class="unit">(ของแถม)</span>' : '')+'</td>' +
-      '<td class="mono-data">'+sodNum(l.ordered)+' '+esc(l.unitCode||'')+'</td>' +
-      '<td class="mono-data">'+(l.shipped ? sodNum(l.shipped) : '-')+'</td>' +
-      '<td class="mono-data"><b>'+(l.round ? sodNum(l.round) : '-')+'</b></td>' +
-      '<td class="mono-data">'+(l.outstanding ? '<b style="color:var(--red,#C0392B)">'+sodNum(l.outstanding)+'</b>' : '-')+'</td>' +
-      '<td class="mono-data">'+sodNum(l.onHand)+' '+esc(l.baseUnit||'')+'</td>' +
-      '<td class="mono-data">'+(l.reservedOther ? sodNum(l.reservedOther) : '-')+'</td>' +
-      '<td class="mono-data">'+sodNum(l.available)+'</td>' +
-      '<td class="mono-data"'+(tight ? ' style="color:var(--red,#C0392B);font-weight:600"' : '')+'>'+
-        sodNum(l.canShip)+' '+esc(l.unitCode||'')+'</td></tr>';
-  }).join('');
-
-  const roundRows = (dp.rounds || []).map(r =>
-    '<tr><td class="mono-data">รอบ '+r.roundNo+'</td>' +
-    '<td><span class="pill '+(DR_PILL[r.status]||'')+'">'+esc(r.statusLabel)+'</span></td>' +
-    '<td class="wrap" style="min-width:220px">'+sodShipCell(r)+'</td>' +
-    '<td class="mono-data">'+esc(r.pickingNo || '-')+'</td>' +
-    '<td class="mono-data">'+esc(r.deliveryOrderNo || '-')+'</td>' +
-    /* ★ เอกสารเงินของรอบ (15 ต.ค. 2026) — ออกตามของที่ส่งจริงในรอบนั้น ของที่เหลือได้ใบใหม่รอบหน้า */
-    '<td class="mono-data">'+esc(r.taxInvoiceNo || '-')+'</td>' +
-    '<td class="mono-data">'+esc(r.arInvoiceNo || '-')+'</td>' +
-    '<td class="mono-data">'+(r.invoiced ? '฿'+baht(r.total) : '-')+'</td>' +
-    '<td class="mono-data">'+esc(r.shippedAt || '-')+'</td>' +
-    '<td class="wrap">'+(r.items || []).map(it => esc(it.productCode || it.productName) + '×' + sodNum(it.qty) + ' ' + esc(it.unitCode||'')).join(' · ')+'</td>' +
-    '<td><button class="btn btn-sm" onclick="printRoundDoc(\'picking\','+r.id+')">ใบจัดของ</button> ' +
-        '<button class="btn btn-sm" onclick="printRoundDoc(\'delivery\','+r.id+')">ใบส่งสินค้า</button>' +
-        (r.taxInvoiceNo ? ' <button class="btn btn-sm" onclick="printRoundDoc(\'taxinvoice\','+r.id+')">ใบกำกับภาษี</button>' : '') +
-        (r.arInvoiceNo ? ' <button class="btn btn-sm" onclick="printRoundDoc(\'invoice\','+r.id+')">ใบแจ้งหนี้</button>' : '') +
-        /* ★ ไม่มีปุ่มออกใบลดหนี้/เพิ่มหนี้ตรงนี้ (เจ้าของระบบสั่ง 23 ต.ค. 2026) — แท็บนี้เป็นงานส่งของ
-           ออกเอกสารการเงินที่เมนู งานขาย → ใบลดหนี้ / เพิ่มหนี้ เท่านั้น (เหตุผลเดียวกับปุ่มบนหัวบิล) */
-    '</td></tr>').join('');
-
+  const short = dp.lines.filter(l => l.shortBase > 0 && (l.ordered - l.shipped - (l.cut || 0)) > 0);
+  const live1 = shown.filter(r => ['open','ready','delivering'].indexOf(r.status) !== -1);
   /* ★ ป้ายบนแท็บ = เหตุผลเดียวที่คนจะกดเข้ามาดู · เรียงตามความเร่งด่วนจริง
-     ของไม่พอส่ง (ต้องตัดสินใจวันนี้) > มีของค้างส่งที่ยังไม่เข้ารอบ > แค่บอกว่าแยกรอบไว้แล้ว */
+     ของไม่พอส่ง (ต้องตัดสินใจวันนี้) > มีของที่ยังไม่ได้จัดเข้าครั้งไหน > บอกความคืบหน้า "ส่งแล้ว X/Y ครั้ง" */
+  const doneN = shown.filter(r => r.status === 'shipped').length;
   if (short.length) sodTabBadge(String(short.length), false, 'ของไม่พอส่ง ' + short.length + ' รายการ — ดูแท็บการจัดส่ง');
-  else if (dp.shortLines) sodTabBadge(String(dp.shortLines), false, 'มีของค้างส่ง ' + dp.shortLines + ' รายการ');
-  else if (dp.hasRounds) sodTabBadge('รอบ ' + (dp.currentRoundNo || dp.rounds.length), true, '');
+  else if (dp.shortLines) sodTabBadge(String(dp.shortLines), false, 'มีของที่ยังไม่ได้จัดเข้าครั้งส่ง ' + dp.shortLines + ' รายการ');
+  else if (dp.hasRounds) sodTabBadge(doneN + '/' + shown.length, true, 'ส่งแล้ว ' + doneN + ' จาก ' + shown.length + ' ครั้ง');
   else sodTabBadge('');
 
-  box.innerHTML = '<div class="form-card">' +
-    '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
-      '<span class="unit">คลัง '+esc(dp.warehouse||'')+' · จำนวนคงเหลือเป็นหน่วยฐาน</span>' +
-      (dp.canSplit ? '<button class="btn btn-sm btn-primary" style="margin-left:auto" onclick="openSodSplit()">แยกของค้างส่ง…</button>'
-        : '<span class="unit" style="margin-left:auto">แยกของค้างส่งได้ตอนใบอยู่ขั้น "'+esc(SO_LABELS.accepted)+'"</span>') +
-    '</div>' +
-    sodShipLine(dp) +
-    /* ★ สามกรณีคนละเรื่องกัน อย่ายุบเหลือสองข้อความ: "ของไม่พอ" (คลังขาด) ≠ "ของค้างส่ง" (คนเลือกกันไว้เอง
-       หรือของเพิ่งเข้ามาหลังแยกรอบไปแล้ว) · ใบที่มีของค้างแต่ของในคลังพอ ถ้าขึ้นว่า "พอส่งครบทั้งใบ"
-       จะขัดกับตัวเลขค้างส่งในตารางที่อยู่ข้างล่างบรรทัดนั้นเอง */
-    (short.length
-      ? '<p class="form-hint" style="color:var(--red,#C0392B)"><b>ของไม่พอส่ง '+short.length+' รายการ</b> — กด "แยกของค้างส่ง" เพื่อส่งเท่าที่มีก่อน ' +
-        'แล้วระบบจะเปิดรอบถัดไปให้ของที่เหลือเอง · <b>ยอดบิลและส่วนลดท้ายบิลไม่เปลี่ยน</b></p>'
-      : dp.shortLines
-      ? '<p class="form-hint"><b>มีของค้างส่ง '+dp.shortLines+' รายการ</b> ที่ยังไม่ได้จัดเข้ารอบไหน — ของในคลังพอแล้ว ' +
-        'กด "แยกของค้างส่ง" เพื่อเพิ่มเข้ารอบนี้ได้เลย (หรือปล่อยไว้ให้ไปรอบถัดไปก็ได้)</p>'
-      : '<p class="form-hint">ของในคลังพอส่งครบทั้งใบ — ไม่ต้องแยกรอบ</p>') +
-    '<div class="table-wrap"><table><thead><tr>' +
-      '<th>รหัส</th><th>สินค้า</th><th>สั่ง</th><th>ส่งแล้ว</th><th>ส่งรอบนี้</th><th>ค้างส่ง</th>' +
+  const linesTable = '<div class="table-wrap"><table><thead><tr>' +
+      '<th>รหัส</th><th>สินค้า</th><th>สั่ง</th><th>ส่งสำเร็จแล้ว</th>' + (dp.hasRounds ? '<th>อยู่ในครั้งส่งแล้ว</th><th>ยังไม่ได้จัดครั้ง</th>' : '<th>ส่งรอบนี้</th><th>ค้างส่ง</th>') +
       '<th>คงเหลือในคลัง</th><th>จองให้ใบอื่น</th><th>ขายได้จริง</th><th>ส่งได้</th>' +
-    '</tr></thead><tbody>'+rows+'</tbody></table></div>' +
-    (roundRows
-      ? '<h3 style="margin:14px 0 0">รอบจัดส่งของใบนี้</h3>' +
-        '<p class="form-hint">ทุกเอกสารของการส่งแยกตามรอบ — ใบจัดของ · ใบส่งสินค้า · <b>ใบกำกับภาษี</b> · <b>ใบแจ้งหนี้</b> ' +
-        'ออกตามของที่ส่งจริงในรอบนั้น (ส่วนลดท้ายบิลเฉลี่ยตามสัดส่วน) · ของที่เหลือได้ใบใหม่เมื่อส่งรอบถัดไป ' +
-        '· ใบเสร็จรับเงินยังเป็นใบเดียวของทั้งบิลตามการรับชำระ</p>' +
-        '<div class="table-wrap"><table><thead><tr><th>รอบ</th><th>สถานะ</th><th>ส่งที่</th><th>ใบจัดของ</th><th>ใบส่งสินค้า</th>' +
-        '<th>ใบกำกับภาษี</th><th>ใบแจ้งหนี้</th><th>ยอดของรอบ</th><th>ส่งเมื่อ</th><th>รายการ</th><th>พิมพ์</th></tr></thead>' +
-        '<tbody>'+roundRows+'</tbody></table></div>'
-      : '') + sodPendingPlans(dp) +
+    '</tr></thead><tbody>' + dp.lines.map(l => {
+      const remain = l.ordered - l.shipped - (l.cut || 0);
+      const tight = remain > 0 && l.canShip < remain;
+      return '<tr'+(tight ? ' style="background:var(--red-pale,#FFF1F0)"' : '')+'>' +
+        '<td class="mono-data">'+esc(l.productCode || '-')+'</td>' +
+        '<td class="wrap">'+esc(l.productName)+(l.isFree ? ' <span class="unit">(ของแถม)</span>' : '')+'</td>' +
+        '<td class="mono-data">'+sodNum(l.ordered)+' '+esc(l.unitCode||'')+'</td>' +
+        '<td class="mono-data">'+(l.shipped ? sodNum(l.shipped) : '-')+'</td>' +
+        '<td class="mono-data"><b>'+(l.round ? sodNum(l.round) : '-')+'</b></td>' +
+        '<td class="mono-data">'+(l.outstanding ? '<b style="color:var(--red,#C0392B)">'+sodNum(l.outstanding)+'</b>' : '-')+'</td>' +
+        '<td class="mono-data">'+sodNum(l.onHand)+' '+esc(l.baseUnit||'')+'</td>' +
+        '<td class="mono-data">'+(l.reservedOther ? sodNum(l.reservedOther) : '-')+'</td>' +
+        '<td class="mono-data">'+sodNum(l.available)+'</td>' +
+        '<td class="mono-data"'+(tight ? ' style="color:var(--red,#C0392B);font-weight:600"' : '')+'>'+sodNum(l.canShip)+' '+esc(l.unitCode||'')+'</td></tr>';
+    }).join('') + '</tbody></table></div>';
+
+  /* ★ สามกรณีคนละเรื่องกัน อย่ายุบเหลือสองข้อความ: "ของไม่พอ" (คลังขาด) ≠ "ยังไม่ได้จัดเข้าครั้งส่ง" (คนเลือกกันไว้เอง
+     หรือของเพิ่งเข้ามาหลังแยกไปแล้ว) · ใบที่มีของค้างแต่ของในคลังพอ ถ้าขึ้นว่า "พอส่งครบทั้งใบ" จะขัดกับตัวเลขในตาราง */
+  const stockHint = short.length
+    ? '<p class="form-hint" style="color:var(--red,#C0392B)"><b>ของไม่พอส่ง '+short.length+' รายการ</b> — กด "+ เพิ่มครั้งส่ง" เพื่อส่งเท่าที่มีก่อน ' +
+      'ส่วนที่เหลือจัดครั้งใหม่ทีหลังได้ · <b>ยอดบิลและส่วนลดท้ายบิลไม่เปลี่ยน</b></p>'
+    : dp.shortLines
+    ? '<p class="form-hint"><b>มีของ '+dp.shortLines+' รายการที่ยังไม่ได้จัดเข้าครั้งส่งไหน</b> — ของในคลังพอแล้ว กด "+ เพิ่มครั้งส่ง" เพื่อจัดเข้าครั้งใหม่ได้เลย</p>'
+    : (dp.hasRounds ? '' : '<p class="form-hint">ของในคลังพอส่งครบทั้งใบ — ไม่ต้องแยกครั้ง</p>');
+
+  const head = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<span class="unit">คลัง '+esc(dp.warehouse||'')+' · จำนวนคงเหลือเป็นหน่วยฐาน</span>' +
+      (dp.canAddRound ? '<button class="btn btn-sm btn-primary" style="margin-left:auto" onclick="openSodRound(null)">+ เพิ่มครั้งส่ง…</button>'
+        : '<span class="unit" style="margin-left:auto">เพิ่มครั้งส่งได้ตอนใบอยู่ขั้น "'+esc(SO_LABELS.accepted)+'"</span>') +
+    '</div>' + sodShipLine(dp);
+
+  // ── บิลที่ยังไม่เคยแยกครั้ง: หน้าเดิม (ตารางของในคลัง + ปุ่มเพิ่มครั้งส่ง) ──
+  if (!dp.hasRounds) {
+    box.innerHTML = '<div class="form-card">' + head + stockHint + linesTable + sodPendingPlans(dp) + '</div>';
+    return;
+  }
+
+  // ── บิลที่แยกครั้ง: แท็บย่อย ภาพรวม + ครั้งที่ 1..N (แต่ละครั้งเดินสถานะอิสระ) ──
+  const subBar = '<div class="segtog sod-subbar" role="group" aria-label="เลือกครั้งที่ส่ง">' +
+    '<button type="button" class="seg' + (sodSub === 'all' ? ' on' : '') + '" onclick="sodSubTab(\'all\')">ภาพรวม</button>' +
+    shown.map(r => '<button type="button" class="seg' + (String(sodSub) === String(r.id) ? ' on' : '') + '" onclick="sodSubTab(' + r.id + ')">' +
+      'ครั้งที่ ' + r.roundNo + ' <span class="pill ' + (DR_PILL[r.status] || '') + '" style="margin-left:4px">' + esc(DR_SHORT[r.status] || r.statusLabel) + '</span></button>').join('') +
+    '</div>';
+
+  let pane;
+  if (sodSub === 'all') pane = sodOverviewPane(dp, shown, linesTable);
+  else {
+    const rd = shown.filter(r => String(r.id) === String(sodSub))[0];
+    pane = rd ? sodRoundPane(dp, rd) : sodOverviewPane(dp, shown, linesTable);
+  }
+  box.innerHTML = '<div class="form-card">' + head + stockHint +
+    '<p class="form-hint" style="margin:8px 0">ใบนี้แยกส่ง <b>' + shown.length + ' ครั้ง</b> — แต่ละครั้งเลือกเดินสถานะได้เอง <b>ไม่ต้องเรียงลำดับ</b> ' +
+    '(ตัดสต็อก/ออกใบกำกับภาษี/ตั้งลูกหนี้ตอนครั้งนั้นกด "พร้อมจัดส่ง") · สถานะของบิลคำนวณจากทุกครั้งให้เอง</p>' +
+    subBar + '<div id="sod-subpane" style="margin-top:10px">' + pane + '</div></div>';
+}
+
+/* ปุ่มเดินสถานะของ "ครั้งเดียว" — ขั้นถัดไปเป็นปุ่มหลัก · ย้อนขั้นเป็นปุ่มเล็ก ถามยืนยันก่อน (ย้อนจากพร้อมจัดส่ง = คืนของเข้าคลัง) */
+const DR_ACT_HINT = { ready: 'ตัดสต็อกของครั้งนี้ + ออกใบกำกับภาษี/ใบแจ้งหนี้', delivering: '', shipped: '', open: 'คืนของครั้งนี้เข้าคลัง' };
+function sodRoundBtns(r){
+  if (!SOD_PLAN || !SOD_PLAN.canAct || r.status === 'cancelled') return '';
+  const nx = r.nextStatuses || [];
+  const fwd = nx.filter(n => !n.back), back = nx.filter(n => n.back);
+  return fwd.map(n => '<button class="btn btn-sm btn-primary" title="' + esc(DR_ACT_HINT[n.code] || '') + '" onclick="sodRoundAdvance(' + r.id + ',\'' + n.code + '\')">' + esc(n.label) + '</button>').join(' ') +
+    back.map(n => ' <button class="btn btn-sm btn-ghost" title="กดผิดขั้น — ย้อนกลับไปขั้น: ' + esc(n.label) + (DR_ACT_HINT[n.code] ? ' (' + esc(DR_ACT_HINT[n.code]) + ')' : '') + '" onclick="sodRoundBack(' + r.id + ',' + r.roundNo + ',\'' + n.code + '\',\'' + esc(n.label) + '\')">↩ ย้อนไป ' + esc(n.label) + '</button>').join('');
+}
+function sodRoundItemsText(r){
+  return (r.items || []).map(it => esc(it.productCode || it.productName) + '×' + sodNum(it.qty) + ' ' + esc(it.unitCode||'')).join(' · ') || '<span class="unit">ยังไม่ได้ระบุของ</span>';
+}
+
+function sodOverviewPane(dp, shown, linesTable){
+  const rows = shown.map(r =>
+    '<tr style="cursor:pointer" onclick="sodSubTab(' + r.id + ')"><td class="mono-data"><b>ครั้งที่ ' + r.roundNo + '</b></td>' +
+    '<td><span class="pill ' + (DR_PILL[r.status] || '') + '">' + esc(r.statusLabel) + '</span></td>' +
+    '<td class="wrap" style="min-width:200px" onclick="event.stopPropagation()">' + sodShipCell(r) + '</td>' +
+    '<td class="wrap">' + sodRoundItemsText(r) + '</td>' +
+    '<td class="mono-data">' + esc(r.taxInvoiceNo || '-') + '</td>' +
+    '<td class="mono-data">' + (r.invoiced ? '฿' + baht(r.total) : '-') + '</td>' +
+    '<td onclick="event.stopPropagation()" style="white-space:nowrap">' + sodRoundBtns(r) + '</td></tr>').join('');
+  const back = dp.lines.filter(l => l.outstanding > 0.0001);
+  return '<div class="table-wrap"><table><thead><tr><th>ครั้ง</th><th>สถานะ</th><th>ส่งที่</th><th>รายการ</th><th>ใบกำกับภาษี</th><th>ยอดของครั้ง</th><th>เลื่อนสถานะ</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table></div>' +
+    (back.length
+      ? '<div class="form-hint" style="margin-top:10px;padding:8px 10px;border:1px dashed var(--border);border-radius:8px"><b>ของที่ยังไม่ได้จัดเข้าครั้งส่งไหน:</b> ' +
+        back.map(l => esc(l.productCode || l.productName) + '×' + sodNum(l.outstanding) + ' ' + esc(l.unitCode || '')).join(' · ') +
+        (dp.canAddRound ? ' <button class="btn btn-sm" style="margin-left:8px" onclick="openSodRound(null)">+ จัดเป็นครั้งส่งใหม่</button>' : '') + '</div>'
+      : '') +
+    '<h3 style="margin:14px 0 6px">ของในบิล · ของในคลัง</h3>' + linesTable + sodPendingPlans(dp);
+}
+
+function sodRoundPane(dp, r){
+  const STEPS = ['open','ready','delivering','shipped'];
+  const at = STEPS.indexOf(r.status);
+  const stepBar = STEPS.map((st, i) => '<span class="pill ' + (i <= at ? (i === at ? (DR_PILL[st] || 'ok') : 'ok') : '') + '" style="' + (i > at ? 'opacity:.45' : '') + '">' + (i + 1) + '. ' + esc(DR_LABELS[st]) + '</span>').join(' <span class="unit">→</span> ');
+  // ของในคลังพอไหม — เฉพาะครั้งที่ยังไม่ได้ตัด (ครั้งที่ตัดแล้วของออกจากคลังไปแล้ว ไม่ต้องเทียบอีก)
+  const byPid = {};
+  (dp.lines || []).forEach(l => { byPid[l.productId] = l; });
+  const need = {};
+  (r.items || []).forEach(it => { const l = (dp.lines || []).filter(x => String(x.itemId) === String(it.itemId))[0]; if (l) need[l.productId] = (need[l.productId] || 0) + it.qty * (l.factor || 1); });
+  const itemRows = (r.items || []).map(it => {
+    const l = (dp.lines || []).filter(x => String(x.itemId) === String(it.itemId))[0] || {};
+    const lack = r.status === 'open' && l.productId && need[l.productId] > (l.available || 0) + 0.0001;
+    return '<tr' + (lack ? ' style="background:var(--red-pale,#FFF1F0)"' : '') + '><td class="mono-data">' + esc(it.productCode || '-') + '</td><td class="wrap">' + esc(it.productName || '') + '</td>' +
+      '<td class="mono-data"><b>' + sodNum(it.qty) + '</b> ' + esc(it.unitCode || '') + '</td>' +
+      '<td class="mono-data">' + (r.status === 'open' ? (lack ? '<b style="color:var(--red,#C0392B)">ของไม่พอ (ขายได้ ' + sodNum(l.available || 0) + ')</b>' : 'ของพอ') : '-') + '</td></tr>';
+  }).join('');
+  const times = [['เตรียมการจัดส่ง', r.createdAt], ['พร้อมจัดส่ง', r.readyAt], ['กำลังจัดส่ง', r.deliveringAt], ['จัดส่งสำเร็จ', r.shippedAt]].filter(x => x[1])
+    .map(x => '<span class="unit">' + esc(x[0]) + ' ' + esc(x[1]) + '</span>').join(' · ');
+  return '<div class="form-card" style="margin:0;border:1px solid var(--border)">' +
+    '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">ครั้งที่ ' + r.roundNo + '</h3>' +
+      '<span class="pill ' + (DR_PILL[r.status] || '') + '">' + esc(r.statusLabel) + '</span>' +
+      '<div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">' + sodRoundBtns(r) + '</div></div>' +
+    '<div style="margin:10px 0">' + stepBar + '</div>' +
+    (times ? '<div style="margin-bottom:8px">' + times + '</div>' : '') +
+    '<div style="margin:8px 0"><span class="unit">ส่งที่:</span> ' + sodShipCell(r) + '</div>' +
+    '<div class="table-wrap"><table><thead><tr><th>รหัส</th><th>สินค้า</th><th>จำนวนที่ส่งครั้งนี้</th><th>ของในคลัง</th></tr></thead><tbody>' + (itemRows || '<tr><td colspan="4" class="unit">ยังไม่ได้ระบุของในครั้งนี้</td></tr>') + '</tbody></table></div>' +
+    '<div style="margin:8px 0;display:flex;gap:8px;flex-wrap:wrap">' +
+      (r.canEditItems && SOD_PLAN.canAct !== false ? '<button class="btn btn-sm" onclick="openSodRound(' + r.id + ')">✎ แก้ของในครั้งนี้</button>' : '') +
+      (r.canCancel && SOD_PLAN.canAct !== false ? '<button class="btn btn-sm btn-ghost" onclick="sodRoundCancel(' + r.id + ',' + r.roundNo + ')">ยกเลิกครั้งนี้</button>' : '') +
+      (r.status === 'open' && !r.canEditItems && r.invoiced ? '<span class="unit">ออกใบกำกับภาษี/ใบแจ้งหนี้ไปแล้ว — แก้ของ/ยกเลิกไม่ได้</span>' : '') +
+      (!['open'].includes(r.status) && r.status !== 'cancelled' ? '<span class="unit">แก้ของได้เฉพาะขั้น "' + esc(DR_LABELS.open) + '" · ย้อนขั้นก่อนถ้าจะแก้</span>' : '') +
+    '</div>' +
+    '<h4 style="margin:12px 0 4px">เอกสารของครั้งนี้</h4>' +
+    '<div class="table-wrap"><table><thead><tr><th>ใบจัดของ</th><th>ใบส่งสินค้า</th><th>ใบกำกับภาษี</th><th>ใบแจ้งหนี้</th><th>ยอดของครั้ง</th><th>พิมพ์</th></tr></thead><tbody><tr>' +
+      '<td class="mono-data">' + esc(r.pickingNo || '-') + '</td><td class="mono-data">' + esc(r.deliveryOrderNo || '-') + '</td>' +
+      '<td class="mono-data">' + esc(r.taxInvoiceNo || '-') + '</td><td class="mono-data">' + esc(r.arInvoiceNo || '-') + '</td>' +
+      '<td class="mono-data">' + (r.invoiced ? '฿' + baht(r.total) : '-') + '</td>' +
+      '<td style="white-space:nowrap"><button class="btn btn-sm" onclick="printRoundDoc(\'picking\',' + r.id + ')">ใบจัดของ</button> ' +
+        '<button class="btn btn-sm" onclick="printRoundDoc(\'delivery\',' + r.id + ')">ใบส่งสินค้า</button> ' +
+        '<button class="btn btn-sm" onclick="printRoundDoc(\'parcel\',' + r.id + ')">ใบปะหน้าพัสดุ</button>' +
+        (r.taxInvoiceNo ? ' <button class="btn btn-sm" onclick="printRoundDoc(\'taxinvoice\',' + r.id + ')">ใบกำกับภาษี</button>' : '') +
+        (r.arInvoiceNo ? ' <button class="btn btn-sm" onclick="printRoundDoc(\'invoice\',' + r.id + ')">ใบแจ้งหนี้</button>' : '') + '</td>' +
+    '</tr></tbody></table></div>' +
+    /* ★ ไม่มีปุ่มออกใบลดหนี้/เพิ่มหนี้ตรงนี้ (เจ้าของระบบสั่ง 23 ต.ค. 2026) — แท็บนี้เป็นงานส่งของ
+       ออกเอกสารการเงินที่เมนู งานขาย → ใบลดหนี้ / เพิ่มหนี้ เท่านั้น */
     '</div>';
 }
 
-/* ── โมดัลแยกของค้างส่ง — เติม "เท่าที่ส่งได้จริง" มาให้ก่อน แอดมินแก้ได้ทุกบรรทัด ── */
-function openSodSplit(){
+let sodSub = 'all', sodSubOrder = null;
+function sodSubTab(k){ sodSub = k; if (SOD_PLAN) renderSaleDelivery(SOD_PLAN); }
+
+/* ── เลื่อนสถานะของครั้งส่งครั้งเดียว ── */
+async function sodRoundAdvance(roundId, status){
+  const r = await callApi('updateDeliveryRoundStatus', { id: currentSaleOrderId, roundId: roundId, status: status });
+  if (!r.success) { toast(r.message, true); return; }
+  if (r.warning) { toast(r.message + ' · ' + r.warning, true); alert('⚠️ ' + r.warning); }
+  else toast(r.message);
+  sodAfterRoundChange(r);
+}
+function sodRoundBack(roundId, no, status, label){
+  const msg = status === 'open'
+    ? 'ย้อนครั้งที่ ' + no + ' กลับไปขั้น "' + label + '" ?\n(ของครั้งนี้จะถูกคืนเข้าคลัง · ใบกำกับภาษี/ใบแจ้งหนี้ที่ออกไปแล้วยังอยู่ — ถ้าเดินหน้าใหม่จะใช้ใบเดิม)'
+    : 'ย้อนครั้งที่ ' + no + ' กลับไปขั้น "' + label + '" ?\n(ใช้เมื่อกดผิดขั้น)';
+  if (confirm(msg)) sodRoundAdvance(roundId, status);
+}
+async function sodRoundCancel(roundId, no){
+  if (!confirm('ยกเลิกครั้งที่ ' + no + ' ?\nของในครั้งนี้จะกลับไปเป็น "ยังไม่ได้จัดเข้าครั้งส่งไหน" (ยอดบิลไม่เปลี่ยน)')) return;
+  const r = await callApi('cancelDeliveryRound', { id: currentSaleOrderId, roundId: roundId });
+  if (!r.success) { toast(r.message, true); return; }
+  toast(r.message);
+  sodSub = 'all';
+  sodAfterRoundChange(r);
+}
+function sodAfterRoundChange(r){
+  const row = salesOrdersCache.find(x => String(x.id) === String(currentSaleOrderId));
+  if (row && r && r.orderStatus) row.status = r.orderStatus;
+  sodSnapDrop(currentSaleOrderId);                                   // เราเพิ่งแก้ใบนี้เอง — ของที่จำไว้ล้าสมัยทันที
+  openSaleOrderDetail(currentSaleOrderId, { keepTab: true });        // โหลดใหม่ แต่อยู่แท็บ/ครั้งเดิม
+}
+
+/* ── โมดัลจัดของเข้าครั้งส่ง: roundId = แก้ครั้งที่ยังเตรียมจัด · null = เพิ่มครั้งใหม่ (เติมเท่าที่คลังมีจริงมาให้ก่อน) ── */
+function openSodRound(roundId){
   if (!SOD_PLAN) { toast('ยังไม่ได้ข้อมูลคลัง ลองเปิดใบใหม่อีกครั้ง', true); return; }
-  /* ★ บรรทัดที่ส่งครบไปแล้วไม่ต้องโผล่ในโมดัลนี้ — อ่านว่า "เหลือส่ง 0 · ส่งได้จริง 10" แล้วสับสน
-     (ดูของที่ส่งไปแล้วได้ที่ตารางในการ์ด ซึ่งแสดงทุกบรรทัดตามเดิม) */
-  const pend = SOD_PLAN.lines.filter(l => (l.ordered - l.shipped) > 0);
-  if (!pend.length) { toast('ใบนี้ส่งครบทุกรายการแล้ว', true); return; }
-  const rows = pend.map(l => {
-    const remain = l.ordered - l.shipped;
-    const fill = Math.max(0, Math.min(remain, l.canShip));     // ของที่มีจริงพอส่งได้เท่าไร
+  const editing = roundId ? (SOD_PLAN.rounds || []).filter(x => String(x.id) === String(roundId))[0] : null;
+  if (roundId && !editing) { toast('ไม่พบครั้งส่งนี้', true); return; }
+  const inEdit = {};
+  if (editing) (editing.items || []).forEach(it => { inEdit[String(it.itemId)] = (inEdit[String(it.itemId)] || 0) + it.qty; });
+  /* ★ เหลือจัดได้ = สั่ง − ส่งสำเร็จ − ถูกตัดแล้ว − อยู่ในครั้งอื่น (ของที่อยู่ในครั้งที่กำลังแก้นับว่าว่าง)
+     บรรทัดที่จัดครบแล้วไม่ต้องโผล่ — อ่านว่า "เหลือ 0 · ส่งได้จริง 10" แล้วสับสน */
+  const pend = SOD_PLAN.lines.map(l => ({ l, free: l.ordered - l.shipped - (l.cut || 0) - (l.planned || 0) + (inEdit[String(l.itemId)] || 0) })).filter(x => x.free > 0.0001);
+  if (!pend.length) { toast('ของทุกรายการถูกจัดเข้าครั้งส่งครบแล้ว', true); return; }
+  const rows = pend.map(({ l, free }) => {
+    const fill = editing ? (inEdit[String(l.itemId)] || 0) : Math.max(0, Math.min(free, l.canShip));
     return '<tr><td class="mono-data">'+esc(l.productCode||'-')+'</td><td class="wrap">'+esc(l.productName)+'</td>' +
-      '<td class="mono-data">'+sodNum(remain)+' '+esc(l.unitCode||'')+'</td>' +
+      '<td class="mono-data">'+sodNum(free)+' '+esc(l.unitCode||'')+'</td>' +
       '<td class="mono-data">'+sodNum(l.canShip)+'</td>' +
-      '<td><input type="number" class="sodsp-qty" data-item="'+l.itemId+'" data-remain="'+remain+'" ' +
-        'min="0" max="'+remain+'" step="1" value="'+fill+'" style="width:92px"></td></tr>';
+      '<td><input type="number" class="sodsp-qty" data-item="'+l.itemId+'" data-remain="'+free+'" data-can="'+l.canShip+'" ' +
+        'min="0" max="'+free+'" step="1" value="'+fill+'" style="width:92px"></td></tr>';
   }).join('');
-  plModal('<h3>แยกของค้างส่ง — รอบที่ ' + ((SOD_PLAN.currentRoundNo || 0) + (SOD_PLAN.currentRoundNo ? 0 : 1)) + '</h3>' +
-    '<p class="form-hint">กรอกจำนวนที่ <b>ส่งรอบนี้</b> ส่วนที่เหลือจะกลายเป็นของค้างส่ง · ระบบเติมเท่าที่คลังมีจริงมาให้แล้ว<br>' +
-    '★ ยอดบิล ส่วนลดท้ายบิล ภาษี และใบกำกับภาษี/ใบแจ้งหนี้ <b>ไม่เปลี่ยน</b> — เปลี่ยนแค่ว่าของออกจากคลังรอบไหน</p>' +
-    '<div class="table-wrap"><table><thead><tr><th>รหัส</th><th>สินค้า</th><th>เหลือส่ง</th><th>ส่งได้จริง</th><th>ส่งรอบนี้</th></tr></thead>' +
+  SODR_ID = roundId || null;
+  plModal('<h3>' + (editing ? 'แก้ของในครั้งที่ ' + editing.roundNo : 'เพิ่มครั้งส่งใหม่') + '</h3>' +
+    '<p class="form-hint">กรอกจำนวนที่ <b>ส่งในครั้งนี้</b> · ระบบเติมเท่าที่คลังมีจริงมาให้แล้ว · ส่วนที่ไม่ได้ใส่จะกลายเป็น "ยังไม่ได้จัดเข้าครั้งส่งไหน" ไว้จัดครั้งใหม่ทีหลัง<br>' +
+    '★ ยอดบิล ส่วนลดท้ายบิล ภาษี <b>ไม่เปลี่ยน</b> · ครั้งใหม่ไม่ต้องรอครั้งก่อนส่งเสร็จ</p>' +
+    '<div class="table-wrap"><table><thead><tr><th>รหัส</th><th>สินค้า</th><th>เหลือจัดได้</th><th>ส่งได้จริง (คลัง)</th><th>ส่งครั้งนี้</th></tr></thead>' +
     '<tbody>'+rows+'</tbody></table></div>' +
     '<div style="margin-top:8px"><button class="btn btn-sm" onclick="sodSplitFill(\'avail\')">เติมเท่าที่ส่งได้</button> ' +
     '<button class="btn btn-sm" onclick="sodSplitFill(\'all\')">เติมเต็มจำนวน</button> ' +
     '<button class="btn btn-sm" onclick="sodSplitFill(\'zero\')">ล้างเป็น 0</button></div>' +
-    plModalActions('plBusy(sodSplitSave)', '✓ บันทึกรอบจัดส่ง'));
+    plModalActions('plBusy(sodSplitSave)', '✓ ' + (editing ? 'บันทึกการแก้ไข' : 'เพิ่มครั้งส่ง')));
 }
+let SODR_ID = null;
 function sodSplitFill(mode){
   document.querySelectorAll('.sodsp-qty').forEach(inp => {
-    const l = SOD_PLAN.lines.filter(x => String(x.itemId) === String(inp.dataset.item))[0] || {};
-    const remain = parseFloat(inp.dataset.remain) || 0;
-    inp.value = mode === 'all' ? remain : mode === 'zero' ? 0 : Math.max(0, Math.min(remain, l.canShip || 0));
+    const remain = parseFloat(inp.dataset.remain) || 0, can = parseFloat(inp.dataset.can) || 0;
+    inp.value = mode === 'all' ? remain : mode === 'zero' ? 0 : Math.max(0, Math.min(remain, can));
   });
 }
 async function sodSplitSave(){
   const lines = [...document.querySelectorAll('.sodsp-qty')].map(inp => ({ itemId: inp.dataset.item, qty: parseFloat(inp.value) || 0 }));
-  if (!lines.some(l => l.qty > 0)) { plModalErr('ต้องมีของที่จะส่งในรอบนี้อย่างน้อย 1 รายการ'); return; }
-  const r = await callApi('saveDeliveryRound', { id: currentSaleOrderId, lines });
+  if (!lines.some(l => l.qty > 0)) { plModalErr('ต้องมีของที่จะส่งในครั้งนี้อย่างน้อย 1 รายการ'); return; }
+  const payload = { id: currentSaleOrderId, lines };
+  if (SODR_ID) payload.roundId = SODR_ID;
+  const r = await callApi('saveDeliveryRound', payload);
   if (!r.success) { plModalErr(r.message); return; }
   plModalClose();
-  toast(r.message || 'บันทึกรอบจัดส่งแล้ว');
+  toast(r.message || 'บันทึกครั้งส่งแล้ว');
+  if (r.roundId) sodSub = r.roundId;                                  // เปิดไปดูครั้งที่เพิ่งจัดเลย
   sodSnapDrop(currentSaleOrderId);
-  openSaleOrderDetail(currentSaleOrderId);
+  openSaleOrderDetail(currentSaleOrderId, { keepTab: true });
 }
 
 /* ══════════ ที่อยู่ส่งของ + แผนแยกส่ง (65_ship_split.gs · 16 ธ.ค. 2026) ══════════
@@ -5725,8 +5847,8 @@ function sodShipCell(r){
 function sodPendingPlans(dp){
   const pl = dp.pendingPlans || [];
   if (!pl.length) return '';
-  return '<h3 style="margin:14px 0 0">แผนแยกส่งที่ยังไม่ถึงคิว (' + pl.length + ' ครั้ง)</h3>' +
-    '<p class="form-hint">เซลส์/ศูนย์วางไว้ — ระบบเปิดเป็นรอบจริง <b>ทีละรอบ</b> ทุกครั้งที่กด "จัดส่งสำเร็จ" ขณะยังมีของค้าง (พร้อมเลขใบจัดของ/ใบส่งสินค้าของรอบนั้น) · ยอดบิลไม่เปลี่ยน</p>' +
+  return '<h3 style="margin:14px 0 0">แผนแยกส่งที่รอเปิดเป็นครั้งส่งจริง (' + pl.length + ' ครั้ง)</h3>' +
+    '<p class="form-hint">เซลส์/ศูนย์วางไว้ — ระบบเปิดเป็นครั้งส่งจริง <b>ครบทุกครั้ง</b> ทันทีที่ศูนย์กดรับงาน (แต่ละครั้งมีใบจัดของ/ใบส่งสินค้าของตัวเอง และเลือกเดินสถานะก่อนหลังได้) · ยอดบิลไม่เปลี่ยน</p>' +
     '<div class="table-wrap"><table><thead><tr><th>ครั้งที่</th><th>ส่งที่</th><th>วันนัด</th><th>รายการ</th><th></th></tr></thead><tbody>' +
     pl.map(p => '<tr><td class="mono-data">' + p.seq + '</td><td class="wrap">' +
       (p.shipTo && p.shipTo.address ? esc((p.shipTo.name ? p.shipTo.name + ' — ' : '') + p.shipTo.address) : '<span class="unit">ตามที่อยู่หลักของบิล</span>') + '</td>' +
@@ -6000,6 +6122,10 @@ function renderSaleOrderStatusCard(r){
   box.innerHTML = '<div class="form-card">' + guideRow + '<div class="form-grid g2" style="align-items:stretch">' +
     '<div style="'+col+'"><div class="unit">สถานะการส่งของ</div><div style="margin:6px 0 10px">'+stepBar+'</div>' +
       (o.deliveredAt ? '<div class="unit">ส่งของเมื่อ '+esc(o.deliveredAt)+'</div>' : '') +
+      /* ★ บิลที่แยกส่งหลายครั้ง: สถานะนี้คำนวณจากแต่ละครั้ง เลื่อนที่นี่ไม่ได้ — บอกทางไปให้ ไม่ใช่ปล่อยให้หาปุ่มไม่เจอ */
+      (o.shipRoundNo && ['accepted','ready_to_ship','delivering','completed'].indexOf(o.status) !== -1
+        ? '<div class="form-hint" style="margin:6px 0 0">บิลนี้แยกส่ง <b>' + (o.shipRoundsTotal || '') + ' ครั้ง</b>' + (o.shipRoundsTotal ? ' (ส่งแล้ว ' + (o.shipRoundsDone || 0) + ')' : '') +
+          ' — สถานะนี้คำนวณจากแต่ละครั้ง · เลื่อนสถานะที่แท็บ <a href="#" onclick="sodTab(\'ship\');return false">การจัดส่ง</a> (ครั้งไหนก่อนก็ได้)</div>' : '') +
       '<div style="'+btnRow+'">'+nextBtns+'</div></div>' +
     '<div style="'+col+'"><div class="unit">สถานะการเงิน</div><div style="margin:6px 0 10px">'+soPayPill(o.paymentStatus) +
       ' <span class="mono-data">รับแล้ว ฿'+baht(o.paidAmount)+' / ฿'+baht(o.total)+'</span></div>' +
@@ -6211,7 +6337,7 @@ async function printSaleDoc(r, kind, roundId){
      จึงไม่ต้องขอ ensureSaleDocNo และไม่มีทางกินตัวนับเพิ่มตอนกดพิมพ์ */
   const rv = ['picking','delivery','parcel','taxinvoice','invoice','deliveryinv'].indexOf(kind) !== -1 && SOD_PLAN && SOD_PLAN.hasRounds
     && String(o.id) === String(currentSaleOrderId)
-    ? sodRoundLines(roundId || (SOD_PLAN.rounds.filter(x => x.status === 'open')[0] || {}).id) : null;
+    ? sodRoundLines(roundId || (SOD_PLAN.rounds.filter(x => ['open','ready','delivering'].indexOf(x.status) !== -1)[0] || SOD_PLAN.rounds.filter(x => x.status !== 'cancelled')[0] || {}).id) : null;
   const needKinds = rv ? [] : (SO_DOC_ISSUE_KINDS[kind] || []).filter(kk => {
     const f = { picking: 'pickingNo', delivery: 'deliveryOrderNo', receipt: 'receiptNo', tax: 'taxInvoiceNo' }[kk];
     return f && !String(o[f] || '').trim();

@@ -91,7 +91,7 @@ const ctx = {
       'payment_status','paid_amount','delivered_at','paid_at','updated_at','updated_by','sale_by','created_at',
       'requested_delivery_date','center_edited_at','center_edited_by','delivery_order_no','delivery_order_at',
       'picking_no','picking_at','receipt_no','receipt_at','tax_invoice_no','tax_invoice_at',
-      'ship_round_no','backorder_lines','ship_to_id','ship_to_name','ship_to_address','ship_to_contact','ship_to_phone','plan_rounds'];
+      'ship_round_no','backorder_lines','ship_rounds_done','ship_rounds_total','ship_to_id','ship_to_name','ship_to_address','ship_to_contact','ship_to_phone','plan_rounds'];
     const values = [hdr].concat(rows.map(r => hdr.map(h => (r[h] === undefined ? '' : r[h]))));
     return { getDataRange: () => ({ getValues: () => values }),
       getRange: (row, col) => ({ setValue: v => { rows[row - 2][hdr[col - 1]] = v; } }) };
@@ -662,19 +662,21 @@ console.log('\n── กดพิมพ์แล้วออกเลขย้�
   eq('ไม่ระบุชนิดเอกสาร → ตอบไม่สำเร็จ', ctx.ensureSaleDocNo(S, { id: 70 }).success, false);
 }
 
-/* ══════════ รอบจัดส่ง · ของค้างส่ง (48_delivery_rounds.gs · 14 ต.ค. 2026) ══════════
-   โจทย์จริงจากแอดมินศูนย์: ของไม่พอส่งทั้งใบ ต้องส่งเท่าที่มี แล้วส่งที่เหลือภายหลัง
-   โดย **ยอดบิลต้องไม่ขยับ** (ตัดรายการออก = ยอดไม่ถึงขั้นส่วนลดท้ายบิล ลูกค้าเสียส่วนลด) */
-console.log('\n══ รอบจัดส่ง · ของค้างส่ง ══');
+/* ══════════ รอบจัดส่ง · ของค้างส่ง — แต่ละครั้งเดินสถานะอิสระ (48_delivery_rounds.gs · 18 ธ.ค. 2026) ══════════
+   โจทย์จริงจากแอดมินศูนย์: ของไม่พอส่งทั้งใบ ต้องส่งเท่าที่มี แล้วส่งที่เหลือภายหลัง โดย **ยอดบิลต้องไม่ขยับ**
+   18 ธ.ค. 2026: เจ้าของระบบสั่งให้ "ไม่ต้องรอเรียงคิว" — ครั้งที่ 2 ส่งก่อนครั้งที่ 1 ก็ได้ · หลายครั้งเดินพร้อมกันได้ ·
+   ตัดสต็อก/ออกใบกำกับภาษี/ตั้งลูกหนี้ ตอน "ครั้งนั้น" เข้าพร้อมจัดส่ง · สถานะบิลคำนวณจากรอบ */
+console.log('\n══ รอบจัดส่ง · ของค้างส่ง (แต่ละครั้งเดินอิสระ) ══');
 {
   WH.warehouse_stock.push({ tenant_id: 'T1', warehouse_id: 'W1', product_id: '301', qty: 60, avg_cost: 10 });
   WH.warehouse_stock.push({ tenant_id: 'T1', warehouse_id: 'W1', product_id: '302', qty: 60, avg_cost: 20 });
-  // บิล 10 ลัง (×12 = 120 ชิ้น) + 5 ลัง (×6 = 30 ชิ้น) · ของในคลังพอแค่ครึ่งแรก
-  t.sales_orders.push({ record_id: 80, order_code: 'SO-80', customer_id: 1, total: 15000,
+  // บิล 10 ลัง (×12 = 120 ชิ้น) + 5 ลัง (×6 = 30 ชิ้น) · ของในคลังพอแค่ครึ่งแรกของ 301
+  t.sales_orders.push({ record_id: 80, order_code: 'SO-80', customer_id: 1, subtotal: 15000, discount: 0, total: 15000,
     payment_method: 'credit_term', fulfillment_type: 'office_delivery', status: 'pending_delivery',
     payment_status: 'unpaid', paid_amount: 0, created_at: '2026-10-14 09:00:00' });
-  t.order_items.push({ record_id: 8001, order_id: 80, product_id: '301', unit_code: 'CT', unit_factor: 12, qty: 10, base_qty: 120, is_free: 0 });
-  t.order_items.push({ record_id: 8002, order_id: 80, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 5, base_qty: 30, is_free: 0 });
+  t.order_items.push({ record_id: 8001, order_id: 80, product_id: '301', unit_code: 'CT', unit_factor: 12, qty: 10, base_qty: 120, price: 1000, line_total: 10000, line_discount: 0, is_free: 0, tax_status: 'vat' });
+  t.order_items.push({ record_id: 8002, order_id: 80, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 5, base_qty: 30, price: 1000, line_total: 5000, line_discount: 0, is_free: 0, tax_status: 'vat' });
+  const rd80 = () => (t.delivery_rounds || []).filter(x => String(x.order_id) === '80');
 
   r = ctx.updateSalesOrderStatus(S, { id: 80, status: 'accepted' });
   eq('รับงาน: ออกใบจัดของ/ใบส่งสินค้า + กันของไว้ทั้งใบ',
@@ -686,85 +688,133 @@ console.log('\n══ รอบจัดส่ง · ของค้างส่
   eq('getSaleDeliveryPlan บอก: สั่ง · ของในคลัง · ที่คนอื่นจองไว้ · ส่งได้กี่ลัง · ขาดอีกกี่ชิ้น',
     dp.lines.map(l => [l.productId, l.ordered, l.onHand, l.reservedOther, l.canShip, l.shortBase]),
     [['301', 10, 60, 0, 5, 60], ['302', 5, 60, 0, 10, 0]]);
-  eq('  ★ "ขายได้จริง" ไม่หักยอดที่ระบบกันไว้ให้ใบนี้เอง (ไม่งั้นอ่านว่าขายไม่ได้ทั้งที่ของกันไว้ให้ใบนี้)',
-    [dp.lines[0].reservedMine, dp.lines[0].available, dp.lines[0].canShip], [120, 60, 5]);
-  eq('  ยังไม่เคยแยกรอบ → ไม่มีตารางรอบ แต่แยกได้ (อยู่ขั้นรับงาน)', [dp.hasRounds, dp.rounds.length, dp.canSplit], [false, 0, true]);
+  eq('  ★ "ขายได้จริง" ไม่หักยอดที่ระบบกันไว้ให้ใบนี้เอง', [dp.lines[0].reservedMine, dp.lines[0].available, dp.lines[0].canShip], [120, 60, 5]);
+  eq('  ยังไม่เคยแยกครั้ง → ไม่มีตารางรอบ แต่เพิ่มครั้งส่งได้ (อยู่ขั้นรับงาน)', [dp.hasRounds, dp.rounds.length, dp.canAddRound], [false, 0, true]);
 
-  console.log('  -- ข้อ 1: แยกของค้างส่ง --');
-  fails('ส่งเกินที่สั่งไว้ไม่ได้', ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 11 }] }), /ส่งเกินที่สั่ง/);
+  console.log('  -- เพิ่มครั้งส่ง --');
+  fails('จัดเกินที่สั่งไว้ไม่ได้', ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 11 }] }), /จัดเกินที่เหลือ/);
   fails('จำนวนติดลบไม่ได้', ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: -1 }] }), /ไม่ติดลบ/);
-  fails('ไม่มีของจะส่งเลย = ไม่ใช่การแยกรอบ', ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 0 }] }), /อย่างน้อย 1 รายการ/);
+  fails('ไม่มีของจะส่งเลย = ไม่ใช่การแยกครั้ง', ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 0 }] }), /อย่างน้อย 1 รายการ/);
   eq('ส่งครบทั้งใบ = ไม่มีของค้าง → ไม่สร้างแถวรอบเลย (บิลเดินทางเดิม)',
-    [ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 10 }, { itemId: 8002, qty: 5 }] }).noSplitNeeded,
-     (t.delivery_rounds || []).length], [true, 0]);
+    [ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 10 }, { itemId: 8002, qty: 5 }] }).noSplitNeeded, rd80().length], [true, 0]);
 
   let sp = ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 5 }, { itemId: 8002, qty: 5 }] });
-  eq('แยกรอบ 1 = ส่ง 301×5 + 302×5 · ค้าง 301×5',
-    [sp.success, sp.roundNo, sp.shortLines, row(80).ship_round_no, row(80).backorder_lines], [true, 1, 1, 1, 1]);
-  eq('  ★ รอบ 1 ใช้เลขใบจัดของ/ใบส่งสินค้าที่ออกไว้แล้วตอนรับงาน (อาจพิมพ์ไปแล้ว ห้ามเปลี่ยน)',
-    [sp.pickingNo, sp.deliveryOrderNo], [pick1, do1]);
-  eq('  ★★ ยอดบิลไม่ขยับแม้แต่บาทเดียว (หัวใจของงานนี้)', [row(80).total, row(80).subtotal], [15000, undefined]);
-  eq('  ประวัติบันทึกว่าแยกรอบอะไรไว้', /แยกรอบจัดส่งที่ 1.*ค้างส่ง/.test(logs(80).pop().note), true);
+  eq('ครั้งที่ 1 = 301×5 + 302×5 · ยังไม่ได้จัดเข้าครั้งไหน: 301 อีก 5',
+    [sp.success, sp.roundNo, sp.shortLines, row(80).ship_round_no, row(80).backorder_lines, row(80).status], [true, 1, 1, 1, 1, 'accepted']);
+  eq('  ★ ครั้งที่ 1 ใช้เลขใบจัดของ/ใบส่งสินค้าที่ออกไว้แล้วตอนรับงาน (อาจพิมพ์ไปแล้ว ห้ามเปลี่ยน)', [sp.pickingNo, sp.deliveryOrderNo], [pick1, do1]);
+  eq('  ★★ ยอดบิลไม่ขยับแม้แต่บาทเดียว (หัวใจของงานนี้)', [row(80).total, row(80).subtotal], [15000, 15000]);
+  eq('  ประวัติบันทึกว่าเพิ่มครั้งอะไรไว้', /เพิ่มครั้งส่งที่ 1.*ยังไม่ได้จัดเข้าครั้งไหน/.test(logs(80).pop().note), true);
 
-  sp = ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 5 }, { itemId: 8002, qty: 5 }] });
-  eq('กดแยกอีกครั้ง = แก้รอบเดิม ไม่เปิดรอบใหม่ และไม่ออกเลขเอกสารใหม่',
-    [sp.roundNo, (t.delivery_rounds || []).length, sp.pickingNo], [1, 1, pick1]);
+  sp = ctx.saveDeliveryRound(S, { id: 80, roundId: rd80()[0].record_id, lines: [{ itemId: 8001, qty: 5 }, { itemId: 8002, qty: 5 }] });
+  eq('ส่ง roundId = แก้ครั้งเดิม ไม่เปิดครั้งใหม่ และไม่ออกเลขเอกสารใหม่', [sp.roundNo, rd80().length, sp.pickingNo], [1, 1, pick1]);
 
-  console.log('  -- พร้อมจัดส่ง: ตัดสต็อก "เฉพาะของรอบนี้" --');
-  const nDoc = ctx.docNoCalls;
-  r = ctx.updateSalesOrderStatus(S, { id: 80, status: 'ready_to_ship' });
-  eq('ตัดเฉพาะของรอบ 1 (301: 5×12=60 · 302: 5×6=30) ไม่ใช่ทั้งใบ',
-    [r.success, whQty(301), whQty(302)], [true, 0, 30]);
-  eq('  ★ ของที่ยังค้างส่งยังถูกกันไว้ให้บิลนี้ (301 อีก 5 ลัง = 60 ชิ้น) ส่วนที่ตัดไปแล้วไม่กันซ้ำ',
-    resOf(80), [['301', 60]]);
-  eq('  ออกใบกำกับภาษี (ภาระภาษีเกิดตอนส่งมอบ) + ตั้งลูกหนี้ ครั้งเดียวของทั้งบิล',
-    [/^TAX-IV-/.test(row(80).tax_invoice_no), ctx.arCalls.filter(a => String(a.salesOrderId) === '80').length], [true, 1]);
-  eq('  ใบจัดของ/ใบส่งสินค้าไม่ออกเลขใหม่ (ออกไปแล้วตอนรับงาน) — กินตัวนับแค่ใบกำกับภาษี 1 ใบ', ctx.docNoCalls - nDoc, 1);
+  let sp2 = ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 5 }] });
+  eq('★ เพิ่มครั้งที่ 2 ได้ทันทีโดยไม่ต้องรอครั้งที่ 1 ส่งเสร็จ · ได้เลขใบจัดของ/ใบส่งสินค้าของตัวเอง',
+    [sp2.success, sp2.roundNo, sp2.shortLines, sp2.pickingNo !== pick1, sp2.deliveryOrderNo !== do1, row(80).backorder_lines], [true, 2, 0, true, true, 0]);
+  fails('จัดเข้าครั้งอื่นไปหมดแล้ว เพิ่มของที่ไม่เหลือไม่ได้', ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 1 }] }), /จัดเกินที่เหลือ/);
+  fails('★ แก้ครั้งที่ 1 ให้เกินที่เหลือไม่ได้ (นับของที่อยู่ในครั้งอื่นด้วย)', ctx.saveDeliveryRound(S, { id: 80, roundId: rd80()[0].record_id, lines: [{ itemId: 8001, qty: 6 }] }), /จัดเกินที่เหลือ/);
 
-  console.log('  -- กด "จัดส่งสำเร็จ" ขณะที่ยังมีของค้าง = ปิดรอบ 1 เปิดรอบ 2 (ไม่ปิดบิล) --');
-  ctx.updateSalesOrderStatus(S, { id: 80, status: 'delivering' });
-  const nDoc2 = ctx.docNoCalls;
-  r = ctx.updateSalesOrderStatus(S, { id: 80, status: 'completed' });
-  eq('บิลกลับไปขั้น "อนุมัติ/เตรียมจัดส่ง" แทนที่จะปิดใบ · ไม่มีสถานะใหม่ในระบบ',
-    [r.success, row(80).status, r.status], [true, 'accepted', 'accepted']);
-  eq('  ★ ของที่ส่งไปแล้วไม่งอกคืนเข้าคลัง (ถึงมือลูกค้าแล้ว)', [whQty(301), whQty(302)], [0, 30]);
-  eq('  รอบ 1 ปิดเป็น "ส่งสำเร็จ" · รอบ 2 เปิดขึ้นใหม่พร้อมเลข PICK/DO ของตัวเอง',
-    [t.delivery_rounds.map(x => [x.round_no, x.status]), ctx.docNoCalls - nDoc2,
-     t.delivery_rounds[1].picking_no !== pick1, t.delivery_rounds[1].delivery_order_no !== do1],
-    [[[1, 'shipped'], [2, 'open']], 2, true, true]);
-  eq('  แถวบิลชี้ไปที่เลขของรอบปัจจุบัน (รอบ 2) — เลขของรอบ 1 ยังอยู่ที่แถวรอบ ไม่หายไปไหน',
-    [row(80).picking_no, row(80).delivery_order_no, row(80).ship_round_no],
-    [t.delivery_rounds[1].picking_no, t.delivery_rounds[1].delivery_order_no, 2]);
-  eq('  ยังไม่ลงวันที่ส่งของ (บิลยังไม่จบ)', !row(80).delivered_at, true);
-  eq('  ประวัติเห็นชัดว่าเกิดอะไร', /ปิดรอบที่ 1.*เปิดรอบที่ 2/.test(r.message), true);
-  eq('  ★ บรรทัดประวัติต้องบอกเหตุผลด้วย ไม่ใช่มีแค่ "กำลังจัดส่ง → รับงาน" ลอยๆ ให้คนมาอ่านย้อนหลังงง',
-    /ปิดรอบที่ 1.*เปิดรอบที่ 2/.test(logs(80).pop().note), true);
+  console.log('  -- ★ ครั้งที่ 2 พร้อมจัดส่งก่อนครั้งที่ 1 (ไม่ต้องเรียงคิว) --');
+  const nAr = ctx.arCalls.length, nDoc = ctx.docNoCalls;
+  const R1 = () => rd80()[0], R2 = () => rd80()[1];
+  r = ctx.updateDeliveryRoundStatus(S, { id: 80, roundId: R2().record_id, status: 'ready' });
+  eq('ครั้งที่ 2 → พร้อมจัดส่ง: ตัดสต็อก "เฉพาะของครั้งที่ 2" (301×5 = 60 ชิ้น)', [r.success, R2().status, whQty(301), whQty(302)], [true, 'ready', 0, 60]);
+  eq('  สถานะบิลคำนวณจากรอบ → พร้อมจัดส่ง (ครั้งที่ 1 ยังเตรียมจัดอยู่)', [row(80).status, r.orderStatus, R1().status], ['ready_to_ship', 'ready_to_ship', 'open']);
+  eq('  ★ ออกใบกำกับภาษี + ตั้งลูกหนี้ของครั้งที่ 2 ใบเดียว (ครั้งที่ 1 ยังไม่ออก)',
+    [/^TAX-IV-/.test(R2().tax_invoice_no || ''), !!R1().tax_invoice_no, ctx.arCalls.length - nAr, ctx.arCalls[ctx.arCalls.length - 1].deliveryRoundId === R2().record_id], [true, false, 1, true]);
+  eq('  ★ ยอดจอง = ของที่ยังไม่ออกจากคลัง (301 อีก 60 · 302 ทั้ง 30) — ส่วนที่ตัดไปแล้วไม่กันซ้ำ', resOf(80).sort(), [['301', 60], ['302', 30]]);
+  eq('  แถวบิลเก็บเลขใบกำกับใบแรกไว้ (ให้เมนูพิมพ์ทำงาน)', row(80).tax_invoice_no, R2().tax_invoice_no);
 
-  dp = ctx.getSaleDeliveryPlan(S, { id: 80 });
-  eq('แผนจัดส่งหลังปิดรอบ: 301 ส่งแล้ว 5 · รอบนี้อีก 5 · 302 ส่งครบแล้ว',
-    dp.lines.map(l => [l.productId, l.ordered, l.shipped, l.round, l.outstanding]),
-    [['301', 10, 5, 5, 0], ['302', 5, 5, 0, 0]]);
-  eq('  ของค้างส่งถูกจัดเข้ารอบ 2 หมดแล้ว → ไม่มีของที่ "ไม่มีกำหนดส่ง" เหลือ',
-    [row(80).backorder_lines, dp.shortLines, dp.unshippedLines, dp.currentRoundNo], [0, 0, 1, 2]);
-  eq('  ★ ใบกำกับภาษี/ใบแจ้งหนี้ไม่ออกใหม่ตามรอบ (ใบเดียวของทั้งบิล)', ctx.arCalls.filter(a => String(a.salesOrderId) === '80').length, 1);
+  fails('★ ครั้งที่ 1 พร้อมจัดส่งไม่ได้ถ้าของในคลังไม่พอ (ถูกตัดไปให้ครั้งที่ 2 แล้ว) · ไม่ขยับอะไรเลย',
+    ctx.updateDeliveryRoundStatus(S, { id: 80, roundId: R1().record_id, status: 'ready' }), /ของในคลังไม่พอ/);
+  eq('  ปฏิเสธแล้วครั้งที่ 1 ยังเป็นเตรียมจัด · สต็อกไม่ขยับ · ไม่ออกใบ', [R1().status, whQty(301), whQty(302), !!R1().tax_invoice_no], ['open', 0, 60, false]);
+  fails('แก้ของในครั้งที่ 2 ไม่ได้แล้ว (ถูกตัดสต็อกไปแล้ว)', ctx.saveDeliveryRound(S, { id: 80, roundId: R2().record_id, lines: [{ itemId: 8001, qty: 4 }] }), /แก้ของในครั้งที่ 2 ไม่ได้/);
+  fails('ข้ามขั้นไม่ได้', ctx.updateDeliveryRoundStatus(S, { id: 80, roundId: R1().record_id, status: 'shipped' }), /เดินทีละขั้น/);
+  fails('ขั้นเดียวกับที่อยู่ ไม่ต้องเปลี่ยน', ctx.updateDeliveryRoundStatus(S, { id: 80, roundId: R2().record_id, status: 'ready' }), /อยู่แล้ว/);
+  fails('★ สถานะระดับบิลเลื่อนเองไม่ได้ ต้องไปเลื่อนที่ครั้งส่ง', ctx.updateSalesOrderStatus(S, { id: 80, status: 'delivering' }), /แท็บ "การจัดส่ง"/);
+  fails('★ ย้อนบิลไม่ได้ขณะมีครั้งที่เริ่มตัดของแล้ว (กดย้อนขั้นแล้วสต็อกของครั้งนั้นต้องไม่ถูกคืนเงียบๆ)', ctx.updateSalesOrderStatus(S, { id: 80, status: 'accepted' }), /ย้อนบิลไม่ได้/);
+  eq('  ปุ่มสถานะระดับบิลไม่ให้เดินหน้า/ย้อน (nextStatuses ว่าง)', ctx.soNextStatusesFor(row(80), ctx.saleDeliveryPlan('T1', row(80))), []);
 
-  console.log('  -- รอบ 2: ของเข้าคลังแล้ว ส่งจนครบ → บิลปิด --');
-  fails('★ ส่งของไปแล้วบางส่วน แก้รายการบิลไม่ได้ (บรรทัดถูกสร้างใหม่ id จะไม่ตรงกับของที่ส่งไปแล้ว)',
-    ctx.editSalesOrderAdmin(S, { id: 80, items: [{ productId: '301', unitCode: 'CT', qty: 1 }] }), /ส่งของไปแล้วบางส่วน/);
-  WH.warehouse_stock.find(x => String(x.product_id) === '301').qty = 60;   // ของเข้าคลังแล้ว
-  ctx.updateSalesOrderStatus(S, { id: 80, status: 'ready_to_ship' });
-  eq('ตัดของรอบ 2 (60 ชิ้น) · ไม่เหลือยอดกันของแล้ว', [whQty(301), resOf(80).length], [0, 0]);
-  r = ctx.updateSalesOrderStatus(S, { id: 80, status: 'delivering' });
-  r = ctx.updateSalesOrderStatus(S, { id: 80, status: 'completed' });
-  eq('ส่งครบแล้ว → บิลปิดจริง · ลงวันที่ส่ง · ปิดรอบสุดท้าย',
-    [row(80).status, !!row(80).delivered_at, t.delivery_rounds.map(x => x.status)],
-    ['completed', true, ['shipped', 'shipped']]);
+  console.log('  -- ของเข้าคลัง → ครั้งที่ 1 พร้อมจัดส่ง (สองครั้งเดินพร้อมกัน) --');
+  WH.warehouse_stock.find(x => String(x.product_id) === '301').qty = 60;
+  r = ctx.updateDeliveryRoundStatus(S, { id: 80, roundId: R1().record_id, status: 'ready' });
+  eq('ตัดของครั้งที่ 1 (301×60 · 302×30) · ไม่เหลือยอดจอง', [r.success, whQty(301), whQty(302), resOf(80).length], [true, 0, 30, 0]);
+  eq('  ★ ผลรวมใบกำกับ 2 ครั้ง = ยอดบิลเป๊ะ (ครั้งที่ออกทีหลังรับเศษ) · ลูกหนี้ 2 ใบ',
+    [Math.round((R1().total + R2().total) * 100) / 100, ctx.arCalls.length - nAr], [15000, 2]);
+  eq('  ใบกำกับสองใบคนละเลข · ใบจัดของ/ใบส่งสินค้าออกไว้ตอนเปิดครั้งแล้ว ไม่กินตัวนับเพิ่ม · ตัวนับ +2 (ใบกำกับ 2 ใบ)',
+    [R1().tax_invoice_no !== R2().tax_invoice_no, ctx.docNoCalls - nDoc], [true, 2]);
+
+  r = ctx.updateDeliveryRoundStatus(S, { id: 80, roundId: R2().record_id, status: 'delivering' });
+  eq('ครั้งที่ 2 กำลังจัดส่ง → บิลเป็น "กำลังจัดส่ง" (ล้ำหน้าที่สุดของครั้งที่ยังไม่จบ)', [r.success, row(80).status], [true, 'delivering']);
+  r = ctx.updateDeliveryRoundStatus(S, { id: 80, roundId: R2().record_id, status: 'shipped' });
+  eq('★ ครั้งที่ 2 ส่งสำเร็จก่อนครั้งที่ 1 → บิลถอยมาที่ขั้นของครั้งที่ 1 (พร้อมจัดส่ง) ไม่ใช่ปิดบิล · ยังไม่ลงวันที่ส่ง',
+    [r.success, row(80).status, !row(80).delivered_at, R2().status], [true, 'ready_to_ship', true, 'shipped']);
+  eq('  ★ ของที่ส่งแล้วไม่งอกคืนเข้าคลัง · ป้ายบิล: ส่งแล้ว 1 จาก 2 ครั้ง', [whQty(301), row(80).ship_rounds_done, row(80).ship_rounds_total], [0, 1, 2]);
+  ctx.updateDeliveryRoundStatus(S, { id: 80, roundId: R1().record_id, status: 'delivering' });
+  r = ctx.updateDeliveryRoundStatus(S, { id: 80, roundId: R1().record_id, status: 'shipped' });
+  eq('ครบทุกครั้ง → บิลปิดจริง · ลงวันที่ส่ง · ไม่เหลือยอดจอง',
+    [row(80).status, !!row(80).delivered_at, rd80().map(x => x.status), resOf(80).length, row(80).ship_rounds_done], ['completed', true, ['shipped', 'shipped'], 0, 2]);
+  eq('  ประวัติบิลเล่าครบว่าครั้งไหนเดินไปไหน', logs(80).some(l => /ครั้งที่ 2: พร้อมจัดส่ง → กำลังจัดส่ง/.test(l.note)) && logs(80).some(l => /ครั้งที่ 1: กำลังจัดส่ง → จัดส่งสำเร็จ/.test(l.note)), true);
+
+  console.log('  -- ย้อนขั้นของครั้งเดียว = คืนของครั้งนั้นเข้าคลัง --');
+  t.sales_orders.push({ record_id: 82, order_code: 'SO-82', customer_id: 1, subtotal: 3000, discount: 0, total: 3000,
+    payment_method: 'credit_term', fulfillment_type: 'office_delivery', status: 'accepted',
+    payment_status: 'unpaid', paid_amount: 0, created_at: '2026-12-18 09:00:00' });
+  t.order_items.push({ record_id: 8201, order_id: 82, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 4, base_qty: 24, price: 750, line_total: 3000, line_discount: 0, is_free: 0, tax_status: 'vat' });
+  ctx.reserveStockForSale('T1', 'W1', { '302': 24 }, 82);
+  const rd82 = () => t.delivery_rounds.filter(x => String(x.order_id) === '82');
+  ctx.saveDeliveryRound(S, { id: 82, lines: [{ itemId: 8201, qty: 2 }] });
+  ctx.saveDeliveryRound(S, { id: 82, lines: [{ itemId: 8201, qty: 2 }] });
+  const w302 = whQty(302);
+  ctx.updateDeliveryRoundStatus(S, { id: 82, roundId: rd82()[0].record_id, status: 'ready' });
+  ctx.updateDeliveryRoundStatus(S, { id: 82, roundId: rd82()[1].record_id, status: 'ready' });
+  eq('สองครั้งพร้อมจัดส่งพร้อมกัน → ตัดรวม 24 ชิ้น', [w302 - whQty(302), row(82).status], [24, 'ready_to_ship']);
+  const taxNo1 = rd82()[0].tax_invoice_no;
+  r = ctx.updateDeliveryRoundStatus(S, { id: 82, roundId: rd82()[0].record_id, status: 'open' });
+  eq('★ ครั้งที่ 1 ย้อนกลับเตรียมจัด → คืนเฉพาะของครั้งที่ 1 (12 ชิ้น) ครั้งที่ 2 ยังถูกตัดอยู่', [r.success, w302 - whQty(302), rd82()[1].status, row(82).status], [true, 12, 'ready', 'ready_to_ship']);
+  eq('  ใบกำกับของครั้งที่ 1 อยู่ต่อ (ออกครั้งเดียว) · ยอดจองกลับมากัน 12 ชิ้น', [rd82()[0].tax_invoice_no, resOf(82)], [taxNo1, [['302', 12]]]);
+  fails('ครั้งที่ออกใบกำกับไปแล้ว แก้ของไม่ได้', ctx.saveDeliveryRound(S, { id: 82, roundId: rd82()[0].record_id, lines: [{ itemId: 8201, qty: 1 }] }), /ออกใบกำกับภาษี/);
+  fails('ครั้งที่ออกใบกำกับไปแล้ว ยกเลิกไม่ได้', ctx.cancelDeliveryRound(S, { id: 82, roundId: rd82()[0].record_id }), /ออกใบกำกับภาษี/);
+  const nAr82 = ctx.arCalls.length, nDoc82 = ctx.docNoCalls;
+  ctx.updateDeliveryRoundStatus(S, { id: 82, roundId: rd82()[0].record_id, status: 'ready' });
+  eq('  เดินหน้าใหม่ = ใช้ใบเดิม ไม่กินตัวนับ ไม่ตั้งลูกหนี้ซ้ำ', [ctx.docNoCalls - nDoc82, ctx.arCalls.length - nAr82, rd82()[0].tax_invoice_no], [0, 0, taxNo1]);
+
+  console.log('  -- ยกเลิกครั้งส่ง --');
+  t.sales_orders.push({ record_id: 83, order_code: 'SO-83', customer_id: 1, subtotal: 2000, discount: 0, total: 2000,
+    payment_method: 'credit_term', fulfillment_type: 'office_delivery', status: 'accepted',
+    payment_status: 'unpaid', paid_amount: 0, created_at: '2026-12-18 09:30:00' });
+  t.order_items.push({ record_id: 8301, order_id: 83, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 2, base_qty: 12, price: 1000, line_total: 2000, line_discount: 0, is_free: 0, tax_status: 'vat' });
+  ctx.reserveStockForSale('T1', 'W1', { '302': 12 }, 83);
+  const rd83 = () => t.delivery_rounds.filter(x => String(x.order_id) === '83');
+  ctx.saveDeliveryRound(S, { id: 83, lines: [{ itemId: 8301, qty: 1 }] });
+  eq('จัดครั้งที่ 1 = 1 ลัง · ค้าง 1 ลังที่ยังไม่ได้จัดเข้าครั้งไหน', [rd83().length, row(83).backorder_lines], [1, 1]);
+  r = ctx.cancelDeliveryRound(S, { id: 83, roundId: rd83()[0].record_id });
+  eq('ยกเลิกครั้งที่ยังเตรียมจัด → ของกลับเป็นยังไม่ได้จัดครั้งไหน · บิลยังอยู่ขั้นรับงาน',
+    [r.success, rd83()[0].status, row(83).backorder_lines, row(83).status, resOf(83)], [true, 'cancelled', 1, 'accepted', [['302', 12]]]);
+  ctx.saveDeliveryRound(S, { id: 83, lines: [{ itemId: 8301, qty: 2 }] });
+  eq('  จัดครั้งใหม่ได้เต็มจำนวน (ครั้งที่ยกเลิกไม่นับ)', [rd83().length, rd83()[1].status, row(83).backorder_lines], [2, 'open', 0]);
 
   console.log('  -- ขอบรั้ว --');
-  fails('บิลขายจากรถ แยกรอบไม่ได้', ctx.saveDeliveryRound(S, { id: 2, lines: [{ itemId: 1, qty: 1 }] }), /ขายจากรถ/);
-  fails('ใบที่ปิดแล้ว แยกรอบไม่ได้ (ต้องย้อนขั้นกลับมาก่อน)', ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 1 }] }), /ย้อนขั้น/);
-  eq('บิลขายจากรถ: ไม่มีคลังกลางให้ดู → applicable:false ไม่ต้องวาดการ์ดอะไร',
-    ctx.getSaleDeliveryPlan(S, { id: 2 }).applicable, false);
+  fails('บิลขายจากรถ แยกครั้งไม่ได้', ctx.saveDeliveryRound(S, { id: 2, lines: [{ itemId: 1, qty: 1 }] }), /ขายจากรถ/);
+  fails('ใบที่ปิดแล้ว เพิ่มครั้งไม่ได้', ctx.saveDeliveryRound(S, { id: 80, lines: [{ itemId: 8001, qty: 1 }] }), /จัดครั้งส่งได้เฉพาะ/);
+  fails('บิลที่ยังไม่แยกครั้ง เลื่อนสถานะครั้งไม่ได้', ctx.updateDeliveryRoundStatus(S, { id: 1, roundId: 1, status: 'ready' }), /ยังไม่ได้แยกครั้งส่ง/);
+  eq('บิลขายจากรถ: ไม่มีคลังกลางให้ดู → applicable:false ไม่ต้องวาดการ์ดอะไร', ctx.getSaleDeliveryPlan(S, { id: 2 }).applicable, false);
+
+  console.log('  -- บิลเก่าที่ค้างตามโมเดลเดิม (รอบเดียวเปิดอยู่ + สถานะบิล กำลังจัดส่ง) อ่านเป็นสถานะของรอบนั้น --');
+  t.sales_orders.push({ record_id: 84, order_code: 'SO-84', customer_id: 1, subtotal: 1000, discount: 0, total: 1000,
+    payment_method: 'credit_term', fulfillment_type: 'office_delivery', status: 'delivering',
+    payment_status: 'unpaid', paid_amount: 0, created_at: '2026-10-20 09:00:00', ship_round_no: 2, tax_invoice_no: 'TAX-OLD-1' });
+  t.order_items.push({ record_id: 8401, order_id: 84, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 2, base_qty: 12, price: 500, line_total: 1000, line_discount: 0, is_free: 0, tax_status: 'vat' });
+  t.delivery_rounds.push({ record_id: 8410, order_id: 84, round_no: 1, status: 'shipped', total: 500, tax_invoice_no: 'TAX-OLD-1' });
+  t.delivery_rounds.push({ record_id: 8411, order_id: 84, round_no: 2, status: 'open', total: 500, tax_invoice_no: 'TAX-OLD-2' });
+  t.delivery_round_items.push({ record_id: 84101, round_id: 8410, order_id: 84, item_id: 8401, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 1, base_qty: 6 });
+  t.delivery_round_items.push({ record_id: 84111, round_id: 8411, order_id: 84, item_id: 8401, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 1, base_qty: 6 });
+  const p84 = ctx.saleDeliveryPlan('T1', row(84));
+  eq('รอบเดียวที่เปิดอยู่ + บิลกำลังจัดส่ง → อ่านเป็น "กำลังจัดส่ง" · ของรอบนั้นนับเป็นของที่ถูกตัดแล้ว',
+    [p84.rounds[1].status, p84.lines[0].shipped, p84.lines[0].cut, ctx.saleDerivedStatus(p84)], ['delivering', 1, 1, 'delivering']);
+  r = ctx.updateDeliveryRoundStatus(S, { id: 84, roundId: 8411, status: 'shipped' });
+  eq('  เดินต่อด้วยโมเดลใหม่ได้เลย (เขียนสถานะที่ถูกต้องลงรอบ) → บิลปิด',
+    [r.success, t.delivery_rounds.find(x => x.record_id === 8411).status, row(84).status], [true, 'shipped', 'completed']);
 
   console.log('  -- ★ ยอดจองต้องไม่ถูกกันซ้ำสองชุด (บั๊กของเดิม) --');
   t.sales_orders.push({ record_id: 81, order_code: 'SO-81', customer_id: 1, total: 100,
@@ -779,10 +829,9 @@ console.log('\n══ รอบจัดส่ง · ของค้างส่
   eq('ถอยกลับไปยืนยันแล้ว ยังกันของไว้เท่าเดิม (ยังเป็นคำมั่นกับลูกค้า)', resOf(81), [['302', 12]]);
 }
 
-/* ══════════ ใบกำกับภาษี/ใบแจ้งหนี้ ออกตามรอบจัดส่ง (15 ต.ค. 2026 — เจ้าของระบบเปลี่ยนมติ) ══════════
-   ★ เดิมออกใบเดียวเต็มจำนวนตอนพร้อมจัดส่งครั้งแรก ซึ่งผิดตั้งแต่ต้น: ส่งไปครึ่งเดียวแต่ใบกำกับระบุเต็ม
-   ★ ของที่ต้องยืนยันให้ได้คือ **ผลรวมทุกรอบ = ยอดบิลเป๊ะ** ทั้งยอดรวม ยอดก่อนภาษี และภาษี */
-console.log('\n══ ใบกำกับภาษี/ใบแจ้งหนี้ ตามรอบจัดส่ง ══');
+/* ══════════ ใบกำกับภาษี/ใบแจ้งหนี้ ออกตามครั้งส่ง — ครั้งที่ออกใบท้ายสุดรับเศษ (15 ต.ค. 2026 · ปรับ 18 ธ.ค. 2026) ══════════
+   ★ เดิมรับเศษที่ "ครั้งสุดท้ายที่ส่ง" — พอครั้งส่งเดินอิสระ ลำดับออกใบไม่ตรงลำดับส่ง จึงเปลี่ยนเป็น "ครั้งที่ออกใบท้ายสุด" */
+console.log('\n══ ใบกำกับภาษี/ใบแจ้งหนี้ ตามครั้งส่ง ══');
 {
   WH.warehouse_stock.push({ tenant_id: 'T1', warehouse_id: 'W1', product_id: '401', qty: 999, avg_cost: 1 });
   WH.warehouse_stock.push({ tenant_id: 'T1', warehouse_id: 'W1', product_id: '402', qty: 999, avg_cost: 1 });
@@ -794,54 +843,31 @@ console.log('\n══ ใบกำกับภาษี/ใบแจ้งหน
     price: 1000, line_total: 10000, line_discount: 1000, is_free: 0, tax_status: 'vat' });
   t.order_items.push({ record_id: 9002, order_id: 90, product_id: '402', unit_code: 'CT', unit_factor: 1, qty: 5, base_qty: 5,
     price: 1200, line_total: 6000, line_discount: 0, is_free: 0, tax_status: 'vat' });
+  const rd90 = () => t.delivery_rounds.filter(x => String(x.order_id) === '90');
 
   const nAr = ctx.arCalls.length;
-  let s1 = ctx.saveDeliveryRound(S, { id: 90, lines: [{ itemId: 9001, qty: 5 }, { itemId: 9002, qty: 5 }] });
-  eq('แยกรอบ 1 = 401×5 + 402×5 (ค้าง 401 อีก 5)', [s1.success, s1.shortLines], [true, 1]);
+  ctx.saveDeliveryRound(S, { id: 90, lines: [{ itemId: 9001, qty: 5 }, { itemId: 9002, qty: 5 }] });   // ครั้งที่ 1: 401×5 + 402×5
+  ctx.saveDeliveryRound(S, { id: 90, lines: [{ itemId: 9001, qty: 5 }] });                              // ครั้งที่ 2: 401×5 (ที่เหลือ)
+  // ★ ครั้งที่ 2 ออกใบก่อน — ยังมี 402×5 อยู่ในครั้งที่ 1 ที่ยังไม่ออกใบ → ไม่ใช่ใบท้ายสุด จึงคิดตามสัดส่วน
+  let r2 = ctx.updateDeliveryRoundStatus(S, { id: 90, roundId: rd90()[1].record_id, status: 'ready' });
+  const round2 = rd90()[1];
+  eq('ครั้งที่ 2 ออกใบก่อน → ยอดตามสัดส่วนของที่ส่ง (401×5: ราคา 5,000 − ส่วนลดเฉลี่ย 500)', [r2.success, /^TAX-IV-/.test(round2.tax_invoice_no || ''), round2.total, round2.discount], [true, true, 4500, 500]);
+  eq('  ยอดของครั้ง: ก่อนภาษี + ภาษี = ยอดรวมเป๊ะ', Math.round((round2.subtotal_ex_vat + round2.vat_amount) * 100) / 100, round2.total);
+  eq('  ตั้งลูกหนี้ของครั้งนั้นพร้อมยอดของครั้ง', (() => { const a = ctx.arCalls[ctx.arCalls.length - 1];
+    return [a.salesOrderId, a.deliveryRoundId, a.subtotalExVat, a.vatAmount]; })(), [90, round2.record_id, round2.subtotal_ex_vat, round2.vat_amount]);
 
-  let r1 = ctx.updateSalesOrderStatus(S, { id: 90, status: 'ready_to_ship' });
-  const round1 = t.delivery_rounds.find(x => String(x.order_id) === '90' && x.round_no === 1);
-  eq('รอบ 1 พร้อมจัดส่ง → ออกใบกำกับภาษีของรอบ พร้อมยอดเฉพาะของที่ส่งจริง',
-    [r1.success, /^TAX-IV-/.test(round1.tax_invoice_no || ''), round1.total], [true, true, 10500]);
-  eq('  ★ ส่วนลดท้ายบิลถูกเฉลี่ยตามสัดส่วนของที่ส่ง (ไม่ใช่รอบแรกกินหมด)', round1.discount, 500);
-  eq('  ตั้งลูกหนี้ของรอบ พร้อมเลขรอบและยอดของรอบ', (() => { const a = ctx.arCalls[ctx.arCalls.length - 1];
-    return [a.salesOrderId, a.deliveryRoundId, a.subtotalExVat, a.vatAmount]; })(),
-    [90, round1.record_id, round1.subtotal_ex_vat, round1.vat_amount]);
-  eq('  ยอดของรอบ: ก่อนภาษี + ภาษี = ยอดรวมของรอบเป๊ะ',
-    Math.round((round1.subtotal_ex_vat + round1.vat_amount) * 100) / 100, round1.total);
-
-  // ส่งรอบ 1 เสร็จ → เปิดรอบ 2 ให้ของค้าง
-  ctx.updateSalesOrderStatus(S, { id: 90, status: 'delivering' });
-  ctx.updateSalesOrderStatus(S, { id: 90, status: 'completed' });
-  const nTax = ctx.docNoCalls;
-  let r2 = ctx.updateSalesOrderStatus(S, { id: 90, status: 'ready_to_ship' });
-  const rounds = t.delivery_rounds.filter(x => String(x.order_id) === '90');
-  const round2 = rounds.find(x => x.round_no === 2);
-  eq('รอบ 2 พร้อมจัดส่ง → ได้ใบกำกับภาษี **ใบใหม่** คนละเลขกับรอบ 1',
-    [r2.success, /^TAX-IV-/.test(round2.tax_invoice_no || ''), round2.tax_invoice_no !== round1.tax_invoice_no],
-    [true, true, true]);
-  eq('  และตั้งลูกหนี้ใบใหม่ของรอบ 2 (คนละใบกับรอบ 1)', (() => { const a = ctx.arCalls[ctx.arCalls.length - 1];
-    return [a.deliveryRoundId === round2.record_id, ctx.arCalls.length - nAr]; })(), [true, 2]);
-
-  eq('★★ ผลรวมทุกรอบ = ยอดบิลเป๊ะ (รวม · ก่อนภาษี · ภาษี · ส่วนลด)', [
-    Math.round(rounds.reduce((s, x) => s + x.total, 0) * 100) / 100,
-    Math.round(rounds.reduce((s, x) => s + x.subtotal_ex_vat, 0) * 100) / 100,
-    Math.round(rounds.reduce((s, x) => s + x.vat_amount, 0) * 100) / 100,
-    Math.round(rounds.reduce((s, x) => s + x.discount, 0) * 100) / 100
+  let r1 = ctx.updateDeliveryRoundStatus(S, { id: 90, roundId: rd90()[0].record_id, status: 'ready' });
+  const round1 = rd90()[0];
+  eq('ครั้งที่ 1 ออกใบทีหลัง = ใบท้ายสุด → รับเศษที่เหลือจากยอดบิล (15,000 − 4,500)', [r1.success, round1.total, round1.discount], [true, 10500, 500]);
+  eq('★★ ผลรวมทุกครั้ง = ยอดบิลเป๊ะ (รวม · ก่อนภาษี · ภาษี · ส่วนลด) แม้ออกใบสลับลำดับ', [
+    Math.round(rd90().reduce((s, x) => s + x.total, 0) * 100) / 100,
+    Math.round(rd90().reduce((s, x) => s + x.subtotal_ex_vat, 0) * 100) / 100,
+    Math.round(rd90().reduce((s, x) => s + x.vat_amount, 0) * 100) / 100,
+    Math.round(rd90().reduce((s, x) => s + x.discount, 0) * 100) / 100
   ], [15000, ctx._orderVat(row(90)).exVat, ctx._orderVat(row(90)).vat, 1000]);
+  eq('  ได้ใบกำกับภาษี 2 ใบคนละเลข + ลูกหนี้ 2 ใบ', [round1.tax_invoice_no !== round2.tax_invoice_no, ctx.arCalls.length - nAr], [true, 2]);
 
-  eq('แถวบิลสะท้อนเลขใบกำกับของรอบปัจจุบัน (เลขของรอบก่อนยังอยู่ที่แถวรอบ)',
-    row(90).tax_invoice_no, round2.tax_invoice_no);
-
-  console.log('  -- เดินซ้ำต้องไม่ออกใบใหม่ --');
-  const nDoc3 = ctx.docNoCalls, nAr3 = ctx.arCalls.length;
-  ctx.updateSalesOrderStatus(S, { id: 90, status: 'accepted' });     // ถอยกลับ
-  ctx.updateSalesOrderStatus(S, { id: 90, status: 'ready_to_ship' }); // แล้วเดินหน้าใหม่
-  eq('ถอยแล้วเดินหน้าใหม่ = ใช้ใบเดิมของรอบนั้น ไม่กินตัวนับและไม่ตั้งลูกหนี้ซ้ำ',
-    [ctx.docNoCalls - nDoc3, ctx.arCalls.length - nAr3, t.delivery_rounds.filter(x => String(x.order_id) === '90').length],
-    [0, 0, 2]);
-
-  console.log('  -- บิลที่ไม่ได้แยกรอบ ต้องทำงานเหมือนเดิมทุกอย่าง --');
+  console.log('  -- บิลที่ไม่ได้แยกครั้ง ต้องทำงานเหมือนเดิมทุกอย่าง --');
   t.sales_orders.push({ record_id: 91, order_code: 'SO-91', customer_id: 1, subtotal: 1000, discount: 0, total: 1000,
     payment_method: 'credit_term', fulfillment_type: 'office_delivery', status: 'accepted',
     payment_status: 'unpaid', paid_amount: 0, created_at: '2026-10-15 09:30:00' });
@@ -849,12 +875,15 @@ console.log('\n══ ใบกำกับภาษี/ใบแจ้งหน
     price: 1000, line_total: 1000, line_discount: 0, is_free: 0, tax_status: 'vat' });
   const nAr4 = ctx.arCalls.length;
   const r91 = ctx.updateSalesOrderStatus(S, { id: 91, status: 'ready_to_ship' });
-  eq('ใบเดียวทั้งบิล: ใบกำกับภาษีอยู่บนแถวบิล · ตั้งลูกหนี้แบบไม่ผูกรอบ',
+  eq('ใบเดียวทั้งบิล: ใบกำกับภาษีอยู่บนแถวบิล · ตั้งลูกหนี้แบบไม่ผูกครั้ง',
     [r91.success, /^TAX-IV-/.test(row(91).tax_invoice_no || ''), !ctx.arCalls[ctx.arCalls.length - 1].deliveryRoundId,
      ctx.arCalls.length - nAr4], [true, true, true, 1]);
-
-  ctx.updateSalesOrderStatus(S, { id: 91, status: 'accepted' });   // ถอยกลับมาขั้นที่แยกรอบได้
-  fails('★ ใบที่ออกใบกำกับเต็มจำนวนไปแล้ว แยกรอบย้อนหลังไม่ได้ (ใบกำกับจะกลายเป็นใบที่ระบุของเกินจริง)',
+  eq('  และเดินสถานะระดับบิลต่อได้ตามปกติ (กำลังจัดส่ง → จัดส่งสำเร็จ)',
+    [ctx.updateSalesOrderStatus(S, { id: 91, status: 'delivering' }).success, ctx.updateSalesOrderStatus(S, { id: 91, status: 'completed' }).success, row(91).status], [true, true, 'completed']);
+  ctx.updateSalesOrderStatus(S, { id: 91, status: 'delivering' });
+  ctx.updateSalesOrderStatus(S, { id: 91, status: 'ready_to_ship' });
+  ctx.updateSalesOrderStatus(S, { id: 91, status: 'accepted' });   // ถอยกลับมาขั้นที่แยกครั้งได้
+  fails('★ ใบที่ออกใบกำกับเต็มจำนวนไปแล้ว แยกครั้งย้อนหลังไม่ได้ (ใบกำกับจะกลายเป็นใบที่ระบุของเกินจริง)',
     ctx.saveDeliveryRound(S, { id: 91, lines: [{ itemId: 9101, qty: 1 }] }), /ยกเลิกใบกำกับภาษี/);
 }
 
@@ -1036,121 +1065,139 @@ console.log('\n══ ที่อยู่ส่งของ + แผนแย�
     { lines: [{ productId: '301', unitCode: 'CASE', qty: 3 }, { productId: '302', unitCode: 'CT', qty: 1 }] },
     { lines: [{ productId: '301', unitCode: 'CT', qty: 3 }, { productId: '302', unitCode: 'CASE', qty: 2 }] }]).success, true);
 
-  console.log('  -- เดินบิลจริงทั้งสาย: 3 รอบ ต่างที่อยู่ --');
-  t.sales_orders.push({ record_id: 9590, order_code: 'SO-9590', customer_id: 1, total: 1800, payment_method: 'credit_term',
+  console.log('  -- เดินบิลจริงทั้งสาย: 3 ครั้ง ต่างที่อยู่ เดินอิสระ --');
+  t.sales_orders.push({ record_id: 9590, order_code: 'SO-9590', customer_id: 1, subtotal: 1800, discount: 0, total: 1800, payment_method: 'credit_term',
     fulfillment_type: 'office_delivery', status: 'pending_delivery', payment_status: 'unpaid', paid_amount: 0,
     created_at: '2026-12-16 09:00:00', ship_to_name: 'สำนักงานใหญ่', ship_to_address: '1 ถ.สุขุมวิท กรุงเทพฯ', plan_rounds: 3 });
   t.order_items.push({ record_id: 95901, order_id: 9590, product_id: '301', unit_code: 'CT', unit_factor: 12, qty: 6, base_qty: 72, price: 200, line_total: 1200, line_discount: 0, is_free: 0, tax_status: 'vat' });
   t.order_items.push({ record_id: 95902, order_id: 9590, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 3, base_qty: 18, price: 200, line_total: 600, line_discount: 0, is_free: 0, tax_status: 'vat' });
   t.order_items.push({ record_id: 95903, order_id: 9590, product_id: '302', unit_code: 'PC', unit_factor: 1, qty: 1, base_qty: 1, price: 0, line_total: 0, line_discount: 0, is_free: 1 });
-  ctx.shipWritePlan('T1', 9590, ok3.plan, 'tester');
+  ctx.shipWritePlan('T1', 9590, ok3.plan, 'tester', false);
   eq('เขียนแผน 3 รอบ + 6 บรรทัด', [t.delivery_plans.length, t.delivery_plan_items.length, t.delivery_plans.every(p => p.status === 'pending')], [3, 6, true]);
 
-  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'accepted' });
-  const rd = () => t.delivery_rounds.filter(x => String(x.order_id) === '9590');
-  const itemsOfRound = n => t.delivery_round_items.filter(x => String(x.round_id) === String(rd()[n - 1].record_id)).map(x => [x.product_id, x.unit_code, x.qty]);
-  eq('★ ศูนย์รับงาน → เปิดรอบ 1 ตามแผนข้อแรก ส่งที่ "สาขาบางนา"',
-    [r.success, rd().length, rd()[0].status, rd()[0].ship_to_name, rd()[0].ship_to_address], [true, 1, 'open', 'สาขาบางนา', '99 ถ.บางนา-ตราด กรุงเทพฯ']);
-  eq('  รอบ 1 = ของแผนข้อ 1 + ของแถมทั้งหมด (ลูกค้าได้ของแถมพร้อมการส่งครั้งแรก)',
-    itemsOfRound(1).sort(), [['301', 'CT', 2], ['302', 'CT', 1], ['302', 'PC', 1]]);
-  eq('  แถวบิลรู้ว่าอยู่รอบ 1 · ยังมีของค้างรอรอบถัดไป', [row(9590).ship_round_no, row(9590).backorder_lines], [1, 2]);
-  eq('  แผนข้อ 1 กลายเป็นรอบจริงแล้ว · ข้ออื่นยังรอ', t.delivery_plans.map(p => [p.seq, p.status]), [[1, 'used'], [2, 'pending'], [3, 'pending']]);
-  eq('  ★★ ยอดบิลไม่ขยับแม้แต่บาทเดียว', [row(9590).total, row(9590).status], [1800, 'accepted']);
-  eq('  ยอดจองยังกันไว้ทั้งใบ (ยังไม่ได้ตัดของ)', resOf(9590).sort(), [['301', 72], ['302', 19]]);
-  eq('  ประวัติบอกว่าเปิดรอบตามแผน', /เปิดรอบจัดส่งที่ 1 ตามแผนแยกส่ง 3 รอบ \(ส่งที่ สาขาบางนา\)/.test(logs(9590).pop().note), true);
-  dp = ctx.getSaleDeliveryPlan(S, { id: 9590 });
-  eq('  หน้ารายละเอียดเห็น: ที่อยู่หลักของบิล · แผนที่ยังรอ 2 ข้อ · วางแผนใหม่ได้',
-    [dp.shipTo.name, dp.pendingPlans.map(p => [p.seq, p.inheritsShipTo, p.plannedDate]), dp.canPlan], ['สำนักงานใหญ่', [[2, true, ''], [3, false, '2026-12-22']], true]);
-  eq('  และเห็นที่อยู่ของแต่ละรอบ', [dp.rounds[0].shipTo.name, dp.rounds[0].shipToEffective.name], ['สาขาบางนา', 'สาขาบางนา']);
-
-  console.log('  -- เปลี่ยนที่อยู่ส่ง --');
+  console.log('  -- เปลี่ยนที่อยู่ของแผน (ก่อนรับงาน แผนยังเป็นแผน) --');
   const planRow2 = t.delivery_plans.find(p => p.seq === 2);
   let ss = ctx.saveOrderShipTo(S, { id: 9590, target: 'plan', targetId: planRow2.record_id, shipTo: { id: idBangna } });
   eq('เปลี่ยนที่อยู่ของแผนข้อที่ยังรอ', [ss.success, planRow2.ship_to_name], [true, 'สาขาบางนา']);
   ss = ctx.saveOrderShipTo(S, { id: 9590, target: 'plan', targetId: planRow2.record_id, shipTo: null });
   eq('ล้างที่อยู่ของแผน = ใช้ที่อยู่หลักของบิล', [ss.success, planRow2.ship_to_address], [true, '']);
-  ss = ctx.saveOrderShipTo(S, { id: 9590, target: 'round', targetId: rd()[0].record_id, shipTo: { name: 'หน้าร้านชั่วคราว', address: '8 ซ.หลังร้าน ถ.หลัก 10110' } });
-  eq('เปลี่ยนที่อยู่ของรอบที่ยังไม่ส่ง (พิมพ์เฉพาะกิจ)', [ss.success, rd()[0].ship_to_name], [true, 'หน้าร้านชั่วคราว']);
   fails('เป้าหมายไม่ถูกต้อง', ctx.saveOrderShipTo(S, { id: 9590, target: 'อะไรก็ไม่รู้', shipTo: null }), /เป้าหมาย/);
   fails('ที่อยู่ของร้านอื่นใช้ไม่ได้', ctx.saveOrderShipTo(S, { id: 9590, target: 'order', shipTo: { id: 900 } }), /ไม่ใช่ของลูกค้า/);
+
+  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'accepted' });
+  const rd = () => t.delivery_rounds.filter(x => String(x.order_id) === '9590');
+  const itemsOfRound = n => t.delivery_round_items.filter(x => String(x.round_id) === String(rd()[n - 1].record_id)).map(x => [x.product_id, x.unit_code, x.qty]);
+  eq('★ ศูนย์รับงาน → เปิดครั้งส่ง "ครบทุกครั้งตามแผน" ทันที (ไม่ใช่ทีละรอบ) · ครั้งที่ 1 ส่งที่ "สาขาบางนา"',
+    [r.success, rd().length, rd().map(x => x.status), rd()[0].ship_to_name, rd()[0].ship_to_address],
+    [true, 3, ['open', 'open', 'open'], 'สาขาบางนา', '99 ถ.บางนา-ตราด กรุงเทพฯ']);
+  eq('  ครั้งที่ 1 = ของแผนข้อ 1 + ของแถมทั้งหมด (ลูกค้าได้ของแถมพร้อมการส่งครั้งแรก)', itemsOfRound(1).sort(), [['301', 'CT', 2], ['302', 'CT', 1], ['302', 'PC', 1]]);
+  eq('  ครั้งที่ 2/3 = ของแผนข้อ 2/3 (ไม่มีของแถมซ้ำ)', [itemsOfRound(2).sort(), itemsOfRound(3).sort()], [[['301', 'CT', 2], ['302', 'CT', 1]], [['301', 'CT', 2], ['302', 'CT', 1]]]);
+  eq('  แต่ละครั้งมีเลขใบจัดของ/ใบส่งสินค้าของตัวเอง (ครั้งที่ 1 ใช้เลขที่ออกตอนรับงาน)',
+    [new Set(rd().map(x => x.picking_no)).size, new Set(rd().map(x => x.delivery_order_no)).size, rd()[0].picking_no === row(9590).picking_no], [3, 3, true]);
+  eq('  แผนทุกข้อกลายเป็นครั้งจริงแล้ว', t.delivery_plans.map(p => [p.seq, p.status]), [[1, 'used'], [2, 'used'], [3, 'used']]);
+  eq('  แถวบิล: ส่งแล้ว 0 จาก 3 ครั้ง · ไม่มีของค้างที่ยังไม่ได้จัดครั้ง', [row(9590).ship_rounds_done, row(9590).ship_rounds_total, row(9590).backorder_lines], [0, 3, 0]);
+  eq('  ★★ ยอดบิลไม่ขยับแม้แต่บาทเดียว · สถานะบิลยังรับงาน', [row(9590).total, row(9590).status], [1800, 'accepted']);
+  eq('  ยอดจองยังกันไว้ทั้งใบ (ยังไม่ได้ตัดของ)', resOf(9590).sort(), [['301', 72], ['302', 19]]);
+  eq('  ประวัติบอกว่าเปิดครั้งส่งตามแผน', /เปิดครั้งส่งตามแผนแยกส่ง 3 ครั้ง/.test(logs(9590).pop().note), true);
+  dp = ctx.getSaleDeliveryPlan(S, { id: 9590 });
+  eq('  หน้ารายละเอียดเห็น: ที่อยู่หลักของบิล · ไม่มีแผนค้างแล้ว · วางแผนใหม่ได้ · เลื่อนครั้งได้',
+    [dp.shipTo.name, dp.pendingPlans, dp.canPlan, dp.canAct], ['สำนักงานใหญ่', [], true, true]);
+  eq('  และเห็นที่อยู่ + ปุ่มของแต่ละครั้ง (เตรียมจัด → พร้อมจัดส่งได้ · แก้ของ/ยกเลิก/แก้ที่อยู่ได้)',
+    [dp.rounds[0].shipTo.name, dp.rounds[0].shipToEffective.name, dp.rounds[0].nextStatuses.map(x => x.code), dp.rounds[0].canEditItems, dp.rounds[0].canCancel, dp.rounds[0].canEditShipTo],
+    ['สาขาบางนา', 'สาขาบางนา', ['ready'], true, true, true]);
+
+  console.log('  -- เปลี่ยนที่อยู่ของครั้งที่ยังไม่ส่ง --');
+  ss = ctx.saveOrderShipTo(S, { id: 9590, target: 'round', targetId: rd()[0].record_id, shipTo: { name: 'หน้าร้านชั่วคราว', address: '8 ซ.หลังร้าน ถ.หลัก 10110' } });
+  eq('เปลี่ยนที่อยู่ของครั้งที่ยังเตรียมจัด (พิมพ์เฉพาะกิจ)', [ss.success, rd()[0].ship_to_name], [true, 'หน้าร้านชั่วคราว']);
   eq('  แก้ที่อยู่แล้วต้องมีประวัติ', /เปลี่ยนที่อยู่ส่งของรอบที่ 1/.test(logs(9590).pop().note), true);
 
-  console.log('  -- รอบ 1 พร้อมจัดส่ง → ส่งสำเร็จ → เปิดรอบ 2 ตามแผน --');
+  console.log('  -- ★ ครั้งที่ 3 ส่งก่อน · ครั้งที่ 1 ตามมา · ครั้งที่ 2 ทีหลังสุด (ไม่ต้องเรียงคิว) --');
   const w301 = whQty(301), w302 = whQty(302);
-  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'ready_to_ship' });
-  eq('ตัดสต็อกเฉพาะของรอบ 1 (301: 2×12 · 302: 1×6 + แถม 1)', [r.success, w301 - whQty(301), w302 - whQty(302)], [true, 24, 7]);
-  ctx.updateSalesOrderStatus(S, { id: 9590, status: 'delivering' });
-  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'completed' });
-  eq('ส่งรอบ 1 สำเร็จ → บิลไม่ปิด กลับมาเตรียมจัดส่งรอบ 2', [r.success, row(9590).status, rd().map(x => [x.round_no, x.status])], [true, 'accepted', [[1, 'shipped'], [2, 'open']]]);
-  eq('★ รอบ 2 = ของแผนข้อ 2 (ไม่ใช่ของค้างทั้งหมดรวดเดียว)', itemsOfRound(2).sort(), [['301', 'CT', 2], ['302', 'CT', 1]]);
-  eq('  ที่อยู่แผนข้อ 2 ถูกล้างไว้ → ใช้ที่อยู่หลักของบิล', [rd()[1].ship_to_name, rd()[1].ship_to_address], ['สำนักงานใหญ่', '1 ถ.สุขุมวิท กรุงเทพฯ']);
-  eq('  ยังเหลือของรอบ 3 → ค้างรอ 2 รายการ', [row(9590).backorder_lines, row(9590).ship_round_no], [2, 2]);
-  fails('★ รอบที่ส่งแล้วเปลี่ยนที่อยู่ไม่ได้ (ใบที่พิมพ์ไปแล้วอ้างที่อยู่เดิม)', ctx.saveOrderShipTo(S, { id: 9590, target: 'round', targetId: rd()[0].record_id, shipTo: null }), /ส่งแล้ว/);
-  eq('  ที่อยู่ของรอบที่ส่งแล้วยังเป็นของเดิม', rd()[0].ship_to_name, 'หน้าร้านชั่วคราว');
+  r = ctx.updateDeliveryRoundStatus(S, { id: 9590, roundId: rd()[2].record_id, status: 'ready' });
+  eq('ครั้งที่ 3 พร้อมจัดส่งก่อน → ตัดเฉพาะของครั้งที่ 3 (301: 2×12 · 302: 1×6)', [r.success, w301 - whQty(301), w302 - whQty(302), row(9590).status], [true, 24, 6, 'ready_to_ship']);
+  ctx.updateDeliveryRoundStatus(S, { id: 9590, roundId: rd()[2].record_id, status: 'delivering' });
+  r = ctx.updateDeliveryRoundStatus(S, { id: 9590, roundId: rd()[2].record_id, status: 'shipped' });
+  eq('  ครั้งที่ 3 ส่งสำเร็จแล้ว (ครั้ง 1-2 ยังไม่แตะ) → บิลกลับมาเป็นรับงาน · ส่งแล้ว 1/3', [r.success, row(9590).status, row(9590).ship_rounds_done, row(9590).ship_rounds_total], [true, 'accepted', 1, 3]);
+  fails('★ ครั้งที่ส่งแล้วเปลี่ยนที่อยู่ไม่ได้ (ใบที่พิมพ์ไปแล้วอ้างที่อยู่เดิม)', ctx.saveOrderShipTo(S, { id: 9590, target: 'round', targetId: rd()[2].record_id, shipTo: null }), /ส่งแล้ว|ยกเลิกแล้ว/);
+  fails('ครั้งที่เริ่มส่งแล้ว แก้แผนไม่ได้', ctx.saveDeliveryPlan(S, { id: 9590, splitPlan: [] }), /เริ่มตัดของ\/ส่งไปแล้ว/);
 
-  fails('ส่งของไปแล้วบางส่วน แก้แผนไม่ได้', ctx.saveDeliveryPlan(S, { id: 9590, splitPlan: [] }), /ส่งของไปแล้วบางส่วน/);
-
-  ctx.updateSalesOrderStatus(S, { id: 9590, status: 'ready_to_ship' });
-  ctx.updateSalesOrderStatus(S, { id: 9590, status: 'delivering' });
-  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'completed' });
-  eq('รอบ 3: ส่งที่ "จุดสาม" ตามแผน พร้อมวันนัด', [row(9590).status, rd()[2].ship_to_name, rd()[2].planned_date, itemsOfRound(3).sort()],
-    ['accepted', 'จุดสาม', '2026-12-22', [['301', 'CT', 2], ['302', 'CT', 1]]]);
-  ctx.updateSalesOrderStatus(S, { id: 9590, status: 'ready_to_ship' });
-  ctx.updateSalesOrderStatus(S, { id: 9590, status: 'delivering' });
-  r = ctx.updateSalesOrderStatus(S, { id: 9590, status: 'completed' });
-  eq('★ ส่งครบ 3 รอบ → บิลปิด · ทุกรอบ "ส่งสำเร็จ" · แผนใช้หมดแล้ว',
-    [row(9590).status, rd().map(x => x.status), t.delivery_plans.map(p => p.status)], ['completed', ['shipped', 'shipped', 'shipped'], ['used', 'used', 'used']]);
-  eq('  ตัดสต็อกรวมทุกรอบเท่ากับที่สั่งเป๊ะ (301: 72 · 302: 18+แถม 1)', [w301 - whQty(301), w302 - whQty(302)], [72, 19]);
-  eq('  ใบแจ้งหนี้ออกตามรอบ 3 ใบ (ใบเครดิต) · ไม่มียอดจองค้าง', [ctx.arCalls.filter(a => String(a.salesOrderId) === '9590').length, resOf(9590).length], [3, 0]);
+  r = ctx.updateDeliveryRoundStatus(S, { id: 9590, roundId: rd()[0].record_id, status: 'ready' });
+  eq('ครั้งที่ 1 พร้อมจัดส่ง → ตัด 301: 2×12 · 302: 1×6 + แถม 1', [r.success, w301 - whQty(301), w302 - whQty(302)], [true, 48, 13]);
+  ctx.updateDeliveryRoundStatus(S, { id: 9590, roundId: rd()[1].record_id, status: 'ready' });
+  ctx.updateDeliveryRoundStatus(S, { id: 9590, roundId: rd()[0].record_id, status: 'delivering' });
+  ctx.updateDeliveryRoundStatus(S, { id: 9590, roundId: rd()[1].record_id, status: 'delivering' });
+  r = ctx.updateDeliveryRoundStatus(S, { id: 9590, roundId: rd()[1].record_id, status: 'shipped' });
+  eq('ครั้งที่ 2 ส่งสำเร็จ · ครั้งที่ 1 ยังกำลังจัดส่ง → บิลยังเป็น "กำลังจัดส่ง"', [r.success, row(9590).status, row(9590).ship_rounds_done], [true, 'delivering', 2]);
+  r = ctx.updateDeliveryRoundStatus(S, { id: 9590, roundId: rd()[0].record_id, status: 'shipped' });
+  eq('★ ส่งครบ 3 ครั้ง → บิลปิด · ทุกครั้ง "ส่งสำเร็จ" · ใช้ที่อยู่ตามแผนของแต่ละครั้ง',
+    [row(9590).status, rd().map(x => x.status), rd().map(x => x.ship_to_name)], ['completed', ['shipped', 'shipped', 'shipped'], ['หน้าร้านชั่วคราว', 'สำนักงานใหญ่', 'จุดสาม']]);   // ครั้งที่ 2 ไม่ระบุที่อยู่ = ใช้ที่อยู่หลักของบิล
+  eq('  ตัดสต็อกรวมทุกครั้งเท่ากับที่สั่งเป๊ะ (301: 72 · 302: 18+แถม 1)', [w301 - whQty(301), w302 - whQty(302)], [72, 19]);
+  eq('  ใบแจ้งหนี้ออกตามครั้ง 3 ใบ (ใบเครดิต) · ผลรวมยอด = ยอดบิล · ไม่มียอดจองค้าง',
+    [ctx.arCalls.filter(a => String(a.salesOrderId) === '9590').length, Math.round(rd().reduce((s, x) => s + x.total, 0) * 100) / 100, resOf(9590).length], [3, 1800, 0]);
 
   console.log('  -- ศูนย์วาง/แก้/ล้างแผนเอง (เซลส์ไม่ได้วางไว้) --');
   const seed = (id, status) => {
-    t.sales_orders.push({ record_id: id, order_code: 'SO-' + id, customer_id: 1, total: 900, payment_method: 'cash', fulfillment_type: 'office_delivery',
+    t.sales_orders.push({ record_id: id, order_code: 'SO-' + id, customer_id: 1, total: 900, subtotal: 900, discount: 0, payment_method: 'credit_term', fulfillment_type: 'office_delivery',
       status: status, payment_status: 'unpaid', paid_amount: 0, created_at: '2026-12-16 10:00:00' });
     t.order_items.push({ record_id: id * 10 + 1, order_id: id, product_id: '301', unit_code: 'CT', unit_factor: 12, qty: 4, base_qty: 48, price: 150, line_total: 600, line_discount: 0, is_free: 0, tax_status: 'vat' });
     t.order_items.push({ record_id: id * 10 + 2, order_id: id, product_id: '302', unit_code: 'CT', unit_factor: 6, qty: 2, base_qty: 12, price: 150, line_total: 300, line_discount: 0, is_free: 0, tax_status: 'vat' });
     if (status === 'accepted') ctx.reserveStockForSale('T1', 'W1', { '301': 48, '302': 12 }, id);
   };
+  WH.warehouse_stock.filter(x => ['301', '302'].includes(String(x.product_id))).forEach(x => { x.qty = 1000; });
   seed(9592, 'confirmed');
   const P2 = (a, b) => [{ lines: [{ productId: '301', unitCode: 'CT', qty: a }, { productId: '302', unitCode: 'CT', qty: 1 }] },
                         { lines: [{ productId: '301', unitCode: 'CT', qty: 4 - a }, { productId: '302', unitCode: 'CT', qty: 1 }], shipTo: { id: idBangna } }];
   r = ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: P2(2) });
-  eq('ใบที่ยังไม่รับงาน: วางแผน 2 รอบได้ (ยังไม่เปิดรอบ)', [r.success, row(9592).plan_rounds, (t.delivery_rounds || []).filter(x => String(x.order_id) === '9592').length], [true, 2, 0]);
+  eq('ใบที่ยังไม่รับงาน: วางแผน 2 รอบได้ (ยังไม่เปิดครั้ง)', [r.success, row(9592).plan_rounds, (t.delivery_rounds || []).filter(x => String(x.order_id) === '9592').length], [true, 2, 0]);
   fails('แผนที่ไม่ครบจำนวนถูกปฏิเสธ', ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: [{ lines: [{ productId: '301', unitCode: 'CT', qty: 1 }] }, { lines: [{ productId: '302', unitCode: 'CT', qty: 1 }] }] }), /เท่ากับที่สั่ง/);
   ctx.updateSalesOrderStatus(S, { id: 9592, status: 'accepted' });
   const rd92 = () => t.delivery_rounds.filter(x => String(x.order_id) === '9592');
-  eq('รับงานแล้วเปิดรอบ 1 ตามแผนที่ศูนย์วางไว้', [rd92().length, rd92()[0].status], [1, 'open']);
+  eq('รับงานแล้วเปิดครบ 2 ครั้งตามแผนที่ศูนย์วางไว้', [rd92().length, rd92().map(x => x.status)], [2, ['open', 'open']]);
   r = ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: P2(3) });
-  eq('★ ยังไม่ได้ส่งอะไร → แก้แผนได้ รอบที่เปิดไว้ถูกล้างแล้วเปิดใหม่ตามแผนใหม่',
+  eq('★ ยังไม่มีครั้งไหนเริ่มส่ง → แก้แผนได้ ครั้งที่เปิดไว้ถูกล้างแล้วเปิดใหม่ตามแผนใหม่ครบทุกครั้ง',
     [r.success, rd92().length, t.delivery_round_items.filter(x => String(x.round_id) === String(rd92()[0].record_id)).map(x => [x.product_id, x.qty]).sort()],
-    [true, 1, [['301', 3], ['302', 1]]]);
+    [true, 2, [['301', 3], ['302', 1]]]);
   eq('  แผนเก่าถูกแทนที่ทั้งชุด (ไม่ปนกับของใหม่)', [t.delivery_plans.filter(p => String(p.order_id) === '9592').length, t.delivery_plan_items.filter(p => String(p.order_id) === '9592').length], [2, 4]);
-  r = ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: [] });
-  eq('ล้างแผน → ส่งทั้งใบตามเดิม ไม่เหลือรอบ/แผน', [r.success, rd92().length, row(9592).plan_rounds === '' || !row(9592).plan_rounds, row(9592).ship_round_no === '' || !row(9592).ship_round_no,
-    t.delivery_plans.filter(p => String(p.order_id) === '9592').length], [true, 0, true, true, 0]);
-  eq('  ยอดจองยังกันทั้งใบ', resOf(9592).sort(), [['301', 48], ['302', 12]]);
-  fails('ใบที่ยังไม่ได้เป็นขั้นที่ตั้งแผนได้ (พร้อมจัดส่งแล้ว)', (() => { ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: P2(2) });
-    ctx.updateSalesOrderStatus(S, { id: 9592, status: 'ready_to_ship' }); return ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: [] }); })(), /ถอยขั้น|รออนุมัติ/);
+  // ครั้งที่ออกใบกำกับไปแล้ว (พร้อมจัดส่งแล้วย้อนกลับ) ล้างไม่ได้
+  ctx.updateDeliveryRoundStatus(S, { id: 9592, roundId: rd92()[0].record_id, status: 'ready' });
+  ctx.updateDeliveryRoundStatus(S, { id: 9592, roundId: rd92()[0].record_id, status: 'open' });
+  fails('★ ครั้งที่ออกใบกำกับ/ใบแจ้งหนี้ไปแล้ว (แม้ย้อนกลับมาเตรียมจัด) แก้แผนไม่ได้', ctx.saveDeliveryPlan(S, { id: 9592, splitPlan: [] }), /ออกใบกำกับภาษี\/ใบแจ้งหนี้ไปแล้ว/);
+
+  seed(9595, 'confirmed');
+  ctx.saveDeliveryPlan(S, { id: 9595, splitPlan: P2(2).map(x => Object.assign({}, x)) });
+  ctx.updateSalesOrderStatus(S, { id: 9595, status: 'accepted' });
+  const rd95 = () => t.delivery_rounds.filter(x => String(x.order_id) === '9595');
+  r = ctx.saveDeliveryPlan(S, { id: 9595, splitPlan: [] });
+  eq('ล้างแผน → ส่งทั้งใบตามเดิม ไม่เหลือรอบ/แผน', [r.success, rd95().length, !row(9595).plan_rounds, !row(9595).ship_round_no,
+    t.delivery_plans.filter(p => String(p.order_id) === '9595').length], [true, 0, true, true, 0]);
+  eq('  ยอดจองยังกันทั้งใบ', resOf(9595).sort(), [['301', 48], ['302', 12]]);
 
   console.log('  -- แผนที่ไม่ตรงกับบิลแล้ว: ตัดให้พอดี ไม่ทำของหาย --');
   seed(9593, 'confirmed');
   ctx.saveDeliveryPlan(S, { id: 9593, splitPlan: P2(2) });
   ctx.updateSalesOrderStatus(S, { id: 9593, status: 'accepted' });
   const rd93 = () => t.delivery_rounds.filter(x => String(x.order_id) === '9593');
-  // ศูนย์ลดของรอบ 1 เหลือ 301×1 + 302×1 (ของไม่พอ) → ที่เหลือต้องไปอยู่รอบถัดไปไม่หาย
   const it931 = t.order_items.find(x => String(x.order_id) === '9593' && x.product_id === '301'), it932 = t.order_items.find(x => String(x.order_id) === '9593' && x.product_id === '302');
-  ctx.saveDeliveryRound(S, { id: 9593, lines: [{ itemId: it931.record_id, qty: 1 }, { itemId: it932.record_id, qty: 1 }] });
-  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'ready_to_ship' });
-  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'delivering' });
-  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'completed' });
-  eq('รอบ 2 รับตามแผนข้อ 2 (301×2 · 302×1) ที่ไม่เกินของที่เหลือ',
+  // ศูนย์ลดของครั้งที่ 1 เหลือ 301×1 + 302×1 (ของไม่พอ) → ที่เหลือกลายเป็น "ยังไม่ได้จัดเข้าครั้งไหน" ไม่หาย
+  ctx.saveDeliveryRound(S, { id: 9593, roundId: rd93()[0].record_id, lines: [{ itemId: it931.record_id, qty: 1 }, { itemId: it932.record_id, qty: 1 }] });
+  eq('ครั้งที่ 2 ยังเป็นของแผนข้อ 2 (301×2 · 302×1) ไม่โดนกระทบ',
     t.delivery_round_items.filter(x => String(x.round_id) === String(rd93()[1].record_id)).map(x => [x.product_id, x.qty]).sort(), [['301', 2], ['302', 1]]);
-  eq('  ★ ที่แผนไม่ครอบคลุม (301 อีก 1 ลัง) ยังเป็นของค้างส่ง ไม่หาย', [row(9593).backorder_lines, ctx.getSaleDeliveryPlan(S, { id: 9593 }).lines.map(l => l.outstanding)], [1, [1, 0]]);
-  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'ready_to_ship' });
-  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'delivering' });
-  ctx.updateSalesOrderStatus(S, { id: 9593, status: 'completed' });
-  eq('  ไม่มีแผนเหลือ → รอบ 3 รับของค้างทั้งหมดตามเดิม (301×1)',
-    [rd93().length, t.delivery_round_items.filter(x => String(x.round_id) === String(rd93()[2].record_id)).map(x => [x.product_id, x.qty])], [3, [['301', 1]]]);
+  eq('  ★ ที่ไม่ได้อยู่ในครั้งไหน (301 อีก 1 ลัง) เป็นของค้างให้จัดเพิ่ม ไม่หาย', [row(9593).backorder_lines, ctx.getSaleDeliveryPlan(S, { id: 9593 }).lines.map(l => l.outstanding)], [1, [1, 0]]);
+  r = ctx.saveDeliveryRound(S, { id: 9593, lines: [{ itemId: it931.record_id, qty: 1 }] });
+  eq('  ศูนย์เพิ่มครั้งที่ 3 รับของค้าง (301×1) · จัดครบทุกบรรทัดแล้ว', [r.success, r.roundNo, row(9593).backorder_lines, rd93().length], [true, 3, 0, 3]);
+
+  console.log('  -- แผนมากกว่าของที่เหลือในบิล (ศูนย์แก้รายการหลังเซลส์วางแผน): ตัดให้พอดี ครั้งที่ว่างถูกข้าม --');
+  seed(9596, 'confirmed');
+  ctx.saveDeliveryPlan(S, { id: 9596, splitPlan: P2(2) });
+  t.order_items.find(x => String(x.order_id) === '9596' && x.product_id === '301').qty = 2;   // ศูนย์ลดจาก 4 เหลือ 2 ลัง
+  t.sales_orders.find(x => x.record_id === 9596).status = 'accepted';
+  const o96 = Object.assign({}, row(9596));
+  const m96 = ctx.shipMaterializeRounds('T1', o96, 'tester');
+  const rd96 = t.delivery_rounds.filter(x => String(x.order_id) === '9596');
+  eq('301 เหลือ 2 ลัง แต่แผนขอ 2+2 → ครั้งที่ 1 ได้ 2 ลัง ครั้งที่ 2 เหลือแค่ 302 (ไม่ส่งเกินที่สั่ง)',
+    [m96.opened, rd96.length, t.delivery_round_items.filter(x => String(x.round_id) === String(rd96[0].record_id)).map(x => [x.product_id, x.qty]).sort(),
+     t.delivery_round_items.filter(x => String(x.round_id) === String(rd96[1].record_id)).map(x => [x.product_id, x.qty]).sort()],
+    [2, 2, [['301', 2], ['302', 1]], [['302', 1]]]);
 
   console.log('  -- บิลที่ไม่เคยมีแผน ต้องเดินทางเดิมเป๊ะ --');
   seed(9594, 'pending_delivery');
@@ -1158,7 +1205,7 @@ console.log('\n══ ที่อยู่ส่งของ + แผนแย�
   eq('รับงานแล้วไม่มีรอบ ไม่มีแผน (ไม่เปิดตารางใหม่เลย)', [r.success, (t.delivery_rounds || []).filter(x => String(x.order_id) === '9594').length, ctx.getSaleDeliveryPlan(S, { id: 9594 }).pendingPlans], [true, 0, []]);
   eq('  ที่อยู่ส่งหลักว่าง = ใช้ที่อยู่ตามร้าน', ctx.getSaleDeliveryPlan(S, { id: 9594 }).shipTo, { id: '', name: '', address: '', contact: '', phone: '' });
   ctx.saveDeliveryRound(S, { id: 9594, lines: [{ itemId: 95941, qty: 2 }, { itemId: 95942, qty: 2 }] });
-  eq('  แยกรอบด้วยมือเหมือนเดิม → รอบรับที่อยู่หลักของบิล (ว่างก็ว่าง)', t.delivery_rounds.filter(x => String(x.order_id) === '9594')[0].ship_to_address, '');
+  eq('  เพิ่มครั้งด้วยมือเหมือนเดิม → ครั้งรับที่อยู่หลักของบิล (ว่างก็ว่าง)', t.delivery_rounds.filter(x => String(x.order_id) === '9594')[0].ship_to_address, '');
 }
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');

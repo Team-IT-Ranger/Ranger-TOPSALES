@@ -1,4 +1,21 @@
 /**
+ * ★★★ 18 ธ.ค. 2026 — แต่ละครั้งที่ส่งเดินสถานะ "ของตัวเอง" อิสระต่อกัน (เจ้าของระบบสั่ง: ไม่ต้องรอเรียงคิว)
+ *   ก่อนหน้านี้มีรอบเปิดอยู่ได้ทีละรอบ และสถานะ/การตัดสต็อก/ใบกำกับภาษี ผูกกับ "สถานะของบิล" ตัวเดียว
+ *   ตอนนี้ **รอบ (delivery_rounds) มีสถานะของตัวเอง**:
+ *     open (เตรียมการจัดส่ง) → ready (พร้อมจัดส่ง) → delivering (กำลังจัดส่ง) → shipped (จัดส่งสำเร็จ) · cancelled
+ *   ครั้งที่ 2 ส่งก่อนครั้งที่ 1 ก็ได้ · หลายครั้งเดินพร้อมกันได้ · แต่ละครั้งมีใบจัดของ/ใบส่งสินค้า/ใบกำกับภาษี/ใบแจ้งหนี้ของตัวเอง
+ *   - **ตัดสต็อกตอนครั้งนั้นเข้า "พร้อมจัดส่ง"** (ของครั้งนั้นเท่านั้น) · ย้อนกลับ = คืนของเข้าคลัง
+ *   - **สถานะของบิลคำนวณจากรอบ** (saleDerivedStatus): ยังมีครั้งที่ค้างอยู่ = ขั้นที่ล้ำหน้าที่สุดของครั้งที่ยังไม่จบ ·
+ *     ไม่มีครั้งค้างและของครบ = จัดส่งสำเร็จ · ไม่มีครั้งค้างแต่ยังมีของไม่ได้จัดครั้ง = อนุมัติ/เตรียมจัดส่ง
+ *   - บิลที่แยกส่งแล้ว **เลื่อนสถานะที่ระดับบิลไม่ได้** (กั้นที่ updateSalesOrderStatus) ต้องเลื่อนที่ครั้งส่งนั้น
+ *   - ยอดจอง = ของที่สั่ง − ที่ส่งสำเร็จ − ที่ถูกตัดออกจากคลังไปแล้ว (ครั้งที่ ready/delivering)
+ *   - บิลเก่าที่ยังค้างอยู่ตามโมเดลเดิม (รอบเดียวเปิดอยู่ + สถานะบิล พร้อมจัดส่ง/กำลังจัดส่ง) อ่านเป็นสถานะของรอบนั้นให้เอง
+ *     (_drStageNormalize) แล้วเขียนลงรอบจริงเมื่อมีการกดครั้งถัดไป — ไม่ต้อง migrate
+ *
+ * ★ ส่วนที่เหลือของคอมเมนต์ด้านล่างเขียนไว้ตอนโมเดล "ทีละรอบ" (14-15 ต.ค. 2026) — หลักการเรื่องยอดเงิน/เอกสารยังใช้ได้ทุกข้อ
+ *   ยกเว้นส่วน "สายงานที่ได้" ซึ่งถูกแทนที่ด้วยข้อความด้านบน
+ */
+/**
  * ===================== รอบจัดส่ง · ของค้างส่ง (แอดมินศูนย์ขอ 14 ต.ค. 2026) =====================
  *
  * ปัญหาจริงที่แก้: ของในคลังไม่พอส่งทั้งใบในรอบเดียว
@@ -28,8 +45,13 @@
  *   → **ไม่เพิ่มสถานะบิลใหม่เลย** กระดาน/ตัวกรอง/รายงาน/การกั้นปุ่มพิมพ์ ใช้ของเดิมทั้งหมด
  */
 
-var DR_OPEN = 'open', DR_SHIPPED = 'shipped', DR_CANCELLED = 'cancelled';
-var DR_STATUS_LABELS = { open: 'กำลังเตรียมส่ง', shipped: 'ส่งสำเร็จ', cancelled: 'ยกเลิกรอบ' };
+var DR_OPEN = 'open', DR_READY = 'ready', DR_DELIVERING = 'delivering', DR_SHIPPED = 'shipped', DR_CANCELLED = 'cancelled';
+var DR_STATUS_LABELS = { open: 'เตรียมการจัดส่ง', ready: 'พร้อมจัดส่ง', delivering: 'กำลังจัดส่ง', shipped: 'จัดส่งสำเร็จ', cancelled: 'ยกเลิกครั้งนี้' };
+/* ยังไม่จบ = open/ready/delivering · "ถูกตัดออกจากคลังแล้วแต่ยังไม่ถึงลูกค้า" = ready/delivering */
+var DR_ACTIVE = [DR_OPEN, DR_READY, DR_DELIVERING];
+var DR_CUT = [DR_READY, DR_DELIVERING];
+/* ขั้นที่เดินไปได้จากแต่ละสถานะ (ไปข้างหน้า 1 ขั้น หรือย้อน 1 ขั้น) — ไม่ข้ามขั้น เพราะจุดตัดสต็อกกับจุดออกใบกำกับอยู่ที่ขั้น ready */
+var DR_TRANSITIONS = { open: [DR_READY], ready: [DR_OPEN, DR_DELIVERING], delivering: [DR_READY, DR_SHIPPED], shipped: [DR_DELIVERING], cancelled: [] };
 
 /* ช่วงสถานะที่ "ต้องกันของไว้ให้บิลนี้" — ยอดที่กันไว้คือของที่ยังไม่ได้ตัดออกจากคลัง (ดู saleReserveBaseByProduct)
    ★ รวม pending_delivery/confirmed เพราะ recordSaleAdmin จองไว้ตั้งแต่เปิดบิลอยู่แล้ว ไม่ใช่เริ่มที่ accepted
@@ -62,34 +84,70 @@ function _drItemsOf(tenantId, orderId) {
 }
 
 /**
- * แผนจัดส่งของบิล 1 ใบ — **ตัวกลางเดียว**ที่ตอบว่า "สั่งเท่าไร ส่งแล้วเท่าไร รอบนี้จะส่งเท่าไร ค้างอีกเท่าไร"
+ * บิลที่ยังค้างตามโมเดลเดิม (รอบเดียวที่เปิดอยู่ + สถานะระดับบิลเป็น พร้อมจัดส่ง/กำลังจัดส่ง) → อ่านเป็นสถานะของรอบนั้น
+ * ตัดสินเฉพาะตอนไม่มีรอบไหนมีสถานะใหม่ (ready/delivering) อยู่เลย — บิลที่เดินตามโมเดลใหม่มีสถานะอยู่ที่รอบเสมอ
+ * แก้ในหน่วยความจำอย่างเดียว (r._legacy = true) · ผู้เรียกที่ "เขียน" ต้องเรียก _drPersistStage ก่อน
+ */
+function _drStageNormalize(order, rounds) {
+  var os = _soStatusOf(order);
+  if (os !== SO_READY && os !== SO_DELIVERING) return;
+  var moved = rounds.some(function(r) { return String(r.status) === DR_READY || String(r.status) === DR_DELIVERING; });
+  if (moved) return;
+  var open = rounds.filter(function(r) { return String(r.status) === DR_OPEN; });
+  if (open.length !== 1) return;
+  open[0].status = os === SO_READY ? DR_READY : DR_DELIVERING;
+  open[0]._legacy = true;
+}
+function _drPersistStage(tenantId, plan) {
+  (plan.rounds || []).forEach(function(r) {
+    if (!r._legacy) return;
+    var f = { status: r.status, updated_at: nowStr() };
+    if (r.status === DR_READY) f.ready_at = nowStr();
+    if (r.status === DR_DELIVERING) f.delivering_at = nowStr();
+    tenantUpdate(tenantId, 'delivery_rounds', r.record_id, f);
+    r._legacy = false;
+  });
+}
+function _drRoundById(plan, id) {
+  var f = null;
+  (plan.rounds || []).forEach(function(r) { if (String(r.record_id) === String(id)) f = r; });
+  return f;
+}
+
+/**
+ * แผนจัดส่งของบิล 1 ใบ — **ตัวกลางเดียว**ที่ตอบว่า "สั่งเท่าไร ส่งแล้วเท่าไร ถูกตัดออกจากคลังแล้วเท่าไร อยู่ในครั้งไหน ค้างอีกเท่าไร"
  * ทุกจุด (ตัดสต็อก · กันของ · พิมพ์เอกสาร · หน้าจอ) อ่านจากที่นี่ที่เดียว จะได้ไม่มีสองนิยาม
  *
  * @param items ส่งบรรทัดบิลที่อ่านไว้แล้วเข้ามาได้ (getSalesOrderAdmin มีอยู่ในมือแล้ว) — ไม่ส่ง = อ่านเอง
  * @return {
- *   hasRounds, rounds: [แถวรอบ+lines], currentRound,
- *   lines: [{ itemId, productId, unitCode, factor, ordered, shipped, round, outstanding, isFree }],
- *   shipBase: {pid: หน่วยฐานที่รอบปัจจุบันจะส่ง}, unshippedLines, shortLines, roundQty
+ *   hasRounds, rounds: [แถวรอบ], activeRounds: [ครั้งที่ยังไม่จบ เรียงตามเลขครั้ง], currentRound (= ครั้งแรกที่ยังไม่จบ ไว้แสดงผลเท่านั้น),
+ *   lines: [{ itemId, productId, unitCode, factor, ordered, shipped (ครั้งที่ส่งสำเร็จ), cut (ครั้งที่ ready/delivering),
+ *             planned (ครั้งที่ยังเตรียมจัด), round (= cut + planned = อยู่ในครั้งไหนสักครั้ง), outstanding (ยังไม่ได้จัดเข้าครั้งไหน), isFree }],
+ *   shipBase: {pid: หน่วยฐานที่ "ถูกตัดออกจากคลังแล้วและต้องคืนถ้ายกเลิก"} (บิลที่ไม่แยกครั้ง = ทั้งใบ),
+ *   linesByRound, roundQty, unshippedLines, shortLines
  * }
  */
 function saleDeliveryPlan(tenantId, order, items) {
   items = items || tenantRowsWhere(tenantId, 'order_items', 'order_id', order.record_id);
 
-  var rounds = [], roundItems = [], current = null;
+  var rounds = [], roundItems = [];
   if (saleOrderHasRounds(order)) {
     rounds = _drRoundsOf(tenantId, order.record_id);
     roundItems = _drItemsOf(tenantId, order.record_id);
-    rounds.forEach(function(r) { if (String(r.status) === DR_OPEN) current = r; });
+    _drStageNormalize(order, rounds);
   }
+  var active = rounds.filter(function(r) { return DR_ACTIVE.indexOf(String(r.status)) !== -1; });
+  var current = active[0] || null;
 
   var byRound = {};
   rounds.forEach(function(r) { byRound[String(r.record_id)] = r; });
-  var shipped = {}, planned = {}, linesByRound = {};
+  var shipped = {}, cutQ = {}, planned = {}, linesByRound = {};
   roundItems.forEach(function(ri) {
     var r = byRound[String(ri.round_id)];
-    if (!r || String(r.status) === DR_CANCELLED) return;        // รอบที่ยกเลิกไม่นับทั้งขาส่งและขาจอง
-    var key = String(ri.item_id), q = parseFloat(ri.qty) || 0;
-    if (String(r.status) === DR_SHIPPED) shipped[key] = (shipped[key] || 0) + q;
+    if (!r || String(r.status) === DR_CANCELLED) return;        // ครั้งที่ยกเลิกไม่นับทั้งขาส่งและขาจอง
+    var key = String(ri.item_id), q = parseFloat(ri.qty) || 0, st = String(r.status);
+    if (st === DR_SHIPPED) shipped[key] = (shipped[key] || 0) + q;
+    else if (st === DR_READY || st === DR_DELIVERING) cutQ[key] = (cutQ[key] || 0) + q;
     else planned[key] = (planned[key] || 0) + q;
     (linesByRound[String(r.record_id)] = linesByRound[String(r.record_id)] || []).push(ri);
   });
@@ -97,22 +155,22 @@ function saleDeliveryPlan(tenantId, order, items) {
   var lines = [], shipBase = {}, unshippedLines = 0, shortLines = 0, roundQty = 0;
   items.forEach(function(it) {
     var key = String(it.record_id), ordered = parseFloat(it.qty) || 0;
-    var sh = shipped[key] || 0, pid = String(it.product_id);
-    /* ★ ไม่มีรอบเลย = รอบนี้ส่งทั้งใบ (ของที่เหลือทั้งหมด) — บิลปกติทุกใบเดินเส้นนี้
-       มีรอบแล้ว = ส่งเท่าที่รอบปัจจุบันระบุ (ไม่มีรอบเปิดอยู่ = ไม่ส่งอะไรในตอนนี้) */
-    var rq = rounds.length ? (current ? (planned[key] || 0) : 0) : Math.max(0, ordered - sh);
-    var out = Math.max(0, ordered - sh - rq);
+    var sh = shipped[key] || 0, ct = cutQ[key] || 0, pl = planned[key] || 0, pid = String(it.product_id);
+    /* ★ ไม่มีรอบเลย = "ครั้งนี้" ส่งทั้งใบ (ของที่เหลือทั้งหมด) — บิลปกติทุกใบเดินเส้นนี้
+       มีรอบแล้ว = อยู่ในครั้งไหนสักครั้ง (ตัดแล้วหรือยังเตรียมจัด) · ที่เหลือคือของที่ยังไม่ได้จัดเข้าครั้งไหน */
+    var inRound = rounds.length ? (ct + pl) : Math.max(0, ordered - sh);
+    var out = Math.max(0, ordered - sh - inRound);
     var factor = _drLineFactor(it), baseOrdered = parseFloat(it.base_qty) || 0;
     /* ★★ ใบที่ไม่เคยแยกรอบ ใช้ `base_qty` ที่บันทึกไว้ตอนขาย **ตรงๆ** ไม่คูณ qty × factor ใหม่
        เพื่อให้ผลเท่ากับโค้ดเดิมทุกหน่วยทุกใบ (เศษจากการคูณ/หารหน่วย และบิลเก่าที่ qty ว่างแต่ base_qty มี
-       จะได้ไม่เปลี่ยนค่าไปจากที่ตัดสต็อกกันมาตลอด) · ใบที่แยกรอบแล้วค่อยคิดจากจำนวนของรอบ */
+       จะได้ไม่เปลี่ยนค่าไปจากที่ตัดสต็อกกันมาตลอด) · ใบที่แยกรอบแล้ว shipBase = ของที่ถูกตัดออกจากคลังแล้วเท่านั้น */
     if (!rounds.length) { if (baseOrdered) shipBase[pid] = (shipBase[pid] || 0) + baseOrdered; }
-    else if (rq > 0) shipBase[pid] = (shipBase[pid] || 0) + rq * factor;
+    else if (ct > 0) shipBase[pid] = (shipBase[pid] || 0) + ct * factor;
     if (ordered - sh > 0.0001) unshippedLines++;
     if (out > 0.0001) shortLines++;
-    roundQty += rq;
+    roundQty += inRound;
     lines.push({ itemId: it.record_id, productId: pid, unitCode: it.unit_code || '',
-      factor: factor, ordered: ordered, baseOrdered: baseOrdered, shipped: sh, round: rq, outstanding: out,
+      factor: factor, ordered: ordered, baseOrdered: baseOrdered, shipped: sh, cut: ct, planned: pl, round: inRound, outstanding: out,
       isFree: String(it.is_free) === '1',
       /* ภาพนิ่งราคาที่บันทึกไว้ตอนขาย — ใช้คิด "ยอดของรอบนี้" ตอนออกใบกำกับภาษี/ใบแจ้งหนี้
          lineDiscount รวมส่วนลดท้ายบิลที่เฉลี่ยลงบรรทัดแล้ว (_allocateLineDiscount ใน 18_pricing_engine.gs)
@@ -122,10 +180,33 @@ function saleDeliveryPlan(tenantId, order, items) {
   });
 
   return {
-    hasRounds: rounds.length > 0, currentRound: current, rounds: rounds, linesByRound: linesByRound,
+    hasRounds: rounds.length > 0, currentRound: current, activeRounds: active, rounds: rounds, linesByRound: linesByRound,
     lines: lines, shipBase: shipBase, roundQty: roundQty,
     unshippedLines: unshippedLines, shortLines: shortLines
   };
+}
+
+/** หน่วยฐานต่อสินค้าของ "ครั้งส่งครั้งเดียว" — ตัวที่ตัด/คืนสต็อกตอนครั้งนั้นเข้า-ออกขั้น พร้อมจัดส่ง */
+function saleRoundBaseByProduct(plan, roundId) {
+  var out = {};
+  (plan.linesByRound[String(roundId)] || []).forEach(function(ri) {
+    var b = parseFloat(ri.base_qty);
+    if (isNaN(b)) b = (parseFloat(ri.qty) || 0) * (parseFloat(ri.unit_factor) || 1);
+    if (b > 0) out[String(ri.product_id)] = (out[String(ri.product_id)] || 0) + b;
+  });
+  return out;
+}
+
+/** สถานะของบิลที่แยกส่ง — คำนวณจากรอบ (ไม่มีใครตั้งเองที่ระดับบิล) */
+function saleDerivedStatus(plan) {
+  var rank = { open: 1, ready: 2, delivering: 3 }, best = 0;
+  (plan.activeRounds || []).forEach(function(r) { best = Math.max(best, rank[String(r.status)] || 0); });
+  if (best === 3) return SO_DELIVERING;
+  if (best === 2) return SO_READY;
+  if (best === 1) return SO_ACCEPTED;
+  // ไม่มีครั้งไหนค้างอยู่: ของครบทุกบรรทัด = ส่งสำเร็จ · ยังมีของที่ไม่ได้ส่ง (ยังไม่ได้จัดครั้งใหม่) = รอจัดครั้งถัดไป
+  var open = (plan.lines || []).some(function(l) { return l.ordered - l.shipped > 0.0001; });
+  return open ? SO_ACCEPTED : SO_COMPLETED;
 }
 
 /** หน่วยฐานต่อสินค้าที่ "รอบปัจจุบันจะตัดออกจากคลัง" — ตัวที่ applySaleWarehouseStock ใช้ตัด/คืน
@@ -142,16 +223,17 @@ function saleReserveBaseByProduct(tenantId, order, statusAfter, items) {
   if (!order || String(order.fulfillment_type) === 'immediate') return {};
   var st = String(statusAfter || order.status || '').toLowerCase();
   if (DR_RESERVE_STATUSES.indexOf(st) === -1) return {};
-  var cut = saleStockTaken({ fulfillment_type: order.fulfillment_type, status: st });
+  var cutNow = saleStockTaken({ fulfillment_type: order.fulfillment_type, status: st });
   var plan = saleDeliveryPlan(tenantId, order, items);
   var need = {};
   plan.lines.forEach(function(l) {
     // ใบที่ไม่เคยแยกรอบ: ยังไม่ตัด = กันไว้ทั้งใบตาม base_qty (เท่ากับโค้ดเดิมเป๊ะ) · ตัดแล้ว = ไม่ต้องกัน
     if (!plan.hasRounds) {
-      if (!cut && l.baseOrdered) need[l.productId] = (need[l.productId] || 0) + l.baseOrdered;
+      if (!cutNow && l.baseOrdered) need[l.productId] = (need[l.productId] || 0) + l.baseOrdered;
       return;
     }
-    var q = l.ordered - l.shipped - (cut ? l.round : 0);
+    // ใบที่แยกครั้ง: กันของที่ยังไม่ได้ออกจากคลัง = สั่ง − ส่งสำเร็จแล้ว − ที่ถูกตัดไปแล้ว (ครั้งที่ ready/delivering) · ไม่ขึ้นกับสถานะระดับบิล
+    var q = l.ordered - l.shipped - l.cut;
     if (q > 0.0001) need[l.productId] = (need[l.productId] || 0) + q * l.factor;
   });
   return need;
@@ -185,12 +267,16 @@ function syncSaleReservations(tenantId, order, statusAfter, items) {
   return { changed: true, reserved: n ? want : null };
 }
 
-/** คอลัมน์บอกใบ้บนแถวบิล ให้ตาราง/กระดานรู้เรื่องรอบโดยไม่ต้องอ่านตารางรอบ (ดู saleOrderHasRounds) */
+/** คอลัมน์บอกใบ้บนแถวบิล ให้ตาราง/กระดานรู้เรื่องรอบโดยไม่ต้องอ่านตารางรอบ (ดู saleOrderHasRounds)
+ *  ship_round_no = เลขครั้งแรกที่ยังไม่จบ (ไม่มี = จำนวนครั้งทั้งหมด — ต้องไม่ว่าง ไม่งั้นบิลนี้จะถูกมองว่าไม่เคยแยกครั้ง) */
 function _drOrderHintFields(plan) {
+  var act = plan.activeRounds || [];
+  var live = plan.rounds.filter(function(r) { return String(r.status) !== DR_CANCELLED; });
+  var done = live.filter(function(r) { return String(r.status) === DR_SHIPPED; }).length;
   return {
-    ship_round_no: plan.currentRound ? (parseInt(plan.currentRound.round_no) || 1)
-      : (plan.rounds.length ? plan.rounds.length : ''),
-    backorder_lines: plan.shortLines || 0
+    ship_round_no: act.length ? (parseInt(act[0].round_no) || 1) : (plan.rounds.length ? plan.rounds.length : ''),
+    backorder_lines: plan.shortLines || 0,
+    ship_rounds_done: done, ship_rounds_total: live.length
   };
 }
 
@@ -230,11 +316,43 @@ function _drOpenRound(tenantId, order, roundNo, lines, by, extra) {
 }
 
 /**
- * แอดมินกำหนดว่า "รอบนี้ส่งอะไรเท่าไร" ที่เหลือเป็นของค้างส่ง
- * payload: { id, tenantId?, lines: [{ itemId, qty }], note? }
+ * หลังเปลี่ยนอะไรในรอบ — คำนวณ "สถานะบิล" ใหม่จากรอบ แล้วเขียนสถานะ/ตัวบอกใบ้/ยอดจอง + บันทึกประวัติ
+ * ★ สถานะบิลที่แยกครั้งไม่มีใครตั้งเอง (updateSalesOrderStatus กั้นไว้) — เปลี่ยนได้ทางนี้ทางเดียว จึงไม่มีทางที่สถานะบิลกับรอบขัดกัน
+ * ★ ยอดจองต้อง sync **หลัง**เขียนสถานะรอบแล้วเสมอ ไม่งั้นยังเห็นของที่เพิ่งถูกตัดเป็นของที่ต้องกันไว้
+ * note: ข้อความ หรือ function(plan) → ข้อความ (ให้ประกอบข้อความจากแผนล่าสุดได้) · extra: ฟิลด์ของบิลที่ต้องเขียนพร้อมกัน
+ */
+function drRollupOrder(tenantId, order, session, note, extra) {
+  var by = String(session.displayName || session.username || '');
+  if (!saleOrderHasRounds(order)) order.ship_round_no = 1;   // เพิ่งเปิดครั้งแรก — ให้แผนมองเห็นรอบที่เพิ่งสร้าง
+  var plan = saleDeliveryPlan(tenantId, order);
+  var from = _soStatusOf(order), to = saleDerivedStatus(plan);
+  var fields = _drOrderHintFields(plan);
+  if (extra) for (var xk in extra) fields[xk] = extra[xk];
+  if (to !== from) { fields.status = to; fields.delivered_at = (to === SO_COMPLETED) ? nowStr() : ''; }
+  fields.updated_at = nowStr();
+  fields.updated_by = String(session.adminUserId || session.username || '');
+  _updateOrderRow(tenantId, order.record_id, fields);
+  var after = {}; for (var ok in order) after[ok] = order[ok];
+  for (var fk in fields) after[fk] = fields[fk];
+  var rs = syncSaleReservations(tenantId, after, to);
+  logOrderStatus(tenantId, order.record_id, from, to, orderPaymentStatus(order), orderPaymentStatus(order),
+    typeof note === 'function' ? note(plan) : String(note || ''), by, _adminRoleLabel(session));
+  return { plan: plan, from: from, to: to, fields: fields, reservations: rs };
+}
+
+/** ครั้งนี้ออกใบกำกับภาษี/ใบแจ้งหนี้ไปแล้วหรือยัง — ถ้าออกแล้ว แก้ของ/ยกเลิกไม่ได้ (ใบที่ออกไปแล้วจะกลายเป็นใบที่ระบุของไม่ตรงความจริง) */
+function _drRoundInvoiced(r) {
+  return String(r.total || '') !== '' || !!String(r.tax_invoice_no || '').trim() || !!String(r.ar_invoice_no || '').trim();
+}
+
+/**
+ * แอดมินกำหนดว่า "ครั้งส่งนี้ส่งอะไรเท่าไร" — เพิ่มครั้งใหม่ (ไม่ส่ง roundId) หรือแก้ครั้งที่ยังอยู่ขั้น "เตรียมการจัดส่ง" (ส่ง roundId)
+ * payload: { id, tenantId?, roundId?, lines: [{ itemId, qty }], note? }
  *
- * ★ ทำได้เฉพาะขั้น "อนุมัติ/เตรียมจัดส่ง" — เลยขั้นนี้ไปแล้วของถูกตัดออกจากคลังตามจำนวนของรอบไปแล้ว
- *   แก้จำนวนตอนนั้นคือทำให้ยอดที่คืนไม่เท่ากับยอดที่ตัด (ย้อนขั้นกลับมาก่อนถ้าจะแก้)
+ * ★ ครั้งที่เลยขั้นเตรียมจัดไปแล้ว (พร้อมจัดส่ง/กำลังจัดส่ง/ส่งสำเร็จ) **แก้จำนวนไม่ได้** — ของถูกตัดออกจากคลังตามจำนวนนั้นแล้ว
+ *   แก้ตอนนี้คือทำให้ยอดที่คืนไม่เท่ากับยอดที่ตัด (ย้อนครั้งนั้นกลับมาขั้นเตรียมจัดก่อนถ้าจะแก้)
+ * ★ เพิ่มครั้งใหม่ได้ตลอดตราบที่ยังมีของที่ไม่ได้จัดเข้าครั้งไหน — ไม่ต้องรอครั้งก่อนส่งเสร็จ (เจ้าของระบบสั่ง 18 ธ.ค. 2026)
+ * ★ ครั้งที่ออกใบกำกับภาษี/ใบแจ้งหนี้ไปแล้ว (เคย พร้อมจัดส่ง แล้วย้อนกลับมา) แก้ของไม่ได้ — ยอดในใบถูกแช่ไว้ตอนออกใบ
  */
 function saveDeliveryRound(session, payload) {
   var err = _requirePermission(session, 'sales', 'edit'); if (err) return err;
@@ -244,24 +362,38 @@ function saveDeliveryRound(session, payload) {
   ensureTenantSheetsCurrent(tenantId);
 
   return _withDocLock(function() {
-    var order = null;
-    order = tenantRowById(tenantId, 'sales_orders', payload.id);
+    var order = tenantRowById(tenantId, 'sales_orders', payload.id);
     if (!order) return { success: false, message: 'ไม่พบบิลขายนี้' };
-    if (String(order.fulfillment_type) === 'immediate') return { success: false, message: 'บิลขายจากรถส่งของไปแล้วตั้งแต่เปิดบิล แยกรอบจัดส่งไม่ได้' };
-    var status = _soStatusOf(order);
-    if (status !== SO_ACCEPTED) {
-      return { success: false, message: 'แยกของค้างส่งได้เฉพาะขั้น "' + SO_STATUS_LABELS[SO_ACCEPTED] + '" (ใบนี้อยู่ขั้น "' + (SO_STATUS_LABELS[status] || status) + '") — ย้อนขั้นกลับมาก่อนถ้าจะแก้' };
+    if (String(order.fulfillment_type) === 'immediate') return { success: false, message: 'บิลขายจากรถส่งของไปแล้วตั้งแต่เปิดบิล แยกครั้งส่งไม่ได้' };
+    var status = _soStatusOf(order), hadRounds = saleOrderHasRounds(order);
+    if (!(status === SO_ACCEPTED || (hadRounds && (status === SO_READY || status === SO_DELIVERING)))) {
+      return { success: false, message: 'จัดครั้งส่งได้เฉพาะบิลที่ "' + SO_STATUS_LABELS[SO_ACCEPTED] + '" แล้ว (ใบนี้อยู่ขั้น "' + (SO_STATUS_LABELS[status] || status) + '") — ย้อนขั้นกลับมาก่อนถ้าจะแก้' };
     }
 
     /* ★★ ใบที่ออกใบกำกับภาษี "เต็มจำนวนทั้งบิล" ไปแล้ว (บิลเก่าก่อน 15 ต.ค. 2026 หรือบิลที่เคยเดินถึง
-       พร้อมจัดส่งโดยไม่แยกรอบ) แยกรอบย้อนหลังไม่ได้ — ใบกำกับที่ออกไปจะกลายเป็นใบที่ระบุของเกินจริง
+       พร้อมจัดส่งโดยไม่แยกรอบ) แยกครั้งย้อนหลังไม่ได้ — ใบกำกับที่ออกไปจะกลายเป็นใบที่ระบุของเกินจริง
        ต้องยกเลิกใบนั้นก่อน ซึ่งเป็นงานฝั่งบัญชี ไม่ใช่สิ่งที่หน้าจอนี้ตัดสินใจแทนได้ */
-    if (!saleOrderHasRounds(order) && String(order.tax_invoice_no || '').trim()) {
+    if (!hadRounds && String(order.tax_invoice_no || '').trim()) {
       return { success: false, message: 'ใบนี้ออกใบกำกับภาษีเต็มจำนวนไปแล้ว (' + order.tax_invoice_no + ') ' +
-        'แยกรอบจัดส่งไม่ได้ — ต้องให้ฝ่ายบัญชียกเลิกใบกำกับภาษีใบนั้นก่อน' };
+        'แยกครั้งส่งไม่ได้ — ต้องให้ฝ่ายบัญชียกเลิกใบกำกับภาษีใบนั้นก่อน' };
     }
 
     var plan = saleDeliveryPlan(tenantId, order);
+    _drPersistStage(tenantId, plan);
+    var editing = null;
+    if (payload.roundId !== undefined && payload.roundId !== null && String(payload.roundId) !== '') {
+      editing = _drRoundById(plan, payload.roundId);
+      if (!editing) return { success: false, message: 'ไม่พบครั้งส่งนี้' };
+      if (String(editing.status) !== DR_OPEN) {
+        return { success: false, message: 'แก้ของในครั้งที่ ' + editing.round_no + ' ไม่ได้ — ครั้งนี้อยู่ขั้น "' + (DR_STATUS_LABELS[String(editing.status)] || editing.status) +
+          '" แล้ว (ย้อนครั้งนี้กลับไปขั้น "' + DR_STATUS_LABELS[DR_OPEN] + '" ก่อน)' };
+      }
+      if (_drRoundInvoiced(editing)) return { success: false, message: 'ครั้งที่ ' + editing.round_no + ' ออกใบกำกับภาษี/ใบแจ้งหนี้ไปแล้ว แก้ของไม่ได้ — ยอดในใบถูกแช่ไว้ตอนออกใบ' };
+    }
+    var inEdit = {};
+    if (editing) (plan.linesByRound[String(editing.record_id)] || []).forEach(function(ri) {
+      inEdit[String(ri.item_id)] = (inEdit[String(ri.item_id)] || 0) + (parseFloat(ri.qty) || 0);
+    });
     var byItem = {};
     plan.lines.forEach(function(l) { byItem[String(l.itemId)] = l; });
 
@@ -271,121 +403,166 @@ function saveDeliveryRound(session, payload) {
       if (!l) return;
       var q = parseFloat(String(row.qty === undefined || row.qty === null || row.qty === '' ? 0 : row.qty).replace(/,/g, ''));
       if (isNaN(q) || q < 0) { bad = bad || 'จำนวนที่จะส่งต้องเป็นตัวเลขไม่ติดลบ'; return; }
-      var max = l.ordered - l.shipped;
+      // จัดได้ไม่เกิน: สั่ง − ส่งสำเร็จแล้ว − ที่อยู่ในครั้งอื่นแล้ว (ที่อยู่ในครั้งที่กำลังแก้นับว่าว่าง)
+      var max = l.ordered - l.shipped - l.cut - l.planned + (inEdit[String(l.itemId)] || 0);
       if (q > max + 0.0001) {
-        bad = bad || ('ส่งเกินที่สั่งไว้ไม่ได้ (เหลือส่งได้ ' + max + ' ' + (l.unitCode || 'หน่วย') + ')');
+        bad = bad || ('จัดเกินที่เหลือไม่ได้ (เหลือจัดเข้าครั้งนี้ได้ ' + sodRound4(max) + ' ' + (l.unitCode || 'หน่วย') + ')');
         return;
       }
       if (q > 0) { want.push({ itemId: l.itemId, productId: l.productId, unitCode: l.unitCode, factor: l.factor, qty: q }); total += q; }
     });
     if (bad) return { success: false, message: bad };
-    if (!total) return { success: false, message: 'ต้องมีของที่จะส่งในรอบนี้อย่างน้อย 1 รายการ (ถ้าไม่มีของส่งเลย ให้ปล่อยใบไว้ที่ขั้นรับงาน)' };
+    if (!total) return { success: false, message: 'ต้องมีของที่จะส่งในครั้งนี้อย่างน้อย 1 รายการ' };
 
     var by = String(session.displayName || session.username || '');
-    var now = nowStr(), fields = {}, roundNo, roundId, pickingNo, deliveryOrderNo;
-    if (plan.currentRound) {
-      roundNo = parseInt(plan.currentRound.round_no) || 1;
-      roundId = plan.currentRound.record_id;
-      pickingNo = plan.currentRound.picking_no; deliveryOrderNo = plan.currentRound.delivery_order_no;
+    var now = nowStr(), roundNo, roundId, pickingNo, deliveryOrderNo, extra = {};
+    if (editing) {
+      roundNo = parseInt(editing.round_no) || 1; roundId = editing.record_id;
+      pickingNo = editing.picking_no; deliveryOrderNo = editing.delivery_order_no;
       _drWriteRoundItems(tenantId, roundId, order.record_id, want);
       tenantUpdate(tenantId, 'delivery_rounds', roundId, { note: String(payload.note || ''), updated_at: now, updated_by: by });
     } else {
-      /* ★ ส่งครบทุกบรรทัดในใบที่ยังไม่เคยแยกรอบ = ไม่มีของค้างส่ง → **ไม่สร้างแถวรอบเลย**
-         บิลเดินทางเดิม (รอบ = ทั้งใบ) และไม่มีตารางรอบว่างๆ ค้างไว้ให้คนอ่านสับสน */
-      var allOut = plan.lines.every(function(l) {
-        var w = want.filter(function(x) { return String(x.itemId) === String(l.itemId); })[0];
-        return Math.abs((w ? w.qty : 0) - (l.ordered - l.shipped)) < 0.0001;
-      });
-      if (allOut) return { success: true, noSplitNeeded: true, message: 'รอบนี้ส่งครบทั้งใบ ไม่มีของค้างส่ง' };
-      var opened = _drOpenRound(tenantId, order, (plan.rounds.length || 0) + 1, want, by);
-      roundNo = opened.roundNo; roundId = opened.id;
-      pickingNo = opened.pickingNo; deliveryOrderNo = opened.deliveryOrderNo;
-      fields.picking_no = opened.pickingNo; fields.picking_at = opened.at;
-      fields.delivery_order_no = opened.deliveryOrderNo; fields.delivery_order_at = opened.at;
+      /* ★ ส่งครบทุกบรรทัดในใบที่ยังไม่เคยแยกครั้ง = ไม่มีของค้าง → **ไม่สร้างแถวรอบเลย**
+         บิลเดินทางเดิม (ครั้งเดียว = ทั้งใบ) และไม่มีตารางรอบว่างๆ ค้างไว้ให้คนอ่านสับสน */
+      if (!hadRounds) {
+        var allOut = plan.lines.every(function(l) {
+          var w = want.filter(function(x) { return String(x.itemId) === String(l.itemId); })[0];
+          return Math.abs((w ? w.qty : 0) - (l.ordered - l.shipped)) < 0.0001;
+        });
+        if (allOut) return { success: true, noSplitNeeded: true, message: 'ครั้งนี้ส่งครบทั้งใบ ไม่ต้องแยกครั้งส่ง' };
+      }
+      var maxNo = 0;
+      plan.rounds.forEach(function(r) { maxNo = Math.max(maxNo, parseInt(r.round_no) || 0); });
+      var opened = _drOpenRound(tenantId, order, maxNo + 1, want, by);
+      roundNo = opened.roundNo; roundId = opened.id; pickingNo = opened.pickingNo; deliveryOrderNo = opened.deliveryOrderNo;
+      if (roundNo === 1) { extra.picking_no = opened.pickingNo; extra.picking_at = opened.at; extra.delivery_order_no = opened.deliveryOrderNo; extra.delivery_order_at = opened.at; }
     }
-
-    /* ★★ ต้องบอก `order` ที่ถืออยู่ในมือว่า "ตอนนี้มีรอบแล้ว" ก่อนคิดแผนใหม่
-       ไม่งั้น saleOrderHasRounds() ยังอ่านค่าเก่า (ว่าง) จากตัวแปรเดิม แล้วแผนที่ได้จะมองไม่เห็น
-       รอบที่เพิ่งสร้างไปเมื่อกี้ — ตัวบอกใบ้บนแถวบิลจะถูกเขียนเป็น "ไม่มีรอบ" ทั้งที่มีรอบแล้ว
-       แล้วการตัดสต็อกขั้นถัดไปจะกลับไปตัดทั้งใบ (ของไม่พอ) ซึ่งเป็นอาการที่หาต้นตอยาก */
-    order.ship_round_no = roundNo;
-    var after = saleDeliveryPlan(tenantId, order);
-    var hint = _drOrderHintFields(after);
-    for (var hk in hint) fields[hk] = hint[hk];
-    fields.updated_at = now;
-    fields.updated_by = String(session.adminUserId || session.username || '');
-    _updateOrderRow(tenantId, order.record_id, fields);
-
-    // ยอดจองไม่เปลี่ยนเพราะการแยกรอบ (ขั้นรับงานยังไม่ตัดของ) — เรียกไว้ให้แน่ใจว่าตรงเสมอ ถูกก็ไม่เขียนอะไร
-    syncSaleReservations(tenantId, order, status);
 
     /* ประวัติต้องอ่านรู้เรื่องโดยไม่ต้องเปิดทะเบียนสินค้าเทียบ — ใช้รหัสสินค้าที่คนใช้คุยกันจริง
        (ทะเบียนสินค้าอยู่ในชุดที่แคชไว้แล้ว ไม่ได้เพิ่มรอบอ่านชีต) */
     var pcode = {};
-    centralObjects('products').forEach(function(p) { pcode[String(p.record_id)] = p.product_code || p.record_id; });
-    var shortTxt = after.lines.filter(function(l) { return l.outstanding > 0.0001; })
-      .map(function(l) { return pcode[l.productId] + '×' + l.outstanding + ' ' + (l.unitCode || ''); }).join(', ');
-    logOrderStatus(tenantId, order.record_id, status, status, orderPaymentStatus(order), orderPaymentStatus(order),
-      'แยกรอบจัดส่งที่ ' + roundNo + ': ส่งรอบนี้ ' + total + ' หน่วย' + (shortTxt ? ' · ค้างส่ง ' + shortTxt : ' · ไม่มีของค้างส่ง'),
-      by, _adminRoleLabel(session));
+    centralObjects('products').forEach(function(pr) { pcode[String(pr.record_id)] = pr.product_code || pr.record_id; });
+    var ru = drRollupOrder(tenantId, order, session, function(after) {
+      var shortTxt = after.lines.filter(function(l) { return l.outstanding > 0.0001; })
+        .map(function(l) { return pcode[l.productId] + '×' + sodRound4(l.outstanding) + ' ' + (l.unitCode || ''); }).join(', ');
+      return (editing ? 'แก้' : 'เพิ่ม') + 'ครั้งส่งที่ ' + roundNo + ': ' + total + ' หน่วย' + (shortTxt ? ' · ยังไม่ได้จัดเข้าครั้งไหน ' + shortTxt : ' · จัดของครบทุกรายการแล้ว');
+    }, extra);
 
     return { success: true, roundNo: roundNo, roundId: roundId, pickingNo: pickingNo, deliveryOrderNo: deliveryOrderNo,
-      shortLines: after.shortLines,
-      message: 'บันทึกรอบจัดส่งที่ ' + roundNo + ' แล้ว' + (after.shortLines ? ' · ค้างส่ง ' + after.shortLines + ' รายการ' : '') };
+      shortLines: ru.plan.shortLines, status: ru.to,
+      message: (editing ? 'แก้ครั้งส่งที่ ' : 'เพิ่มครั้งส่งที่ ') + roundNo + ' แล้ว' + (ru.plan.shortLines ? ' · ยังไม่ได้จัดเข้าครั้งไหน ' + ru.plan.shortLines + ' รายการ' : '') };
   });
 }
+function sodRound4(n) { return Math.round((Number(n) || 0) * 10000) / 10000; }
 
 /**
- * ปิดรอบปัจจุบันเป็น "ส่งสำเร็จ" แล้วเปิดรอบถัดไปให้ของที่ยังไม่ได้ส่ง
- * เรียกจาก updateSalesOrderStatus ตอนกด "จัดส่งสำเร็จ" ขณะที่ยังมีของค้าง — ไม่ใช่ action แยก
- * (แอดมินกดปุ่มเดิมปุ่มเดียว ระบบคิดให้เองว่าจะปิดบิลหรือจะเปิดรอบถัดไป)
+ * เลื่อนสถานะของ "ครั้งส่งครั้งเดียว" — ครั้งไหนก็ได้ ไม่ต้องรอครั้งอื่น (เจ้าของระบบสั่ง 18 ธ.ค. 2026)
+ * payload: { id (บิล), tenantId?, roundId, status: 'open'|'ready'|'delivering'|'shipped' }
  *
- * ★ ของรอบที่ปิดแล้ว **ไม่คืนเข้าคลัง** — มันถึงมือลูกค้าไปแล้ว การกลับไปสถานะ accepted จึงต้องไม่ไปเข้า
- *   ทางคืนสต็อกปกติ (ผู้เรียกกันไว้ให้แล้ว ดูคอมเมนต์ที่จุดเรียกใน 34_sales_status.gs)
+ * เดินทีละขั้น (DR_TRANSITIONS) ไปหน้าหรือย้อนหลังก็ได้:
+ *   open → ready      ★ ตัดสต็อก "ของครั้งนี้" ออกจากคลัง + ออกใบกำกับภาษี/ใบแจ้งหนี้/ลงบัญชีขายสดของครั้งนี้ (จุดส่งมอบ = จุดที่ภาระภาษีเกิด)
+ *   ready → open      ★ คืนของครั้งนี้เข้าคลัง (ใบกำกับที่ออกไปแล้วอยู่ต่อ — ออกครั้งเดียวต่อครั้ง เดินหน้าใหม่ได้เลขเดิม)
+ *   ready ↔ delivering · delivering ↔ shipped   (ไม่แตะสต็อก — ของอยู่นอกคลังแล้ว)
+ * ★ ตัดสต็อกไม่พอ = ไม่ขยับอะไรเลย (ตัดครบหรือไม่ตัดเลย) · ตั้งลูกหนี้ไม่สำเร็จ **ห้ามล้ม** (ของขึ้นรถไปแล้ว) รายงานเป็นคำเตือนแทน
  */
-function rolloverDeliveryRound(tenantId, order, session, plan) {
-  if (!plan.currentRound) return null;
-  var by = String(session.displayName || session.username || ''), now = nowStr();
-  var curNo = parseInt(plan.currentRound.round_no) || 1;
-  tenantUpdate(tenantId, 'delivery_rounds', plan.currentRound.record_id,
-    { status: DR_SHIPPED, shipped_at: now, updated_at: now, updated_by: by });
+function updateDeliveryRoundStatus(session, payload) {
+  var err = _requirePermission(session, 'sales', 'edit'); if (err) return err;
+  payload = payload || {};
+  var tenantId = _salesTenantId(session, payload);
+  if (!tenantId) return { success: false, message: 'กรุณาระบุตัวแทนจำหน่าย' };
+  ensureTenantSheetsCurrent(tenantId);
 
-  var rest = plan.lines
-    .filter(function(l) { return l.ordered - l.shipped - l.round > 0.0001; })
-    .map(function(l) { return { itemId: l.itemId, productId: l.productId, unitCode: l.unitCode, factor: l.factor,
-      qty: l.ordered - l.shipped - l.round }; });
-  /* ★ มีแผนแยกส่งที่เซลส์วางไว้ → รอบถัดไปคือ "แผนข้อถัดไป" (ที่อยู่/วันนัด/ของตามแผน) ไม่ใช่ของค้างทั้งหมดรวดเดียว
-     ไม่มีแผนเหลือ = ของค้างทั้งหมดเหมือนเดิมทุกอย่าง (65_ship_split.gs) */
-  var pn = shipPlanNextRound(tenantId, order, rest);
-  var nextLines = pn ? pn.lines : rest;
-  order.ship_round_no = curNo;   // ให้ shipOfOrder/แผนอ่านบิลที่ "มีรอบ" ตามจริง
-  var opened = _drOpenRound(tenantId, order, curNo + 1, nextLines, by, pn ? pn.extra : null);
-  if (pn) _shipMarkPlan(tenantId, pn.planId, DP_USED, opened.id);
-  var stillShort = 0;
-  rest.forEach(function(r) {
-    var got = 0; nextLines.forEach(function(n) { if (String(n.itemId) === String(r.itemId)) got += n.qty; });
-    if (r.qty - got > 0.0001) stillShort++;
+  return _withDocLock(function() {
+    var order = tenantRowById(tenantId, 'sales_orders', payload.id);
+    if (!order) return { success: false, message: 'ไม่พบบิลขายนี้' };
+    if (String(order.fulfillment_type) === 'immediate') return { success: false, message: 'บิลขายจากรถไม่มีครั้งส่ง' };
+    if (!saleOrderHasRounds(order)) return { success: false, message: 'บิลนี้ยังไม่ได้แยกครั้งส่ง — ใช้ปุ่มสถานะของบิลตามปกติ' };
+    var os = _soStatusOf(order);
+    if ([SO_ACCEPTED, SO_READY, SO_DELIVERING, SO_COMPLETED].indexOf(os) === -1) {
+      return { success: false, message: 'บิลอยู่ขั้น "' + (SO_STATUS_LABELS[os] || os) + '" — ต้องรับงาน (ขั้น "' + SO_STATUS_LABELS[SO_ACCEPTED] + '") ก่อน จึงจะเดินสถานะของแต่ละครั้งได้' };
+    }
+    var plan = saleDeliveryPlan(tenantId, order);
+    _drPersistStage(tenantId, plan);
+    var round = _drRoundById(plan, payload.roundId);
+    if (!round) return { success: false, message: 'ไม่พบครั้งส่งนี้' };
+    var from = String(round.status), to = String(payload.status || '').toLowerCase();
+    if (!DR_STATUS_LABELS[to] || to === DR_CANCELLED) return { success: false, message: 'สถานะไม่ถูกต้อง' };
+    if (from === to) return { success: false, message: 'ครั้งนี้อยู่ขั้น "' + DR_STATUS_LABELS[from] + '" อยู่แล้ว' };
+    if ((DR_TRANSITIONS[from] || []).indexOf(to) === -1) {
+      return { success: false, message: 'เปลี่ยนครั้งส่งจาก "' + (DR_STATUS_LABELS[from] || from) + '" เป็น "' + DR_STATUS_LABELS[to] + '" ไม่ได้ — เดินทีละขั้น' };
+    }
+    var roundNo = parseInt(round.round_no) || 1;
+    var items = plan.linesByRound[String(round.record_id)] || [];
+    if (to === DR_READY && !items.length) return { success: false, message: 'ครั้งที่ ' + roundNo + ' ยังไม่ได้ระบุของที่จะส่ง — กดแก้ของในครั้งนี้ก่อน' };
+
+    var by = String(session.displayName || session.username || ''), now = nowStr();
+    var changes = [], warn = '', orderExtra = {};
+
+    // ── สต็อก: ตัด/คืนเฉพาะ "ของครั้งนี้" · ล้มแล้วยังไม่ได้แตะอะไรเลย ──
+    if (from === DR_OPEN && to === DR_READY) {
+      var mvOut = applySaleWarehouseStock(tenantId, order, -1, 'บิล ' + order.order_code + ' ครั้งที่ ' + roundNo + ' -> พร้อมจัดส่ง', session.adminUserId,
+        { need: saleRoundBaseByProduct(plan, round.record_id), roundNo: roundNo });
+      if (!mvOut.success) return mvOut;
+      changes.push('ตัดสต็อกของครั้งนี้ออกจากคลังแล้ว');
+    } else if (from === DR_READY && to === DR_OPEN) {
+      var mvIn = applySaleWarehouseStock(tenantId, order, 1, 'บิล ' + order.order_code + ' ครั้งที่ ' + roundNo + ' ย้อนกลับ', session.adminUserId,
+        { need: saleRoundBaseByProduct(plan, round.record_id), roundNo: roundNo });
+      if (!mvIn.success) return mvIn;
+      changes.push('คืนของครั้งนี้เข้าคลังแล้ว');
+    }
+
+    var rf = { status: to, updated_at: now, updated_by: by };
+    if (to === DR_READY) rf.ready_at = now;
+    if (to === DR_DELIVERING) rf.delivering_at = now;
+    if (to === DR_SHIPPED) rf.shipped_at = now;
+    if (from === DR_SHIPPED) rf.shipped_at = '';
+    tenantUpdate(tenantId, 'delivery_rounds', round.record_id, rf);
+    round.status = to;
+
+    // ── เอกสารเงินของครั้งนี้ (ครั้งเดียวต่อครั้ง ข้ามถ้าออกไปแล้ว) ──
+    if (from === DR_OPEN && to === DR_READY) {
+      var inv = issueRoundInvoices(session, tenantId, order, plan, round);
+      inv.changes.forEach(function(c) { changes.push(c); });
+      warn = inv.warning || '';
+      // แถวบิลสะท้อนเลขใบกำกับใบแรกที่ออก — ให้เมนูพิมพ์/เงื่อนไขพิมพ์ของบิลทั้งใบทำงานได้ (เลขของแต่ละครั้งอยู่ที่แถวรอบ)
+      if (inv.taxInvoiceNo && !String(order.tax_invoice_no || '').trim()) { orderExtra.tax_invoice_no = inv.taxInvoiceNo; orderExtra.tax_invoice_at = now; }
+    }
+
+    changes.push('ครั้งที่ ' + roundNo + ': ' + DR_STATUS_LABELS[from] + ' → ' + DR_STATUS_LABELS[to]);
+    var ru = drRollupOrder(tenantId, order, session, changes.join(' · '), orderExtra);
+    if (ru.to !== ru.from) changes.push('สถานะบิล: ' + SO_STATUS_LABELS[ru.from] + ' → ' + SO_STATUS_LABELS[ru.to]);
+
+    return { success: true, roundId: round.record_id, roundNo: roundNo, status: to, statusLabel: DR_STATUS_LABELS[to],
+      orderStatus: ru.to, orderStatusLabel: SO_STATUS_LABELS[ru.to], warning: warn || undefined,
+      message: changes.join(' · ') };
   });
-
-  return {
-    fields: { status: SO_ACCEPTED, delivered_at: '',
-      picking_no: opened.pickingNo, picking_at: opened.at,
-      delivery_order_no: opened.deliveryOrderNo, delivery_order_at: opened.at,
-      ship_round_no: opened.roundNo, backorder_lines: stillShort },
-    status: SO_ACCEPTED, roundNo: curNo, nextRoundNo: opened.roundNo,
-    changes: ['ปิดรอบที่ ' + curNo + ' (ส่งสำเร็จ)',
-      'เปิดรอบที่ ' + opened.roundNo + (pn ? ' ตามแผนแยกส่ง' + (pn.extra.ship_to_name ? ' (ส่งที่ ' + pn.extra.ship_to_name + ')' : '') : ' ให้ของค้างส่ง') +
-        ' ' + nextLines.length + ' รายการ (ใบจัดของ ' + opened.pickingNo + ' · ใบส่งสินค้า ' + opened.deliveryOrderNo + ')']
-  };
 }
 
-/** บิลส่งครบแล้ว — ปิดรอบที่เปิดค้างอยู่ให้เป็น "ส่งสำเร็จ" (รอบสุดท้ายของใบ) */
-function closeLastDeliveryRound(tenantId, order, plan, session) {
-  if (!plan || !plan.currentRound) return null;
-  var now = nowStr();
-  tenantUpdate(tenantId, 'delivery_rounds', plan.currentRound.record_id, { status: DR_SHIPPED, shipped_at: now,
-    updated_at: now, updated_by: String((session && (session.displayName || session.username)) || '') });
-  return parseInt(plan.currentRound.round_no) || 1;
+/** ยกเลิกครั้งส่งที่ยังไม่เริ่มตัดของ (ขั้นเตรียมการจัดส่ง) — ของในครั้งนั้นกลับไปเป็น "ยังไม่ได้จัดเข้าครั้งไหน" */
+function cancelDeliveryRound(session, payload) {
+  var err = _requirePermission(session, 'sales', 'edit'); if (err) return err;
+  payload = payload || {};
+  var tenantId = _salesTenantId(session, payload);
+  if (!tenantId) return { success: false, message: 'กรุณาระบุตัวแทนจำหน่าย' };
+  ensureTenantSheetsCurrent(tenantId);
+  return _withDocLock(function() {
+    var order = tenantRowById(tenantId, 'sales_orders', payload.id);
+    if (!order) return { success: false, message: 'ไม่พบบิลขายนี้' };
+    if (!saleOrderHasRounds(order)) return { success: false, message: 'บิลนี้ยังไม่ได้แยกครั้งส่ง' };
+    var plan = saleDeliveryPlan(tenantId, order);
+    _drPersistStage(tenantId, plan);
+    var round = _drRoundById(plan, payload.roundId);
+    if (!round) return { success: false, message: 'ไม่พบครั้งส่งนี้' };
+    var roundNo = parseInt(round.round_no) || 1;
+    if (String(round.status) !== DR_OPEN) {
+      return { success: false, message: 'ยกเลิกครั้งที่ ' + roundNo + ' ไม่ได้ — ครั้งนี้อยู่ขั้น "' + (DR_STATUS_LABELS[String(round.status)] || round.status) + '" (ย้อนกลับไปขั้น "' + DR_STATUS_LABELS[DR_OPEN] + '" ก่อน)' };
+    }
+    if (_drRoundInvoiced(round)) return { success: false, message: 'ครั้งที่ ' + roundNo + ' ออกใบกำกับภาษี/ใบแจ้งหนี้ไปแล้ว ยกเลิกไม่ได้' };
+    tenantUpdate(tenantId, 'delivery_rounds', round.record_id, { status: DR_CANCELLED, updated_at: nowStr(), updated_by: String(session.displayName || session.username || '') });
+    round.status = DR_CANCELLED;
+    var ru = drRollupOrder(tenantId, order, session, 'ยกเลิกครั้งส่งที่ ' + roundNo + ' (ของกลับไปเป็นยังไม่ได้จัดเข้าครั้งไหน)');
+    return { success: true, roundNo: roundNo, orderStatus: ru.to, shortLines: ru.plan.shortLines, message: 'ยกเลิกครั้งส่งที่ ' + roundNo + ' แล้ว' };
+  });
 }
 
 /**
@@ -466,8 +643,11 @@ function getSalesOrderStockFlags(session, payload) {
   if (!tenantId) return { success: false, message: 'กรุณาระบุตัวแทนจำหน่าย' };
 
   var orders = tenantObjects(tenantId, 'sales_orders').filter(function(o) {
-    return String(o.fulfillment_type) !== 'immediate' &&
-      SO_STOCK_FLAG_STATUSES.indexOf(_soStatusOf(o)) !== -1;
+    if (String(o.fulfillment_type) === 'immediate') return false;
+    var st = _soStatusOf(o);
+    if (SO_STOCK_FLAG_STATUSES.indexOf(st) !== -1) return true;
+    // บิลที่แยกครั้ง: สถานะบิลล้ำหน้า (พร้อมจัดส่ง/กำลังจัดส่ง) เพราะบางครั้งไปแล้ว แต่ยังมีครั้งอื่นรอตัดของอยู่
+    return saleOrderHasRounds(o) && (st === SO_READY || st === SO_DELIVERING);
   });
   if (!orders.length) return { success: true, flags: {} };
 
@@ -487,7 +667,9 @@ function getSalesOrderStockFlags(session, payload) {
   if (orders.some(function(o) { return saleOrderHasRounds(o); })) {
     var closed = {};
     tenantObjectsIfExists(tenantId, 'delivery_rounds').forEach(function(r) {
-      if (String(r.status) === DR_SHIPPED) closed[String(r.record_id)] = String(r.order_id);
+      // ของที่ออกจากคลังไปแล้ว = ครั้งที่ส่งสำเร็จ + ครั้งที่ถูกตัดแล้ว (พร้อมจัดส่ง/กำลังจัดส่ง) — ไม่ต้องหยิบอีก
+      var rs = String(r.status);
+      if (rs === DR_SHIPPED || rs === DR_READY || rs === DR_DELIVERING) closed[String(r.record_id)] = String(r.order_id);
     });
     tenantObjectsIfExists(tenantId, 'delivery_round_items').forEach(function(ri) {
       var oid = closed[String(ri.round_id)];
@@ -565,9 +747,18 @@ function deliveryRoundAmounts(tenantId, order, plan, round) {
   var out = { subtotal: _round2(listGross), discount: _round2(discount), total: _round2(taxable + exempt),
     exVat: _round2(sv.exVat + exempt), vat: sv.vat, exempt: _round2(exempt) };
 
-  /* รอบนี้ปิดของที่เหลือทั้งหมดหรือยัง — ถ้าใช่ ให้รับเศษที่เหลือจากยอดบิลไปทั้งหมด */
+  /* ครั้งนี้เป็น "ใบสุดท้ายที่ต้องออก" หรือยัง — คือของที่ยังไม่ถูกออกใบในครั้งอื่น ทั้งหมดอยู่ในครั้งนี้ → ให้รับเศษที่เหลือจากยอดบิลไปทั้งหมด
+     ★ ตัดสินจาก "ครั้งอื่นที่ออกใบไปแล้ว" ไม่ใช่ "ครั้งอื่นที่ส่งสำเร็จแล้ว" — ครั้งส่งเดินอิสระต่อกัน ใบกำกับออกตอนพร้อมจัดส่ง
+       ซึ่งลำดับไม่ตรงกับลำดับส่งสำเร็จ · ถ้ายึดลำดับส่ง ผลรวมใบทุกครั้งจะไม่เท่ายอดบิลเมื่อครั้งท้ายสุดออกก่อน */
+  var invoicedElsewhere = {};
+  plan.rounds.forEach(function(r) {
+    if (String(r.record_id) === String(round.record_id) || String(r.status) === DR_CANCELLED || String(r.total || '') === '') return;
+    (plan.linesByRound[String(r.record_id)] || []).forEach(function(ri) {
+      invoicedElsewhere[String(ri.item_id)] = (invoicedElsewhere[String(ri.item_id)] || 0) + (parseFloat(ri.qty) || 0);
+    });
+  });
   var closesAll = plan.lines.every(function(l) {
-    return (l.ordered - l.shipped - (qtyOf[String(l.itemId)] || 0)) < 0.0001;
+    return (l.ordered - (invoicedElsewhere[String(l.itemId)] || 0) - (qtyOf[String(l.itemId)] || 0)) < 0.0001;
   });
   if (!closesAll) return out;
 
@@ -634,10 +825,10 @@ function getSaleDeliveryPlan(session, payload) {
     /* ขายได้จริง = ของในคลัง − ที่กันไว้ให้ "ใบอื่น" · ไม่หักที่กันไว้ให้ใบนี้เอง
        ไม่งั้นแอดมินอ่านว่า "ขายได้ 0" ทั้งที่ของที่เห็นเป็นศูนย์คือของที่ระบบกันไว้ให้ใบที่เขากำลังเปิดอยู่ */
     var avail = oh - ro;
-    var needBase = (l.ordered - l.shipped) * l.factor;
+    var needBase = Math.max(0, l.ordered - l.shipped - l.cut) * l.factor;   // ของที่ยังไม่ได้ออกจากคลัง (ที่ถูกตัดไปแล้วในครั้งอื่นไม่ต้องหยิบอีก)
     return { itemId: l.itemId, productId: l.productId, productCode: p.product_code || '', productName: p.name || '(สินค้าถูกลบ)',
       unitCode: l.unitCode, factor: l.factor, baseUnit: p.unit || '',
-      ordered: l.ordered, shipped: l.shipped, round: l.round, outstanding: l.outstanding, isFree: l.isFree,
+      ordered: l.ordered, shipped: l.shipped, cut: l.cut, planned: l.planned, round: l.round, outstanding: l.outstanding, isFree: l.isFree,
       /* ราคาที่บันทึกไว้ตอนขาย — หน้าเว็บใช้คิดยอดรายบรรทัดบนใบกำกับภาษีของรอบ (ยอดรวมใช้ภาพนิ่งของรอบ) */
       lineTotal: l.lineTotal, lineDiscount: l.lineDiscount, taxStatus: l.taxStatus,
       onHand: oh, reservedOther: ro, reservedMine: resMine[l.productId] || 0, available: avail,
@@ -653,8 +844,14 @@ function getSaleDeliveryPlan(session, payload) {
       return { itemId: ri.item_id, productId: ri.product_id, productCode: p.product_code || '', productName: p.name || '',
         unitCode: ri.unit_code || '', qty: parseFloat(ri.qty) || 0 };
     });
-    return { id: r.record_id, roundNo: parseInt(r.round_no) || 0, status: String(r.status || ''),
-      statusLabel: DR_STATUS_LABELS[String(r.status)] || String(r.status || ''),
+    var rst = String(r.status || ''), rinv = _drRoundInvoiced(r);
+    return { id: r.record_id, roundNo: parseInt(r.round_no) || 0, status: rst,
+      statusLabel: DR_STATUS_LABELS[rst] || rst,
+      /* ★ ขั้นที่กดได้ของ "ครั้งนี้" (ไปหน้า/ย้อน 1 ขั้น) — หน้าจอไม่ก๊อปตารางสถานะไว้เอง เอาจากที่นี่ที่เดียว (DR_TRANSITIONS)
+         ครั้งที่ ready/delivering ย้อนไป open ได้ = คืนของเข้าคลัง · canEditItems/canCancel เฉพาะขั้นเตรียมจัดที่ยังไม่ออกใบ */
+      nextStatuses: (DR_TRANSITIONS[rst] || []).map(function(c) { return { code: c, label: DR_STATUS_LABELS[c], back: DR_ACTIVE.concat([DR_SHIPPED]).indexOf(c) < DR_ACTIVE.concat([DR_SHIPPED]).indexOf(rst) }; }),
+      canEditItems: rst === DR_OPEN && !rinv, canCancel: rst === DR_OPEN && !rinv, canEditShipTo: rst === DR_OPEN,
+      readyAt: safeDateStr(r.ready_at), deliveringAt: safeDateStr(r.delivering_at),
       pickingNo: r.picking_no || '', deliveryOrderNo: r.delivery_order_no || '',
       /* เอกสารเงินของรอบ + ภาพนิ่งยอดเงิน (15 ต.ค. 2026) — ว่าง = รอบนี้ยังไม่ถึงจุดส่งมอบ จึงยังไม่ออกใบ */
       taxInvoiceNo: r.tax_invoice_no || '', taxInvoiceAt: safeDateStr(r.tax_invoice_at),
@@ -672,7 +869,11 @@ function getSaleDeliveryPlan(session, payload) {
      สองคำขอนี้ยิงขนานกัน เวลารวมจึงเท่ากับตัวที่ช้ากว่า ไม่ใช่ผลบวก */
   return { success: true, applicable: true, warehouse: wName || warehouseId,
     statusLog: orderStatusLog(tenantId, order.record_id),
-    status: _soStatusOf(order), canSplit: _soStatusOf(order) === SO_ACCEPTED && hasPermission(session, 'sales', 'edit'),
+    status: _soStatusOf(order),
+    /* เพิ่มครั้งส่งได้เมื่อบิลรับงานแล้ว (หรือแยกครั้งอยู่แล้วและยังไม่จบ) — ไม่ต้องรอครั้งอื่นส่งเสร็จ · canSplit คือชื่อเดิม เก็บไว้ให้หน้าจอรุ่นเก่า */
+    canAddRound: (_soStatusOf(order) === SO_ACCEPTED || (plan.hasRounds && (_soStatusOf(order) === SO_READY || _soStatusOf(order) === SO_DELIVERING))) && hasPermission(session, 'sales', 'edit'),
+    canSplit: _soStatusOf(order) === SO_ACCEPTED && hasPermission(session, 'sales', 'edit'),
+    canAct: hasPermission(session, 'sales', 'edit') && plan.hasRounds && [SO_ACCEPTED, SO_READY, SO_DELIVERING, SO_COMPLETED].indexOf(_soStatusOf(order)) !== -1,
     hasRounds: plan.hasRounds, currentRoundNo: plan.currentRound ? (parseInt(plan.currentRound.round_no) || 1) : 0,
     shortLines: plan.shortLines, unshippedLines: plan.unshippedLines, lines: lines, rounds: rounds,
     /* ★ ที่อยู่ส่งหลักของบิล + แผนแยกส่งที่ยังไม่เป็นรอบจริง (65_ship_split.gs) — ว่าง = ไม่ได้วางแผน */

@@ -356,11 +356,15 @@ function _shipMarkPlan(tenantId, planId, status, roundId) {
 }
 
 /**
- * ศูนย์กดรับงาน → ถ้าเซลส์วางแผนแยกส่งไว้ เปิดรอบที่ 1 ตามแผนข้อแรกที่ยังมีของให้ส่ง
+ * ศูนย์กดรับงาน → ถ้าเซลส์วางแผนแยกส่งไว้ **เปิดทุกครั้งส่งตามแผนทันที** (ครั้งละหนึ่งรอบจริง มีใบจัดของ/ใบส่งสินค้าของตัวเอง)
+ * ★ 18 ธ.ค. 2026 — เดิมเปิดทีละรอบตามคิว (รอบถัดไปเปิดตอนรอบก่อนส่งสำเร็จ) เจ้าของระบบสั่งให้เลือกทำครั้งไหนก่อนก็ได้
+ *   จึงต้องมีครั้งส่งครบตั้งแต่ตอนรับงาน แล้วแต่ละครั้งเดินสถานะเอง (updateDeliveryRoundStatus ใน 48_delivery_rounds.gs)
  * คืน null = ไม่มีแผน/ไม่ต้องทำอะไร (บิลเดินทางเดิมทั้งใบ)
- * ★ ของแถมไปกับรอบแรกทั้งหมด — แผนของเซลส์พูดถึงแต่สินค้าที่คิดเงิน และลูกค้าควรได้ของแถมพร้อมการส่งครั้งแรก
+ * ★ ของแถมไปกับครั้งแรกที่เปิดทั้งหมด — แผนของเซลส์พูดถึงแต่สินค้าที่คิดเงิน และลูกค้าควรได้ของแถมพร้อมการส่งครั้งแรก
+ * ★ ของที่แผนไม่ครอบคลุม (ศูนย์แก้รายการหลังเซลส์วางแผน) ไม่หาย — เป็น "ยังไม่ได้จัดเข้าครั้งไหน" ให้ศูนย์เพิ่มครั้งใหม่เอง
+ * ★ เลขครั้งเรียงตามแผน (ไม่ใช่ตามเลขข้อของแผนที่ว่างเปล่าถูกข้าม) — ครั้งที่ 1 ใช้เลข PICK/DO ที่เพิ่งออกให้บิลตอนรับงาน
  */
-function shipMaterializeFirstRound(tenantId, order, by) {
+function shipMaterializeRounds(tenantId, order, by) {
   if (!(parseInt(order.plan_rounds) > 0) || saleOrderHasRounds(order)) return null;
   var plans = shipPlansOf(tenantId, order).filter(function(p) { return String(p.status) === DP_PENDING; });
   if (!plans.length) return null;
@@ -371,39 +375,19 @@ function shipMaterializeFirstRound(tenantId, order, by) {
     if (String(it.is_free) === '1') { frees.push({ itemId: it.record_id, productId: c.productId, unitCode: c.unitCode, factor: c.factor, qty: parseFloat(it.qty) || 0 }); return; }
     cands.push(c); remaining[String(it.record_id)] = parseFloat(it.qty) || 0;
   });
+  var opened = 0, firstShipName = '';
   for (var i = 0; i < plans.length; i++) {
     var lines = shipAllocate(plans[i].items, cands, remaining);
     if (!lines.length) { _shipMarkPlan(tenantId, plans[i].record_id, DP_CANCELLED); continue; }   // ของในแผนข้อนี้ไม่เหลือแล้ว (ศูนย์แก้รายการ)
-    frees.forEach(function(f) { if (f.qty > 0) lines.push(f); });
+    if (!opened) frees.forEach(function(f) { if (f.qty > 0) lines.push(f); });
     var ship = shipOfRow(plans[i]);
     var extra = shipRowFields(_shipHas(ship) ? ship : shipOfOrder(order), plans[i].planned_date || '');
-    var opened = _drOpenRound(tenantId, order, 1, lines, by, extra);
-    _shipMarkPlan(tenantId, plans[i].record_id, DP_USED, opened.id);
-    return { opened: opened, planCount: plans.length, shipName: extra.ship_to_name || '' };
+    var r = _drOpenRound(tenantId, order, opened + 1, lines, by, extra);
+    _shipMarkPlan(tenantId, plans[i].record_id, DP_USED, r.id);
+    if (!opened) firstShipName = extra.ship_to_name || '';
+    opened++;
   }
-  return null;
-}
-
-/**
- * จะเปิดรอบถัดไป (หลังรอบปัจจุบันส่งสำเร็จ) — ถ้ามีแผนข้อที่ยังรออยู่ ใช้ตามแผน ไม่ใช่ของค้างทั้งหมดรวดเดียว
- * rest: [{ itemId, productId, unitCode, factor, qty }] ของที่ยังไม่ได้ส่งหลังรอบนี้
- * คืน null = ไม่มีแผนเหลือ → ผู้เรียกใช้ของค้างทั้งหมดตามเดิม
- */
-function shipPlanNextRound(tenantId, order, rest) {
-  if (!(parseInt(order.plan_rounds) > 0)) return null;
-  var plans = shipPlansOf(tenantId, order).filter(function(p) { return String(p.status) === DP_PENDING; });
-  var cands = rest.map(function(r) { return { itemId: r.itemId, productId: r.productId, unitCode: r.unitCode, factor: r.factor }; });
-  var remaining = {};
-  rest.forEach(function(r) { remaining[String(r.itemId)] = r.qty; });
-  for (var i = 0; i < plans.length; i++) {
-    var rem2 = {}; Object.keys(remaining).forEach(function(k) { rem2[k] = remaining[k]; });
-    var lines = shipAllocate(plans[i].items, cands, rem2);
-    if (!lines.length) { _shipMarkPlan(tenantId, plans[i].record_id, DP_CANCELLED); continue; }
-    var ship = shipOfRow(plans[i]);
-    return { planId: plans[i].record_id, lines: lines,
-      extra: shipRowFields(_shipHas(ship) ? ship : shipOfOrder(order), plans[i].planned_date || '') };
-  }
-  return null;
+  return opened ? { opened: opened, planCount: plans.length, shipName: firstShipName } : null;
 }
 
 /** ศูนย์แก้รายการหลังรับงาน → รอบที่ถูกล้างต้องคืนแผนให้กลับมาเป็น "รอ" แล้วเปิดรอบที่ 1 ใหม่ตามแผน */
@@ -515,7 +499,9 @@ function saveDeliveryPlan(session, payload) {
     var cleared = false;
     if (saleOrderHasRounds(order)) {
       var dp = saleDeliveryPlan(tenantId, order);
-      if (dp.lines.some(function(l) { return l.shipped > 0.0001; })) return { success: false, message: 'บิลนี้ส่งของไปแล้วบางส่วน แก้แผนไม่ได้ — ที่เหลือจัดการที่รอบปัจจุบัน' };
+      // ครั้งไหนก็ตามที่เริ่มตัดของหรือส่งไปแล้ว (พร้อมจัดส่ง/กำลังจัดส่ง/ส่งสำเร็จ) แก้แผนไม่ได้ — ต้องย้อนครั้งนั้นกลับมาขั้นเตรียมจัดก่อน
+      var moved = dp.rounds.filter(function(r) { return [DR_READY, DR_DELIVERING, DR_SHIPPED].indexOf(String(r.status)) !== -1; });
+      if (moved.length) return { success: false, message: 'ครั้งที่ ' + moved.map(function(r) { return r.round_no; }).join(', ') + ' เริ่มตัดของ/ส่งไปแล้ว แก้แผนไม่ได้ — ย้อนครั้งนั้นกลับไปขั้น "' + DR_STATUS_LABELS[DR_OPEN] + '" ที่แท็บ "การจัดส่ง" ก่อน' };
       // รอบที่ออกใบกำกับ/ใบแจ้งหนี้ไปแล้ว (เกิดได้เมื่อถอยจากพร้อมจัดส่ง) ลบไม่ได้ — ใบที่ออกไปแล้วจะกลายเป็นเศษที่ไม่อ้างอะไร
       if (dp.rounds.some(function(r) { return String(r.tax_invoice_no || '').trim() || String(r.ar_invoice_no || '').trim(); })) {
         return { success: false, message: 'รอบจัดส่งของใบนี้ออกใบกำกับภาษี/ใบแจ้งหนี้ไปแล้ว แก้แผนไม่ได้ — ต้องให้ฝ่ายบัญชียกเลิกใบนั้นก่อน' };
@@ -540,15 +526,15 @@ function saveDeliveryPlan(session, payload) {
     shipWritePlan(tenantId, order.record_id, v.plan, by, parseInt(order.plan_rounds) > 0);
     order.plan_rounds = v.plan.length || '';
     var fields = { plan_rounds: v.plan.length || '', updated_at: now, updated_by: String(session.adminUserId || '') };
-    if (cleared) { fields.ship_round_no = ''; fields.backorder_lines = 0; }
+    if (cleared) { fields.ship_round_no = ''; fields.backorder_lines = 0; fields.ship_rounds_done = ''; fields.ship_rounds_total = ''; }
     var note = v.plan.length ? 'วางแผนแยกส่ง ' + v.plan.length + ' รอบ' : 'ล้างแผนแยกส่ง (ส่งทั้งใบ)';
     if (st === 'accepted' && v.plan.length) {
-      var mat = shipMaterializeFirstRound(tenantId, order, by);
+      var mat = shipMaterializeRounds(tenantId, order, by);
       if (mat) {
         order.ship_round_no = 1;
         var hint = _drOrderHintFields(saleDeliveryPlan(tenantId, order));
         for (var hk in hint) fields[hk] = hint[hk];
-        note += ' · เปิดรอบที่ 1' + (mat.shipName ? ' (ส่งที่ ' + mat.shipName + ')' : '');
+        note += ' · เปิดครั้งส่ง ' + mat.opened + ' ครั้งตามแผน';
       }
     }
     _updateOrderRow(tenantId, order.record_id, fields);

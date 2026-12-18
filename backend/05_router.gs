@@ -124,6 +124,8 @@ var ADMIN_ACTION_MAP = {
   getSaleDeliveryPlan:    getSaleDeliveryPlan,      // แผนจัดส่ง + ของคงเหลือในคลัง (48_delivery_rounds.gs)
   getSalesOrderStockFlags: getSalesOrderStockFlags,  // ไฟเขียว/ส้ม "ส่งได้ครบไหม" ของทั้งหน้า (48_delivery_rounds.gs)
   saveDeliveryRound:      saveDeliveryRound,        // แยกของค้างส่งออกเป็นรอบถัดไป (48_delivery_rounds.gs)
+  updateDeliveryRoundStatus: updateDeliveryRoundStatus, // เลื่อนสถานะของ "ครั้งส่งครั้งเดียว" อิสระต่อกัน (48_delivery_rounds.gs)
+  cancelDeliveryRound:    cancelDeliveryRound,      // ยกเลิกครั้งส่งที่ยังไม่เริ่มตัดของ (48_delivery_rounds.gs)
   saveDeliveryPlan:       saveDeliveryPlan,         // วาง/แก้/ล้างแผนแยกส่งหลายรอบ (65_ship_split.gs)
   saveOrderShipTo:        saveOrderShipTo,          // เปลี่ยนที่อยู่ส่งของบิล/รอบ/แผน (65_ship_split.gs)
   listCustomerShipTos:    listCustomerShipTos,      // ทะเบียนที่อยู่ส่ง/สาขาของลูกค้า (65_ship_split.gs)

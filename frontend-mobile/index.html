@@ -2980,7 +2980,7 @@ function saleDocParts(r){
       '<div class="sdoc-box side">' +
         info('ชำระเงิน', o.paymentMethod === 'cash' ? 'เงินสด' : 'เครดิต') +
         info('นัดส่ง', o.requestedDeliveryDate ? esc(docDate(o.requestedDeliveryDate)) : '') +
-        info('การจัดส่ง', o.shipRoundNo > 1 ? 'ส่งแล้วบางส่วน' : (planRows.length ? 'แยกส่ง ' + planRows.length + ' ครั้ง' : '')) +
+        info('การจัดส่ง', o.shipRoundsTotal > 1 ? 'ส่งแล้ว ' + (o.shipRoundsDone || 0) + ' จาก ' + o.shipRoundsTotal + ' ครั้ง' : (planRows.length ? 'แยกส่ง ' + planRows.length + ' ครั้ง' : '')) +
         info('รหัสลูกค้า', esc(o.customerCode || '')) +
         info('พนักงานขาย', esc(ME.name || '')) + '</div>' +
     '</div>';
@@ -3086,7 +3086,7 @@ function renderSaleDetail(r){
       (o.statusLabel ? '<div class="row"><span>สถานะ</span><b>' + esc(o.statusLabel) + '</b></div>' : '') +
       /* ★ ใบที่ศูนย์แยกส่งหลายรอบ (ของไม่พอส่งทีเดียว) — ถ้าไม่บอก พนักงานจะเห็นสถานะเหมือนถอยกลับ
          ยอดบิลไม่เปลี่ยนเลย จึงบอกไว้ด้วยกันลูกค้าถามแล้วตอบไม่ได้ */
-      (o.shipRoundNo > 1 ? '<div class="row"><span>การจัดส่ง</span><b style="color:#C2410C">ส่งแล้วบางส่วน · กำลังเตรียมรอบที่ ' + o.shipRoundNo + '</b></div>' : '') +
+      (o.shipRoundsTotal > 1 ? '<div class="row"><span>การจัดส่ง</span><b style="color:#C2410C">แยกส่ง ' + o.shipRoundsTotal + ' ครั้ง · ส่งแล้ว ' + (o.shipRoundsDone || 0) + ' ครั้ง</b></div>' : '') +
       /* สองบรรทัดนี้มีไว้ให้ลูกค้าถือเป็นหลักฐาน: ของจะมาวันไหน และส่งไปที่ไหน */
       (o.requestedDeliveryDate ? '<div class="row"><span>นัดส่งโดยประมาณ</span><b>' + esc(o.requestedDeliveryDate) + '</b></div>' : '') +
       (o.shipTo && o.shipTo.address

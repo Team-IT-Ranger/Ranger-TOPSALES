@@ -29,6 +29,9 @@ var TENANT_SHEET_TABS = {
        ship_round_no  = รอบที่กำลังเตรียมส่งอยู่ (1, 2, 3…)
        backorder_lines = จำนวนบรรทัดที่ยัง "ไม่ได้อยู่ในรอบไหนเลย" = ของค้างส่งที่ยังไม่มีกำหนด */
     'ship_round_no', 'backorder_lines',
+    /* ★ 18 ธ.ค. 2026 — แต่ละครั้งที่ส่งเดินสถานะของตัวเองอิสระต่อกัน (48_delivery_rounds.gs) · สถานะของบิลที่แยกส่งคำนวณจากรอบ
+       ship_round_no = เลขครั้งส่งที่ยังไม่จบและมาก่อน (ไม่มี = จำนวนรอบทั้งหมด) · ship_rounds_done/total = ส่งสำเร็จกี่ครั้งจากทั้งหมดกี่ครั้ง (ไว้โชว์ป้าย "ส่งแล้ว 1/3") */
+    'ship_rounds_done', 'ship_rounds_total',
     /* ★ แคมเปญ BLITZ RANGER (26 พ.ย. 2026 — 62_blitz.gs) — ภาพนิ่ง ณ วินาทีที่บันทึกบิล ห้ามคำนวณใหม่
        campaign_id/team_id = บิลนี้เป็นของแคมเปญ/ทีมไหน · stock_holder = สต็อกที่ถูกตัด (ยกเลิกแล้วต้องคืนเข้าที่เดิม ไม่ใช่ตามตัวคนขาย)
        price_basis = 'cash' เมื่อแคมเปญบังคับราคาเงินสดทั้งที่ชำระเป็นเครดิต (ไว้อธิบายบิลย้อนหลัง) */
@@ -80,7 +83,9 @@ var TENANT_SHEET_TABS = {
     'tax_invoice_no','tax_invoice_at','ar_invoice_id','ar_invoice_no','invoiced_at',
     'subtotal','discount','total','subtotal_ex_vat','vat_amount','exempt_amount',
     // ที่อยู่ส่งของ "ของรอบนี้" (ภาพนิ่ง) — ใบจัดของ/ใบส่งสินค้า/ป้ายพัสดุของรอบอ่านจากที่นี่ (65_ship_split.gs)
-    'ship_to_id','ship_to_name','ship_to_address','ship_to_contact','ship_to_phone','planned_date'],
+    'ship_to_id','ship_to_name','ship_to_address','ship_to_contact','ship_to_phone','planned_date',
+    // เวลาที่ครั้งนี้เข้าขั้น "พร้อมจัดส่ง" / "กำลังจัดส่ง" (ขั้นเริ่ม = created_at · ส่งสำเร็จ = shipped_at)
+    'ready_at','delivering_at'],
   delivery_round_items:['record_id','round_id','order_id','item_id','product_id','unit_code','unit_factor','qty','base_qty'],
   /* ★ แผนแยกส่งที่เซลส์วางไว้ตอนเปิดบิล (16 ธ.ค. 2026 — 65_ship_split.gs) · 1 แถว = 1 รอบที่ "ยังไม่เกิด"
      status: pending (รอ) | used (กลายเป็นรอบจริงแล้ว — round_id ชี้ไป) | cancelled

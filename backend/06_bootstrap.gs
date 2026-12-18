@@ -371,7 +371,7 @@ function _saleDetailDto(user, order, orderItemRows, lookup) {
       /* ★ ใบที่ของไม่พอ ศูนย์แยกส่งเป็นรอบ (48_delivery_rounds.gs) — พนักงานขายต้องรู้ด้วย
          ไม่งั้นเขาเห็นสถานะ "ถอยกลับ" จากกำลังจัดส่ง → อนุมัติ/เตรียมจัดส่ง แล้วโทรถามศูนย์ว่าเกิดอะไรขึ้น
          (อ่านจากคอลัมน์บนแถวบิลที่อ่านมาแล้ว ไม่มีการอ่านชีตเพิ่มสักครั้ง) */
-      shipRoundNo: parseInt(order.ship_round_no) || 0,
+      shipRoundNo: parseInt(order.ship_round_no) || 0, shipRoundsDone: parseInt(order.ship_rounds_done) || 0, shipRoundsTotal: parseInt(order.ship_rounds_total) || 0,
       /* ★ ที่อยู่ส่งของบิล + แผนแยกส่งที่เซลส์วางไว้ (65_ship_split.gs) — แผนอ่านตารางเพิ่มเฉพาะใบที่มีธง plan_rounds
          ใบปกติ (เกือบทั้งหมด) ไม่เสียค่าอ่านชีตเพิ่มเลย · อ่านแผนไม่ได้ห้ามล้มการเปิดดูบิล */
       shipTo: shipOfOrder(order), splitPlan: _saleDetailPlan(user, order, products),
