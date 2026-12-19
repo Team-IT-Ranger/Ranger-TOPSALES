@@ -753,6 +753,8 @@
   .pill.off{ background:var(--grey-soft); color:var(--ink-faint); }
   .pill.info{ background:var(--blue-soft); color:var(--blue); }
   .sod-subbar{ flex-wrap:wrap; max-width:100%; }
+  /* flow-root = ระยะห่างของการ์ดข้างในนับรวมในความสูงกล่อง ตอนยุบจนสุดจึงไม่กระตุกซ้ำ */
+  #sod-status-card{ display:flow-root; } #sod-status-card[hidden]{ display:none; }
   /* ผังเอกสาร */
   .sf-stages{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin-bottom:12px; }
   .sf-stage{ border-radius:8px; padding:7px 6px; text-align:center; background:var(--grey-soft); color:var(--ink-faint); }
@@ -1506,7 +1508,6 @@
             </div>
             <span class="unit" id="sod-tab-note"></span>
           </div>
-          <div id="sod-pane-file" hidden><div id="sod-file"></div></div>
           <div id="sod-pane-items">
           <!-- แก้ไขรายการหลังบันทึกรับงาน (editSalesOrderAdmin) — เปิดจากปุ่ม "แก้ไขรายการ" เฉพาะใบขั้นบันทึกรับงานแล้ว -->
           <div class="form-card" id="sod-edit-card" style="display:none">
@@ -1531,6 +1532,8 @@
             <!-- ของในคลัง + รอบจัดส่ง/ของค้างส่ง (getSaleDeliveryPlan — ยิงขนานกับใบรายละเอียด) -->
             <div id="sod-delivery"></div>
           </div>
+          <!-- ★ ต้องอยู่หลังแผงที่มีตาราง — อยู่ก่อนแล้ว initViewFrames จะตรึงมันออกนอกกรอบเลื่อน (ตอนซ่อนอยู่สูง 0) เนื้อหายาวถูกตัดหาย -->
+          <div id="sod-pane-file" hidden><div id="sod-file"></div></div>
           <div id="sod-history"></div>
         </section>
 
@@ -5257,7 +5260,28 @@ function sodPreview(id){
      เปิดใบแล้วเจอคนละหน้ากับที่คาด คือสิ่งที่ทำให้คนไม่เชื่อหน้าจอ · ของที่ต้องไปดูบอกด้วยป้ายตัวเลข
      บนแท็บแทน (เห็นได้โดยไม่ต้องกดเข้าไปเช็ค) */
 let sodTabCur = 'items';
-function sodTab(t){
+/* ยุบ/กางกล่องให้เห็นการเคลื่อนที่ — กล่องหายวับทำให้ทั้งหน้ากระโดด (ผู้ใช้แจ้ง 19 ธ.ค. 2026)
+   ★ เล่นแม้เครื่องตั้ง "ลดการเคลื่อนไหว" ไว้: เครื่อง Windows ที่ปิดเอฟเฟกต์จะได้ค่านี้ แล้วเห็นหน้ากระโดดเหมือนเดิม · สั้น 0.3 วิ และมีไว้ให้ตาตามทัน ไม่ใช่ลูกเล่น */
+function sodSlide(el, show, instant){
+  if (!el) return;
+  const now = el.hidden ? 0 : el.getBoundingClientRect().height;   // อ่านก่อนยกเลิกของเดิม = กดรัวๆ แล้วไปต่อจากจุดที่ค้าง
+  if (el.getAnimations) el.getAnimations().forEach(a => a.cancel());
+  el._slide = null;
+  el.style.overflow = '';
+  el.hidden = false;
+  const to = show ? el.getBoundingClientRect().height : 0;
+  if (instant || !el.animate || Math.abs(to - now) < 1) { el.hidden = !show; return; }
+  el.style.overflow = 'hidden';
+  const a = el.animate([{ height: now + 'px', opacity: now ? 1 : 0 }, { height: to + 'px', opacity: show ? 1 : 0 }],
+    { duration: 320, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+  el._slide = a;
+  const done = () => { if (el._slide !== a) return; el._slide = null; el.hidden = !show; el.style.overflow = ''; a.cancel(); };
+  a.onfinish = done;
+  setTimeout(done, 450);   // หน้าที่ถูกเบราว์เซอร์หน่วงอาจไม่ยิง finish — ห้ามปล่อยกล่องค้างครึ่งทาง
+}
+/* instant = ตั้งสถานะตอนเปิดใบ (ไม่ใช่ผู้ใช้กดสลับ) ไม่ต้องเคลื่อนไหว */
+function sodTab(t, instant){
+  const prevTab = sodTabCur;
   sodTabCur = (t === 'ship' || t === 'file') ? t : 'items';
   document.querySelectorAll('#sod-tabbar .seg').forEach(b => {
     const on = b.dataset.t === sodTabCur;
@@ -5267,7 +5291,13 @@ function sodTab(t){
   const pi = document.getElementById('sod-pane-items'), ps = document.getElementById('sod-pane-ship'), pf = document.getElementById('sod-pane-file');
   if (pf) pf.hidden = sodTabCur !== 'file';
   /* ผังเอกสารมีแถบขั้นตอน/ประวัติของตัวเองครบแล้ว — ซ่อนการ์ดสถานะกับประวัติเดิมกันเห็นเรื่องเดียวสองรอบ */
-  ['sod-status-card', 'sod-history'].forEach(id => { const el = document.getElementById(id); if (el) el.hidden = sodTabCur === 'file'; });
+  sodSlide(document.getElementById('sod-status-card'), sodTabCur !== 'file', instant);
+  const hist = document.getElementById('sod-history');
+  if (hist) hist.hidden = sodTabCur === 'file';
+  const pane = sodTabCur === 'file' ? pf : sodTabCur === 'ship' ? ps : pi;
+  if (!instant && prevTab !== sodTabCur && pane && pane.animate) {
+    pane.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
+  }
   if (pi) pi.hidden = sodTabCur !== 'items';
   if (ps) ps.hidden = sodTabCur !== 'ship';
 }
@@ -5545,7 +5575,7 @@ async function openSaleOrderDetail(id, opts){
   document.getElementById('sod-status-card').innerHTML = '';
   document.getElementById('sod-delivery').innerHTML = '';
   /* เปิดใบไหนก็เริ่มที่รายการขายเสมอ (คาดเดาได้ > ฉลาด) · ผังเอกสารเป็นแท็บท้าย โหลดคู่ขนานไว้ก่อน กดแล้วเห็นเลย */
-  if (!reload) sodTab('items'); else sodTab(sodTabCur);
+  if (!reload) sodTab('items', true); else sodTab(sodTabCur, true);
   sodLoadFile(id);                                   // ยิงขนานกับใบรายละเอียด ไม่รอกัน
   sodTabBadge('');
   SOD_PLAN = null;
@@ -6903,7 +6933,7 @@ async function sedAddRow(it){
   }
 }
 async function openSodEdit(){
-  sodTab('items');                    // ฟอร์มแก้ไขอยู่ในแท็บรายการขาย — ไม่งั้นกดแล้วเหมือนไม่มีอะไรเกิดขึ้น
+  sodTab('items', true);              // ฟอร์มแก้ไขอยู่ในแท็บรายการขาย — ไม่งั้นกดแล้วเหมือนไม่มีอะไรเกิดขึ้น
   const o = SOD_DATA.order, card = document.getElementById('sod-edit-card');
   card.style.display = '';
   document.getElementById('sed-rows').innerHTML = ''; document.getElementById('sed-result').innerHTML = '';
