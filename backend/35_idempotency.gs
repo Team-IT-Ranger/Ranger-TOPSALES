@@ -26,7 +26,7 @@ var IDEMPOTENT_ACTIONS = {
   restockVan: 1, submitCount: 1,              // สต็อกรถ
   savePurchaseRequisition: 1, savePurchaseOrder: 1, receiveGoods: 1,
   createApBillFromGr: 1, createApBillManual: 1, payApBills: 1,
-  createArInvoice: 1, receiveArPayment: 1,
+  createArInvoice: 1, receiveArPayment: 1, receiveBillPayment: 1, syncBillMoney: 1,
   createTenant: 1, addCustomerAdmin: 1, addCustomer: 1,
   // คำขอเปิดร้าน: กดส่งซ้ำ = คิวมีคำขอร้านเดียวกันสองใบ แอดมินอนุมัติทั้งคู่ = ร้านซ้ำสองรหัส
   submitCustomerRequest: 1, approveCustomerRequest: 1,

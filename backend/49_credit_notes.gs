@@ -444,6 +444,8 @@ function _arAdjustNote(session, payload, K) {
       var left = _money((Number(iv.total) || 0) + newDebited - recv - newCredited);
       patch.status = left <= 0.009 ? (recv > 0.009 ? 'paid' : 'credited') : (recv > 0.009 ? 'partial' : 'open');
       centralUpdate('ar_invoices', iv.record_id, patch);
+      // ยอดที่ต้องจ่ายเปลี่ยน → สถานะการเงินบนบิลต้องเปลี่ยนตาม (66_bill_money.gs)
+      if (typeof _syncBillsOfInvoices === 'function') _syncBillsOfInvoices([{ inv: iv, amount: 0 }], session, { note: K.label + ' ' + noteNo });
     }
 
     /* ของขยับตามไหม — เฉพาะเมื่อคนออกใบสั่ง และเฉพาะใบที่รู้ว่าคลังไหน
@@ -660,6 +662,7 @@ function voidArAdjustNote(session, payload) {
       patch.status = left <= 0.009 ? (recv > 0.009 ? 'paid' : 'credited') : (recv > 0.009 ? 'partial' : 'open');
       if (String(iv.status) === 'void') delete patch.status;      // ใบที่ยกเลิกแล้วอย่าปลุกกลับมา
       centralUpdate('ar_invoices', iv.record_id, patch);
+      if (typeof _syncBillsOfInvoices === 'function') _syncBillsOfInvoices([{ inv: iv, amount: 0 }], session, { note: 'ยกเลิก' + K.label + ' ' + n[K.noField] });
     }
 
     // 3. ย้อนสต็อก เฉพาะใบที่เคยขยับของจริง

@@ -753,6 +753,28 @@
   .pill.off{ background:var(--grey-soft); color:var(--ink-faint); }
   .pill.info{ background:var(--blue-soft); color:var(--blue); }
   .sod-subbar{ flex-wrap:wrap; max-width:100%; }
+  /* แฟ้มบิล */
+  .sf-stages{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin-bottom:12px; }
+  .sf-stage{ border-radius:8px; padding:7px 6px; text-align:center; background:var(--grey-soft); color:var(--ink-faint); }
+  .sf-stage b{ display:block; font-weight:600; } .sf-stage span{ font-size:11px; }
+  .sf-stage.sf-done{ background:var(--green-soft); color:var(--green); }
+  .sf-stage.sf-now{ background:var(--amber-soft); color:var(--amber); }
+  .sf-stage.sf-off{ text-decoration:line-through; }
+  .sf-problem{ border:1px solid var(--amber); background:var(--amber-soft); border-radius:8px; padding:9px 12px; margin-bottom:10px; }
+  .sf-btns{ margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; }
+  .sf-next{ background:var(--blue-soft); border-radius:8px; padding:9px 12px; margin-bottom:12px; }
+  .sf-next-row{ display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:3px 0; font-weight:600; }
+  .sf-moneyrow{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .sf-money{ flex:1 1 120px; background:var(--ground); border:1px solid var(--border); border-radius:8px; padding:7px 10px; }
+  .sf-money span{ display:block; font-size:11px; color:var(--ink-soft); } .sf-money b{ font-size:17px; }
+  .sf-money.sf-owe{ background:var(--red-soft); color:var(--red); } .sf-money.sf-owe span{ color:var(--red); }
+  .sf-list{ overflow-x:auto; }
+  .sf-row{ display:grid; grid-template-columns:76px minmax(180px,1fr) minmax(140px,230px) 110px 64px; gap:10px; align-items:center; padding:6px 2px; border-top:1px solid var(--border); min-width:640px; }
+  .sf-row.sf-head{ border-top:0; font-size:11px; color:var(--ink-soft); }
+  .sf-row.sf-rcp{ grid-template-columns:76px 1fr 110px 80px; min-width:0; }
+  .sf-row.sf-void > span:not(:last-child){ text-decoration:line-through; color:var(--ink-faint); }
+  .sf-num{ text-align:right; } .sf-tick{ font-style:normal; color:var(--ink-faint); }
+  .sf-foot{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; border-top:1px solid var(--border); margin-top:10px; padding-top:10px; }
 
   /* ── การ์ด / ฟอร์ม / ปุ่ม ── */
   .panel,.form-card,.soon-panel{ border-radius:var(--r-card); box-shadow:var(--shadow-sm); }
@@ -1478,12 +1500,14 @@
                เหมือนกันแต่คนละความหมาย · แท็บบังคับให้ตอบตัวเองก่อนว่ากำลังดูเรื่องอะไรอยู่ -->
           <div class="sod-tabs">
             <div class="segtog" id="sod-tabbar" role="group" aria-label="เลือกหัวข้อของบิลนี้">
-              <button type="button" class="seg on" data-t="items" aria-pressed="true" onclick="sodTab('items')">รายการขาย</button>
+              <button type="button" class="seg on" data-t="file" aria-pressed="true" onclick="sodTab('file')">แฟ้มบิล</button>
+              <button type="button" class="seg" data-t="items" aria-pressed="false" onclick="sodTab('items')">รายการขาย</button>
               <button type="button" class="seg" data-t="ship" aria-pressed="false" onclick="sodTab('ship')">การจัดส่ง<span class="tabbadge" id="sod-tab-badge" hidden></span></button>
             </div>
             <span class="unit" id="sod-tab-note"></span>
           </div>
-          <div id="sod-pane-items">
+          <div id="sod-pane-file"><div id="sod-file"></div></div>
+          <div id="sod-pane-items" hidden>
           <!-- แก้ไขรายการหลังบันทึกรับงาน (editSalesOrderAdmin) — เปิดจากปุ่ม "แก้ไขรายการ" เฉพาะใบขั้นบันทึกรับงานแล้ว -->
           <div class="form-card" id="sod-edit-card" style="display:none">
             <h3>แก้ไขรายการในใบนี้</h3>
@@ -2574,7 +2598,7 @@ const baht = n => (parseFloat(n) || 0).toLocaleString('th-TH', {minimumFractionD
      3) action ที่สร้างของใหม่แนบ requestId ไปด้วย — เซิร์ฟเวอร์ทำครั้งเดียวต่อ id ถึงคำขอจะไปถึงสองรอบ
         (กรณีเน็ตหลุดหลังบันทึกสำเร็จแล้วผู้ใช้กดใหม่ — ชั้น 1-2 กันไม่ได้ ดู 35_idempotency.gs)
    เพิ่ม action ใหม่ที่เขียนข้อมูล = ใส่ใน MUTATING_ACTIONS ด้วยเสมอ ลืมแล้วไม่พัง แต่เสียการกันซ้ำเงียบๆ */
-const MUTATING_ACTIONS = new Set(['saveBlitzCampaign','saveBlitzTeam','saveBlitzMember','removeBlitzMember','issueBlitzTeamStock','returnBlitzTeamStock','recordSaleAdmin','cancelSalesOrderAdmin','updateSalesOrderStatus','ensureSaleDocNo','saveDeliveryRound','updateDeliveryRoundStatus','cancelDeliveryRound','saveDeliveryPlan','saveOrderShipTo','saveCustomerShipTo','setCustomerShipToActive',
+const MUTATING_ACTIONS = new Set(['saveBlitzCampaign','saveBlitzTeam','saveBlitzMember','removeBlitzMember','issueBlitzTeamStock','returnBlitzTeamStock','recordSaleAdmin','cancelSalesOrderAdmin','updateSalesOrderStatus','ensureSaleDocNo','saveDeliveryRound','receiveBillPayment','voidArReceipt','syncBillMoney','updateDeliveryRoundStatus','cancelDeliveryRound','saveDeliveryPlan','saveOrderShipTo','saveCustomerShipTo','setCustomerShipToActive',
   'addCustomerAdmin','updateCustomerAdmin','addCustomerGroup','addProduct','updateProduct','uploadProductImage',
   'createPriceList','clonePriceList','savePriceListLine','deletePriceListLine','savePriceListBillPromos',
   'setPriceListStatus','deletePriceList','importExpressProducts','importExpressCustomers',
@@ -2603,7 +2627,7 @@ const MUTATING_ACTIONS = new Set(['saveBlitzCampaign','saveBlitzTeam','saveBlitz
   'backfillUserAffiliations','backfillGrJournals','cancelPurchaseRequisition','cancelGoodsReceipt','saveGlAccount','postManualJournal']);
 // action ที่ "สร้างของใหม่" — ต้องแนบ requestId (ต้องตรงกับ IDEMPOTENT_ACTIONS ฝั่ง backend)
 const IDEMPOTENT_ACTIONS = new Set(['recordSaleAdmin','savePurchaseRequisition','savePurchaseOrder','receiveGoods',
-  'createApBillFromGr','createApBillManual','payApBills','createArInvoice','receiveArPayment','createTenant','addCustomerAdmin',
+  'createApBillFromGr','createApBillManual','payApBills','createArInvoice','receiveArPayment','receiveBillPayment','syncBillMoney','createTenant','addCustomerAdmin',
   'importExternalSalesInvoices','confirmExternalGoodsReceipt','approveCustomerRequest']);
 const INFLIGHT = new Set();
 const newRequestId = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
@@ -5234,13 +5258,16 @@ function sodPreview(id){
      บนแท็บแทน (เห็นได้โดยไม่ต้องกดเข้าไปเช็ค) */
 let sodTabCur = 'items';
 function sodTab(t){
-  sodTabCur = (t === 'ship') ? 'ship' : 'items';
+  sodTabCur = (t === 'ship' || t === 'items') ? t : 'file';
   document.querySelectorAll('#sod-tabbar .seg').forEach(b => {
     const on = b.dataset.t === sodTabCur;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
-  const pi = document.getElementById('sod-pane-items'), ps = document.getElementById('sod-pane-ship');
+  const pi = document.getElementById('sod-pane-items'), ps = document.getElementById('sod-pane-ship'), pf = document.getElementById('sod-pane-file');
+  if (pf) pf.hidden = sodTabCur !== 'file';
+  /* แฟ้มบิลมีแถบขั้นตอน/ประวัติของตัวเองครบแล้ว — ซ่อนการ์ดสถานะกับประวัติเดิมกันเห็นเรื่องเดียวสองรอบ */
+  ['sod-status-card', 'sod-history'].forEach(id => { const el = document.getElementById(id); if (el) el.hidden = sodTabCur === 'file'; });
   if (pi) pi.hidden = sodTabCur !== 'items';
   if (ps) ps.hidden = sodTabCur !== 'ship';
 }
@@ -5255,6 +5282,195 @@ function sodTabBadge(txt, calm, note){
 function sodShipNote(html){
   const box = document.getElementById('sod-delivery');
   if (box) box.innerHTML = '<div class="form-card"><p class="form-hint" style="margin:0">' + html + '</p></div>';
+}
+
+/* ══════════ แฟ้มบิล + รับเงินชุดเดียว (getSalesOrderFile · 66/67 · 19 ธ.ค. 2026) ══════════
+   แท็บแรกของหน้าบิล: อยู่ขั้นไหน · ต้องทำอะไรต่อ · ค้างเงินเท่าไร · ออกเอกสารอะไรแล้ว
+   ★ ใช้กล่อง grid ไม่ใช้ <table> โดยตั้งใจ — ตารางจะโดนตัวเรียง/ตัวสลับคอลัมน์กลางมาสลับลำดับเหตุการณ์ */
+let SOD_FILE = null, SOD_FILE_STALE = false;
+const sodFileKey = id => 'sodfile_' + id;
+async function sodLoadFile(id){
+  const box = document.getElementById('sod-file');
+  if (!box) return;
+  const snap = listSnapLoad(sodFileKey(id));
+  if (snap && snap[0] && snap[0].order) { SOD_FILE = snap[0]; SOD_FILE_STALE = true; renderSaleFile(); }
+  else { SOD_FILE = null; box.innerHTML = '<div class="form-card">' + tnkWait(120, 'กำลังเปิดแฟ้มบิล…', 56) + '</div>'; }
+  const r = await callApi('getSalesOrderFile', { id });
+  if (String(currentSaleOrderId) !== String(id)) return;
+  if (!r.success) { SOD_FILE = null; box.innerHTML = '<div class="form-card"><p class="form-hint" style="margin:0">เปิดแฟ้มบิลไม่ได้: ' + esc(r.message) + '</p></div>'; return; }
+  SOD_FILE = r; SOD_FILE_STALE = false;
+  listSnapSave(sodFileKey(id), [r]);
+  renderSaleFile();
+}
+/* ข้อมูลเงินเก่าห้ามเอาไปกดต่อ — วาดจากของที่จำไว้ได้ แต่ปุ่มที่ขยับเงินรอของสด */
+function sodFileReady(){
+  if (!SOD_FILE || SOD_FILE_STALE) { toast('รอแฟ้มบิลอัปเดตสักครู่', true); return false; }
+  return true;
+}
+function sodReloadBill(){
+  sodSnapDrop(currentSaleOrderId);
+  openSaleOrderDetail(currentSaleOrderId, { keepTab: true });
+}
+function renderSaleFile(){
+  const box = document.getElementById('sod-file'), f = SOD_FILE;
+  if (!box || !f) return;
+  const o = f.order, m = f.money, acc = canEdit('accounting'), off = SOD_FILE_STALE ? ' disabled' : '';
+  const stages = '<div class="sf-stages">' + f.stages.map((s, i) =>
+    '<div class="sf-stage sf-' + s.state + '"><b>' + (s.state === 'done' ? '✓ ' : (i + 1) + '. ') + esc(s.label) + '</b><span>' + esc(s.note) + '</span></div>').join('') + '</div>';
+  const problems = f.problems.map(p => {
+    let btns = '';
+    if (p.kind === 'surplus') btns = acc
+      ? '<button class="btn btn-sm btn-primary"' + off + ' onclick="openBillPostReceipt()">เงินรับจริง — ออกใบรับเงิน…</button> ' +
+        '<button class="btn btn-sm"' + off + ' onclick="billUseReceipts()">บันทึกบนบิลผิด — ปรับให้ตรงใบรับเงิน</button>'
+      : '<span class="unit">ให้ฝ่ายบัญชีเป็นคนจัดการ</span>';
+    if (p.kind === 'behind') btns = acc ? '<button class="btn btn-sm"' + off + ' onclick="billUseReceipts()">ปรับยอดบนบิลให้ตรง</button>' : '';
+    return '<div class="sf-problem"><div>⚠ ' + esc(p.text) + '</div>' + (btns ? '<div class="sf-btns">' + btns + '</div>' : '') + '</div>';
+  }).join('');
+  const nextBtn = n => {
+    if (!n.action) return '';
+    if (n.action === 'receive') return acc ? '<button class="btn btn-sm btn-primary"' + off + ' onclick="openBillReceive()">' + esc(n.label) + '</button>' : '<span class="unit">ฝ่ายบัญชีเป็นคนรับเงิน</span>';
+    if (n.action === 'round') return '<button class="btn btn-sm btn-primary" onclick="sodGoRound(' + Number(n.roundId) + ')">' + esc(n.label) + '</button>';
+    return '<button class="btn btn-sm btn-primary" onclick="sodTab(\'' + (n.action === 'ship' ? 'ship' : 'items') + '\')">' + esc(n.label) + '</button>';
+  };
+  const next = '<div class="sf-next"><div class="unit">ต้องทำต่อ</div>' +
+    f.next.map(n => '<div class="sf-next-row"><span>' + esc(n.text) + '</span>' + nextBtn(n) + '</div>').join('') + '</div>';
+  const card = (label, val, cls) => '<div class="sf-money' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><b>฿' + baht(val) + '</b></div>';
+  const money = '<div class="sf-moneyrow">' + card('ยอดบิล', m.total) +
+    (m.credited > 0 ? card('ลดหนี้', m.credited) : '') + (m.debited > 0 ? card('เพิ่มหนี้', m.debited) : '') +
+    card('รับเงินแล้ว', m.received) +
+    (m.hasInvoices ? card('ค้างตามใบแจ้งหนี้', m.outstanding, m.outstanding > 0 ? 'sf-owe' : '') : (o.isCredit ? card('ค้างชำระ', m.outstanding, m.outstanding > 0 ? 'sf-owe' : '') : '')) +
+    (m.hasInvoices && m.uninvoiced > 0.009 ? card('ยังไม่ออกใบแจ้งหนี้', m.uninvoiced) : '') + '</div>';
+  const rowBtn = r => {
+    if (r.kind === 'receipt' && !r.voided && acc) return '<button class="btn btn-sm btn-ghost"' + off + ' onclick="billVoidReceipt(' + Number(r.id) + ',\'' + esc(r.docs[0] ? r.docs[0].no : '') + '\')">ยกเลิก</button>';
+    if ((r.kind === 'credit' || r.kind === 'debit') && !r.voided && canView('accounting')) return '<button class="btn btn-sm btn-ghost" onclick="printAdjustNoteById(' + Number(r.id) + ',\'' + r.kind + '\')">พิมพ์</button>';
+    if (r.kind === 'round') return '<button class="btn btn-sm btn-ghost" onclick="sodGoRound(' + Number(r.roundId) + ')">เปิด</button>';
+    return '';
+  };
+  const list = '<div class="sf-list"><div class="sf-row sf-head"><span>วันที่</span><span>เกิดอะไรขึ้น</span><span>เลขเอกสาร</span><span class="sf-num">ยอด</span><span></span></div>' +
+    f.rows.map(r => '<div class="sf-row' + (r.voided ? ' sf-void' : '') + '"><span class="mono-data">' + esc(docDateTh(r.date)) + '</span>' +
+      '<span style="padding-left:' + (r.level * 18) + 'px">' + (r.level ? '<i class="sf-tick">↳</i> ' : '') + esc(r.title) +
+        (r.by ? ' <span class="unit">โดย ' + esc(r.by) + '</span>' : '') + (r.note ? ' <span class="unit">· ' + esc(r.note) + '</span>' : '') + '</span>' +
+      '<span class="mono-data">' + r.docs.map(d => esc(d.no)).join(' · ') + '</span>' +
+      '<span class="mono-data sf-num">' + (r.amount === null || r.amount === undefined ? '' : (r.amount < 0 ? '−฿' + baht(-r.amount) : '฿' + baht(r.amount))) + '</span>' +
+      '<span>' + rowBtn(r) + '</span></div>').join('') + '</div>';
+  const shippedSome = ['ready_to_ship', 'delivering', 'completed'].indexOf(o.status) !== -1;
+  const foot = [];
+  if (m.hasInvoices && m.outstanding > 0.009 && acc) foot.push('<button class="btn btn-sm btn-primary"' + off + ' onclick="openBillReceive()">รับชำระเงิน</button>');
+  if (!m.hasInvoices && o.paymentStatus !== 'paid' && o.status !== 'cancelled') foot.push('<button class="btn btn-sm" onclick="sodTab(\'items\')">บันทึกรับเงิน</button>');
+  if (shippedSome && canEdit('sales')) foot.push('<button class="btn btn-sm" onclick="openGoodsReturnForm(' + Number(o.id) + ')">ร้านคืนของ…</button>');
+  if (f.canCancel && canEdit('sales')) foot.push('<button class="btn btn-sm" onclick="cancelSaleOrderUI()">ยกเลิกบิลนี้</button>');
+  const hints = [];
+  if (o.status !== 'cancelled' && m.hasInvoices) hints.push('ออกใบแจ้งหนี้แล้ว — ยกเลิกบิลไม่ได้ ถ้าต้องลดยอดใช้เมนู งานขาย → ใบลดหนี้ / เพิ่มหนี้');
+  box.innerHTML = '<div class="form-card sf-card">' +
+    (SOD_FILE_STALE ? '<div class="unit">กำลังอัปเดต… (ปุ่มที่ขยับเงินรอข้อมูลล่าสุด)</div>' : '') +
+    stages + problems + next + money + list +
+    (foot.length || hints.length ? '<div class="sf-foot">' + foot.join(' ') + hints.map(h => '<span class="unit">' + esc(h) + '</span>').join('') +
+      '<button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="openHelpArticle(\'sales-cancel\')">คู่มือการยกเลิก</button></div>' : '') +
+    '</div>';
+}
+const docDateTh = d => {
+  const x = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || ''));
+  return x ? x[3] + '/' + x[2] + '/' + String(Number(x[1]) + 543).slice(-2) : (d || '-');
+};
+function sodGoRound(roundId){
+  sodSub = roundId; sodSubOrder = currentSaleOrderId;
+  sodTab('ship');
+  if (SOD_PLAN) renderSaleDelivery(SOD_PLAN);
+}
+
+/* ── รับชำระจากหน้าบิล (บิลที่ตั้งหนี้แล้ว) = ออกใบรับเงิน ── */
+const RCV_METHODS = '<option value="transfer">เงินโอน</option><option value="cash">เงินสด</option><option value="cheque">เช็ค</option>';
+async function openBillReceive(){
+  if (!SOD_FILE || SOD_FILE_STALE) {
+    const tok = plModalWait('รับชำระเงิน', 'กำลังดูยอดค้างล่าสุด…');
+    const r = await callApi('getSalesOrderFile', { id: currentSaleOrderId });
+    if (plModalStale(tok)) return;
+    if (!r.success) { plModalClose(); toast(r.message, true); return; }
+    SOD_FILE = r; SOD_FILE_STALE = false; renderSaleFile();
+  }
+  const f = SOD_FILE, owe = f.money.outstanding;
+  if (!(owe > 0.009)) { plModalClose(); toast('บิลนี้ไม่มียอดค้างตามใบแจ้งหนี้', true); return; }
+  plModal('<h3>รับชำระเงิน — ' + esc(f.order.code) + '</h3>' +
+    '<p class="form-hint">' + esc(f.order.customer) + ' · ค้างตามใบแจ้งหนี้ <b>฿' + baht(owe) + '</b> · ระบบออกใบรับเงิน ลงบัญชี และอัปเดตบิลให้</p>' +
+    '<div class="form-grid">' + plField('รับครั้งนี้ (บาท)', '<input type="number" id="br-amt" min="0.01" step="0.01" max="' + owe + '" value="' + owe + '">') +
+      plField('วันที่รับ', '<input type="date" id="br-date" value="' + localToday() + '">') +
+      plField('วิธีรับ', '<select id="br-method">' + RCV_METHODS + '</select>') + '</div>' +
+    plField('หมายเหตุ', '<input id="br-note">') +
+    plModalActions('submitBillReceive()', 'บันทึกรับชำระ'));
+}
+/* วันที่ตามเวลาเครื่อง — toISOString() เป็น UTC ตอนเช้าไทยจะได้เมื่อวาน */
+const localToday = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+function submitBillReceive(){ return plBusy(async () => {
+  const amount = Number(document.getElementById('br-amt').value) || 0;
+  if (!(amount > 0)) return plModalErr('ใส่ยอดที่รับ');
+  const r = await callApi('receiveBillPayment', { id: currentSaleOrderId, amount,
+    receiptDate: document.getElementById('br-date').value, method: document.getElementById('br-method').value,
+    note: document.getElementById('br-note').value.trim() });
+  if (!r.success) return plModalErr(r.message);
+  plModalClose(); toast(r.message);
+  if (r.warning) alert('⚠️ ' + r.warning);
+  listSnapDrop('arinvoices'); arCache = [];
+  sodReloadBill();
+}); }
+function openBillPostReceipt(){
+  if (!sodFileReady()) return;
+  const f = SOD_FILE, amt = Math.min(f.money.surplus, f.money.outstanding);
+  plModal('<h3>ออกใบรับเงินให้ยอดที่บันทึกไว้บนบิล</h3>' +
+    '<p class="form-hint">จะออกใบรับเงิน <b>฿' + baht(amt) + '</b> ลงบัญชีและตัดลูกหนี้ · <b>ถ้าฝ่ายบัญชีลงเงินก้อนนี้ด้วยมือนอกระบบไปแล้ว อย่ากด</b> (จะนับซ้ำ)</p>' +
+    '<div class="form-grid">' + plField('วันที่รับเงินจริง', '<input type="date" id="bp-date" value="' + localToday() + '">') +
+      plField('วิธีรับ', '<select id="bp-method">' + RCV_METHODS + '</select>') + '</div>' +
+    plModalActions('submitBillPostReceipt()', 'ออกใบรับเงิน'));
+}
+function submitBillPostReceipt(){ return plBusy(async () => {
+  const r = await callApi('syncBillMoney', { id: currentSaleOrderId, mode: 'postReceipt',
+    receiptDate: document.getElementById('bp-date').value, method: document.getElementById('bp-method').value });
+  if (!r.success) return plModalErr(r.message);
+  plModalClose(); toast(r.message); sodReloadBill();
+}); }
+async function billUseReceipts(){
+  if (!sodFileReady()) return;
+  const m = SOD_FILE.money;
+  if (!confirm('ปรับยอด "รับแล้ว" บนบิลเป็น ฿' + baht(m.received) + ' ตามใบรับเงิน?\n(ไม่ลงบัญชีใดๆ — ใช้เมื่อยอดบนบิลบันทึกผิด)')) return;
+  const r = await callApi('syncBillMoney', { id: currentSaleOrderId, mode: 'useReceipts' });
+  if (!r.success) { toast(r.message, true); return; }
+  toast(r.message); sodReloadBill();
+}
+async function billVoidReceipt(id, no){
+  if (!sodFileReady()) return;
+  const reason = prompt('ยกเลิกใบรับเงิน ' + no + '\nระบบจะกลับรายการบัญชี และยอดค้างกับบิลจะกลับเป็นก่อนรับ\n\nเหตุผล:', '');
+  if (reason === null) return;
+  if (!reason.trim()) { toast('ต้องระบุเหตุผล', true); return; }
+  const r = await callApi('voidArReceipt', { id, reason: reason.trim() });
+  if (!r.success) { toast(r.message, true); return; }
+  toast(r.message);
+  if (r.warning) alert('⚠️ ' + r.warning);
+  listSnapDrop('arinvoices'); arCache = [];
+  sodReloadBill();
+}
+/* หน้าลูกหนี้: ใบรับเงินของใบแจ้งหนี้ (รวมใบที่กรอกเองซึ่งไม่มีบิลให้เปิดแฟ้ม) */
+async function openArReceipts(invoiceId){
+  const tok = plModalWait('ใบรับเงิน', 'กำลังโหลด…');
+  const r = await callApi('listArReceipts', { invoiceId });
+  if (plModalStale(tok)) return;
+  if (!r.success) { plModalClose(); toast(r.message, true); return; }
+  const acc = canEdit('accounting');
+  plModal('<h3>ใบรับเงินของใบแจ้งหนี้นี้</h3>' +
+    (r.data.length ? r.data.map(x => '<div class="sf-row sf-rcp' + (x.status === 'voided' ? ' sf-void' : '') + '"><span class="mono-data">' + esc(docDateTh(x.date)) + '</span>' +
+      '<span class="mono-data">' + esc(x.receiptNo) + (x.voidReason ? ' <span class="unit">ยกเลิก: ' + esc(x.voidReason) + '</span>' : '') + '</span>' +
+      '<span class="mono-data sf-num">฿' + baht(x.amount) + '</span>' +
+      '<span>' + (x.status !== 'voided' && acc ? '<button class="btn btn-sm" onclick="arVoidReceipt(' + Number(x.id) + ',' + Number(invoiceId) + ',\'' + esc(x.receiptNo) + '\')">ยกเลิก</button>' : '') + '</span></div>').join('')
+    : '<p class="form-hint">ยังไม่มีใบรับเงิน</p>') +
+    '<div class="form-actions"><button class="btn" onclick="plModalClose()">ปิด</button></div>');
+}
+async function arVoidReceipt(id, invoiceId, no){
+  const reason = prompt('ยกเลิกใบรับเงิน ' + no + '\nระบบจะกลับรายการบัญชี และคืนยอดค้าง\n\nเหตุผล:', '');
+  if (reason === null) return;
+  if (!reason.trim()) { toast('ต้องระบุเหตุผล', true); return; }
+  const r = await callApi('voidArReceipt', { id, reason: reason.trim() });
+  if (!r.success) { toast(r.message, true); return; }
+  plModalClose(); toast(r.message);
+  if (r.warning) alert('⚠️ ' + r.warning);
+  loadArInvoices();
 }
 
 /* ══════════ โหลดบิลล่วงหน้าตอนเมาส์ค้างบนการ์ด/แถว (15 ต.ค. 2026) ══════════
@@ -5318,15 +5534,19 @@ function sodWirePrefetch(){
    ★ ของที่จำไว้ต้องถูกทิ้งทุกครั้งที่ "เราเป็นคนแก้ใบนั้นเอง" (sodSnapDrop) ไม่งั้นผู้ใช้กดเปลี่ยนสถานะ
      แล้วเห็นสถานะเดิมค้างอยู่หลายวินาที → นึกว่าไม่ติด แล้วกดซ้ำ (บทเรียนเดิมจากหน้ารายการ) */
 const sodSnapKey = id => 'sodetail_' + id;
-function sodSnapDrop(id){ listSnapDrop(sodSnapKey(id)); SOD_PRE.delete(String(id)); }
+function sodSnapDrop(id){ listSnapDrop(sodSnapKey(id)); listSnapDrop(sodFileKey(id)); SOD_PRE.delete(String(id)); }
 async function openSaleOrderDetail(id, opts){
+  /* โหลดใบเดิมซ้ำ (หลังกดเปลี่ยนอะไรสักอย่างในหน้านี้) ต้องอยู่แท็บเดิม — เปิดใบใหม่ค่อยเริ่มที่แฟ้มบิล */
+  const sodViewEl = document.getElementById('view-saleorderdetail');
+  const reload = !!(opts && opts.keepTab) || !!(sodViewEl && sodViewEl.classList.contains('active') && String(sodShowingId) === String(id));
   currentSaleOrderId = id;
   _switchProductView('view-saleorderdetail', 'บิลขาย');
   document.getElementById('sod-actions').innerHTML = '';
   document.getElementById('sod-status-card').innerHTML = '';
   document.getElementById('sod-delivery').innerHTML = '';
-  /* เปิดใบไหนก็เริ่มที่รายการขายเสมอ (คาดเดาได้ > ฉลาด) · ยกเว้นโหลดซ้ำหลังกดเลื่อนสถานะของครั้งส่ง (keepTab) — ไม่งั้นกดแล้วเด้งออกจากแท็บที่กำลังทำงานอยู่ */
-  if (!(opts && opts.keepTab)) sodTab('items');
+  /* เปิดใบไหนก็เริ่มที่แฟ้มบิลเสมอ (19 ธ.ค. 2026 — เดิมเริ่มที่รายการขาย) คาดเดาได้ > ฉลาด */
+  if (!reload) sodTab('file'); else sodTab(sodTabCur);
+  sodLoadFile(id);                                   // ยิงขนานกับใบรายละเอียด ไม่รอกัน
   sodTabBadge('');
   SOD_PLAN = null;
   document.getElementById('sod-history').innerHTML = '';
@@ -6104,7 +6324,11 @@ function renderSaleOrderStatusCard(r){
     '<button class="btn btn-sm '+(n.code === 'rejected' ? '' : 'btn-primary')+'" onclick="setSaleOrderStatus(\''+n.code+'\')">'+esc(n.label)+'</button>').join(' ') +
     (back.length ? ' <button class="btn btn-sm btn-ghost" title="กดผิดขั้น — ย้อนกลับไปขั้น: '+esc(back[0].label)+'" onclick="askSaleOrderBack(\''+back[0].code+'\',\''+esc(back[0].label)+'\')">↩ ย้อนขั้น</button>' : '');
   const outstanding = Math.max(0, (o.total || 0) - (o.paidAmount || 0));
-  const payBtns = o.paymentStatus === 'paid'
+  /* ★ บิลที่ตั้งหนี้แล้ว เงินต้องเป็นใบรับเงิน (backend กั้นการแก้ตัวเลขตรงๆ) */
+  const payBtns = o.arInvoiceId
+    ? (o.paymentStatus !== 'paid' && canEdit('accounting') ? '<button class="btn btn-sm btn-primary" onclick="openBillReceive()">รับชำระ…</button> ' : '') +
+      '<button class="btn btn-sm" onclick="sodTab(\'file\')">ดูใบรับเงิน / ยกเลิก</button>'
+    : o.paymentStatus === 'paid'
     ? '<button class="btn btn-sm" onclick="setSaleOrderPayment(0)">ยกเลิกการรับชำระ</button>'
     : '<button class="btn btn-sm btn-primary" onclick="setSaleOrderPaidFull()">รับชำระครบ ฿'+baht(outstanding)+'</button> ' +
       '<button class="btn btn-sm" onclick="askSaleOrderPartial()">รับชำระบางส่วน…</button>';
@@ -10956,6 +11180,7 @@ function renderArInvoices(){
       ((Number(iv.total) + Number(iv.debitedAmount || 0) - Number(iv.creditedAmount || 0)) > 0.009 && iv.status !== 'void'
         ? '<button class="btn btn-sm" onclick="openCreditNoteForm('+iv.id+')">ใบลดหนี้</button> ' : '') +
       (iv.status !== 'void' ? '<button class="btn btn-sm" onclick="openDebitNoteForm('+iv.id+')">ใบเพิ่มหนี้</button>' : '') +
+      (Number(iv.receivedAmount) > 0 ? ' <button class="btn btn-sm" onclick="openArReceipts('+iv.id+')">ใบรับเงิน</button>' : '') +
     '</td></tr>').join(''), 11, 'ยังไม่มีใบแจ้งหนี้ลูกหนี้');
 }
 /* ══════════ ใบรับคืนสินค้า — 16 ต.ค. 2026 ══════════
@@ -11115,6 +11340,7 @@ async function grnSave(){
   if (!r.success) { plModalErr(r.message); return; }
   plModalClose();
   toast(r.message);
+  if (document.getElementById('view-saleorderdetail').classList.contains('active')) sodReloadBill();   // เปิดจากแฟ้มบิล — ใบรับคืนต้องขึ้นในแฟ้มทันที
   printGoodsReturn(r.returnId);      // คนขับรถ/ลูกค้าต้องได้เอกสารทันที
   listSnapDrop('goodsreturns'); grnCache = []; loadGoodsReturns();
 }
@@ -12217,7 +12443,7 @@ function submitArReceive(){ return plBusy(async () => {
     receiptDate: document.getElementById('arr-date').value, method: document.getElementById('arr-method').value,
     note: document.getElementById('arr-note').value.trim(), allocations });
   if (!r.success) return plModalErr(r.message);
-  plModalClose(); toast(r.message); loadArInvoices();
+  plModalClose(); toast(r.message); if (r.warning) alert('⚠️ ' + r.warning); loadArInvoices();
 }); }
 async function openArAging(){
   const card = document.getElementById('ar-aging-card');

@@ -2078,5 +2078,116 @@ console.log('\n── ยอดขายก่อนภาษี ──');
     [row.exVat, row.vat, row.exempt, row.total], [1500, 35, 1000, 1535]);
 }
 
+/* ═══════════════ เงินของบิล = ชุดเดียว + แฟ้มบิล (66_bill_money.gs · 67_bill_file.gs · 19 ธ.ค. 2026) ═══════════════ */
+console.log('\n── เงินของบิลชุดเดียว + แฟ้มบิล ──');
+{
+  ctx.tenantSheet = (t, n) => tenantSheets[n];
+  ctx.tenantAppend = (t, n, o) => append(tenantSheets[n], o);
+  ctx.tenantNextId = (t, n) => objs(tenantSheets[n]).reduce((m, o) => Math.max(m, parseInt(o.record_id) || 0), 0) + 1;
+  ctx.ensureTenantSheetsCurrent = () => {};
+  ctx.centralEnsureColumns = () => {};
+  ctx._adminRoleLabel = () => 'บัญชี';
+  ['66_bill_money.gs', '67_bill_file.gs'].forEach(f => vm.runInContext(B(f), ctx, { filename: f }));
+
+  const P = { tenantId: 'T1' };
+  const mk = (id, total, extra) => append(tenantSheets.sales_orders, Object.assign({ record_id: id, order_code: 'SO-M' + id, customer_id: 500,
+    payment_method: 'credit_term', status: 'completed', fulfillment_type: 'office_delivery', created_at: '2026-09-20 09:00:00', sale_date: '2026-09-20',
+    total: total, subtotal_ex_vat: Math.round(total / 1.07 * 100) / 100, vat_amount: Math.round((total - total / 1.07) * 100) / 100, apply_vat: 'TRUE', vat_rate: 0.07 }, extra || {}));
+  const order = id => objs(tenantSheets.sales_orders).find(o => String(o.record_id) === String(id));
+  const inv = id => objs(sheets.ar_invoices).find(o => String(o.record_id) === String(id));
+  const invoiceFor = id => ctx.createArInvoice(FIN, { tenantId: 'T1', salesOrderId: id, invoiceDate: '2026-09-23' });
+  const money = o => [Number(o.paid_amount) || 0, o.payment_status || 'unpaid'];
+  const file = id => ctx.getSalesOrderFile(FIN, { id, tenantId: 'T1' });
+
+  mk(9401, 10700);
+  let r = invoiceFor(9401); ok('ตั้งหนี้บิลเครดิต', r); const IV = r.invoiceId;
+
+  fails('★ บิลที่ตั้งหนี้แล้ว: ปุ่มสถานะการเงินบนบิลแก้ตัวเลขเฉยๆ ไม่ได้อีก',
+    ctx.updateSalesOrderStatus(FIN, { id: 9401, tenantId: 'T1', paymentStatus: 'paid' }), /ใบรับเงิน|รับชำระ/);
+  fails('  ไม่มีสิทธิ์บัญชี รับชำระจากหน้าบิลไม่ได้', ctx.receiveBillPayment(NOPERM, { id: 9401, tenantId: 'T1', amount: 100, method: 'cash' }));
+  fails('  รับเกินยอดค้าง → ปฏิเสธ', ctx.receiveBillPayment(FIN, { id: 9401, tenantId: 'T1', amount: 20000, method: 'cash' }), /ไม่เกิน/);
+
+  const journalsBefore = objs(sheets.gl_journals).length;
+  r = ctx.receiveBillPayment(FIN, { id: 9401, tenantId: 'T1', amount: 4000, method: 'transfer', receiptDate: '2026-09-24' });
+  ok('★ รับชำระจากหน้าบิล = ออกใบรับเงิน', r); const RC1 = r.receiptId;
+  eq('  ลดลูกหนี้ + บิลขึ้นบางส่วน + ลงบัญชีหนึ่งใบ',
+    [Number(inv(IV).received_amount), money(order(9401)), objs(sheets.gl_journals).length - journalsBefore, !!order(9401).receipt_no], [4000, [4000, 'partial'], 1, true]);
+
+  r = ctx.receiveArPayment(FIN, { customerId: 500, receiptDate: '2026-09-25', method: 'cash', allocations: [{ invoiceId: IV, amount: 6700 }] });
+  ok('★ รับชำระจากหน้าลูกหนี้ก็กลับมาอัปเดตบิล', r); const RC2 = r.receiptId;
+  eq('  บิลขึ้นชำระครบ', money(order(9401)), [10700, 'paid']);
+
+  fails('ยกเลิกใบรับเงินต้องมีเหตุผล', ctx.voidArReceipt(FIN, { id: RC2, tenantId: 'T1' }), /เหตุผล/);
+  fails('กลับรายการใบสำคัญของใบรับเงินตรงๆ ไม่ได้ (บิลจะค้างว่าจ่ายแล้ว)',
+    ctx.voidJournal(FIN, { id: objs(sheets.ar_receipts).find(x => String(x.record_id) === String(RC2)).journal_id }), /ยกเลิกใบรับเงิน/);
+  ok('★ ยกเลิกใบรับเงิน', ctx.voidArReceipt(FIN, { id: RC2, tenantId: 'T1', reason: 'บันทึกผิดร้าน' }));
+  eq('  ลูกหนี้กับบิลย้อนกลับเป็นก่อนรับ',
+    [Number(inv(IV).received_amount), inv(IV).status, money(order(9401))], [4000, 'partial', [4000, 'partial']]);
+  fails('ยกเลิกซ้ำไม่ได้', ctx.voidArReceipt(FIN, { id: RC2, tenantId: 'T1', reason: 'อีกที' }), /ไปแล้ว/);
+  eq('ใบรับเงินที่ยกเลิกยังอยู่ (ไม่ลบ) พร้อมเหตุผล',
+    objs(sheets.ar_receipts).filter(x => String(x.record_id) === String(RC2)).map(x => [x.status, x.void_reason]), [['voided', 'บันทึกผิดร้าน']]);
+  eq('  งบทดลองยังดุล', (t => Math.abs(t.totalDebit - t.totalCredit) < 0.005)(ctx.getTrialBalance(FIN, {})), true);
+  ok('  ยกเลิกใบแรกด้วย', ctx.voidArReceipt(FIN, { id: RC1, tenantId: 'T1', reason: 'เช็คเด้ง' }));
+  eq('  บิลกลับเป็นยังไม่ชำระ', money(order(9401)), [0, 'unpaid']);
+
+  // ลดหนี้เปลี่ยนยอดที่ต้องจ่าย → สถานะบนบิลต้องตาม
+  ok('รับ 10000', ctx.receiveBillPayment(FIN, { id: 9401, tenantId: 'T1', amount: 10000, method: 'cash', receiptDate: '2026-09-26' }));
+  r = ctx.createArCreditNote(FIN, { invoiceId: IV, reasonCode: 'price', reason: 'คิดราคาผิด', creditDate: '2026-09-27', returnStock: false,
+    lines: [{ productId: '20', qty: 1, unitPrice: 700, taxStatus: 'vat' }] });
+  ok('ลดหนี้ 700', r); const CN = r.noteId || r.creditNoteId;
+  eq('★ ลดหนี้แล้วยอดครบพอดี บิลขึ้นชำระครบเอง', money(order(9401)), [10000, 'paid']);
+
+  let f = file(9401);
+  ok('เปิดแฟ้มบิล', f);
+  eq('  ยอดเงินในแฟ้ม', [f.money.total, f.money.credited, f.money.received, f.money.outstanding], [10700, 700, 10000, 0]);
+  eq('  ห้าขั้น: สั่งขาย/ส่งของ/เก็บเงิน เสร็จ', f.stages.filter(s => ['sale', 'ship', 'money'].indexOf(s.key) !== -1).map(s => s.state), ['done', 'done', 'done']);
+  eq('  ยังไม่มีใบกำกับภาษี = ยังไม่ปิดบิล และบอกให้ออกเลข', [f.stages.find(s => s.key === 'close').state, f.next.some(n => /ใบกำกับภาษี/.test(n.text))], ['wait', true]);
+  eq('  เรียงตามวันที่บนเอกสาร', f.rows.map(x => x.date).join(), f.rows.map(x => x.date).slice().sort().join());
+  eq('  เอกสารครบ: บิล ใบแจ้งหนี้ ใบลดหนี้ ใบรับเงิน (รวมที่ยกเลิก)',
+    ['order', 'invoice', 'credit', 'receipt'].map(k => f.rows.filter(x => x.kind === k).length), [1, 1, 1, 3]);
+  eq('  ใบรับเงินที่ยกเลิกถูกขีด', f.rows.filter(x => x.kind === 'receipt' && x.voided).length, 2);
+  eq('  ยกเลิกบิลไม่ได้เพราะตั้งหนี้แล้ว', f.canCancel, false);
+
+  // ยกเลิกใบลดหนี้ → บิลกลับเป็นค้าง
+  ok('ยกเลิกใบลดหนี้', ctx.voidArAdjustNote(FIN, { id: CN, kind: 'credit', reason: 'ออกผิดใบ' }));
+  eq('  บิลกลับเป็นบางส่วน', money(order(9401)), [10000, 'partial']);
+  f = file(9401);
+  eq('  แฟ้มบอกให้เก็บเงินที่เหลือ', [f.money.outstanding, f.next.some(n => n.action === 'receive' && /700/.test(n.text))], [700, true]);
+
+  // ── ของเก่า: บันทึกรับบนบิลก่อนตั้งหนี้ (หรือก่อนมีระบบนี้) ──
+  mk(9402, 1070, { paid_amount: 500, payment_status: 'partial' });
+  r = invoiceFor(9402); ok('ตั้งหนี้บิลที่มีเงินบันทึกไว้แล้ว', r); const IV2 = r.invoiceId;
+  f = file(9402);
+  eq('★ แฟ้มชี้ว่าสองฝั่งไม่ตรง', [f.money.surplus, f.problems.map(p => p.kind).indexOf('surplus') !== -1], [500, true]);
+  fails('  กันลงรับซ้ำ: ยังไม่จัดการยอดเก่า รับเพิ่มจากหน้าบิลไม่ได้',
+    ctx.receiveBillPayment(FIN, { id: 9402, tenantId: 'T1', amount: 100, method: 'cash' }), /ยังไม่มีใบรับเงิน/);
+  r = ctx.receiveArPayment(FIN, { customerId: 500, receiptDate: '2026-09-25', method: 'cash', allocations: [{ invoiceId: IV2, amount: 100 }] });
+  eq('  รับจากหน้าลูกหนี้ 100 → ยอดเก่าบนบิลไม่ถูกลบหรือบวกซ้ำ', money(order(9402)), [500, 'partial']);
+  ok('  ยกเลิกใบ 100', ctx.voidArReceipt(FIN, { id: r.receiptId, tenantId: 'T1', reason: 'ลอง' }));
+  eq('  ยอดเก่ายังอยู่', money(order(9402)), [500, 'partial']);
+  ok('★ เลือก "ออกใบรับเงินให้ยอดบนบิล"', ctx.syncBillMoney(FIN, { id: 9402, tenantId: 'T1', mode: 'postReceipt', method: 'cash', receiptDate: '2026-09-25' }));
+  f = file(9402);
+  eq('  ตรงกันแล้ว', [Number(inv(IV2).received_amount), money(order(9402)), f.money.surplus, f.problems.length], [500, [500, 'partial'], 0, 0]);
+  fails('  กดซ้ำไม่ลงบัญชีอีกรอบ', ctx.syncBillMoney(FIN, { id: 9402, tenantId: 'T1', mode: 'postReceipt', method: 'cash' }), /ไม่มีเงินบนบิล/);
+
+  mk(9403, 1070, { paid_amount: 1070, payment_status: 'paid' });
+  invoiceFor(9403);
+  const j3 = objs(sheets.gl_journals).length;
+  ok('★ เลือก "ปรับยอดบนบิลให้ตรงใบรับเงิน" (บันทึกบนบิลผิด)', ctx.syncBillMoney(FIN, { id: 9403, tenantId: 'T1', mode: 'useReceipts' }));
+  eq('  ไม่ลงบัญชีใดๆ', [money(order(9403)), objs(sheets.gl_journals).length - j3], [[0, 'unpaid'], 0]);
+
+  // บิลที่ยังไม่ตั้งหนี้/ขายสด ทำงานเหมือนเดิม
+  mk(9404, 535, { payment_method: 'cash', status: 'accepted' });
+  ok('ขายสด: บันทึกรับเงินบนบิลได้เหมือนเดิม', ctx.updateSalesOrderStatus(FIN, { id: 9404, tenantId: 'T1', paymentStatus: 'paid' }));
+  fails('  รับแบบใบรับเงินไม่ได้เพราะไม่มีลูกหนี้', ctx.receiveBillPayment(FIN, { id: 9404, tenantId: 'T1', amount: 1, method: 'cash' }), /ยังไม่ได้ตั้งหนี้/);
+  f = file(9404);
+  eq('  แฟ้มขายสด: ของยังไม่ส่ง เงินครบแล้ว ยกเลิกได้', [f.stages.find(s => s.key === 'money').state, f.stages.find(s => s.key === 'ship').state, f.canCancel, f.next[0].action], ['done', 'now', true, 'items']);
+
+  // สมุดของตัวแทนอื่นต้องไม่ปน
+  append(sheets.ar_invoices, { record_id: 9999, invoice_no: 'INV-OTHER', tenant_id: 'T9', sales_order_id: 9404, total: 1, status: 'open' });
+  f = file(9404);
+  eq('★ เลขบิลซ้ำของตัวแทนอื่นไม่โผล่ในแฟ้ม', [f.money.hasInvoices, f.rows.filter(x => x.kind === 'invoice').length], [false, 0]);
+}
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

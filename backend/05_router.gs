@@ -339,6 +339,11 @@ var ADMIN_ACTION_MAP = {
   createArInvoice:        createArInvoice,
   receiveArPayment:       receiveArPayment,
   getArAging:             getArAging,
+  getSalesOrderFile:      getSalesOrderFile,   // แฟ้มบิล (67_bill_file.gs)
+  receiveBillPayment:     receiveBillPayment,  // รับชำระจากหน้าบิล = ใบรับเงิน (66_bill_money.gs)
+  voidArReceipt:          voidArReceipt,
+  listArReceipts:         listArReceipts,
+  syncBillMoney:          syncBillMoney,
   listUninvoicedSalesOrders: listUninvoicedSalesOrders,
 
   importExpressProducts:  importExpressProducts,

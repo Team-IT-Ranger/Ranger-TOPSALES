@@ -466,6 +466,13 @@ function updateSalesOrderStatus(session, payload) {
 
     // ── แกนการเงิน ──
     var total = parseFloat(order.total) || 0;
+    /* ★ บิลที่ตั้งหนี้แล้ว เงินต้องเป็นใบรับเงินเท่านั้น (66_bill_money.gs) — แก้ตัวเลขบนบิลเฉยๆ คือต้นเหตุ
+       ที่หน้าบิลบอก "จ่ายแล้ว" แต่ลูกหนี้ยังค้างและไม่มีอะไรในบัญชี */
+    var wantsMoney = (payload.paidAmount !== undefined && payload.paidAmount !== null && String(payload.paidAmount) !== '') || !!payload.paymentStatus;
+    if (wantsMoney && typeof _billInvoices === 'function' && _billInvoices(tenantId, order.record_id).length) {
+      return { success: false, needReceipt: true,
+        message: 'บิลนี้ตั้งหนี้แล้ว — บันทึกรับเงินด้วยปุ่ม "รับชำระ" (ออกใบรับเงินและลงบัญชีให้) · บันทึกผิดให้ยกเลิกใบรับเงินที่แฟ้มบิล' };
+    }
     if (payload.paidAmount !== undefined && payload.paidAmount !== null && String(payload.paidAmount) !== '') {
       var paid = parseFloat(String(payload.paidAmount).replace(/,/g, ''));
       if (isNaN(paid) || paid < 0) return { success: false, message: 'ยอดที่รับชำระต้องเป็นตัวเลขไม่ติดลบ' };

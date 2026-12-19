@@ -173,6 +173,10 @@ function voidJournal(session, payload) {
   return _withDocLock(function() {
     var j0 = _findById('gl_journals', payload.id);
     if (!j0 || !_inBook(j0, _bookScope(session, payload))) return { success: false, message: 'ไม่พบใบสำคัญนี้' };
+    // ★ กลับรายการใบสำคัญอย่างเดียว ใบแจ้งหนี้กับบิลยังขึ้นว่ารับเงินแล้ว — ต้องยกเลิกที่ใบรับเงินซึ่งย้อนครบทุกที่
+    if (String(j0.ref_type) === 'AR_RECEIPT' && typeof voidArReceipt === 'function') {
+      return { success: false, message: 'ใบสำคัญนี้เป็นของใบรับเงิน — ให้ "ยกเลิกใบรับเงิน" ที่หน้าลูกหนี้หรือแฟ้มบิล (ยอดค้างและยอดบนบิลจะย้อนให้ครบ)' };
+    }
     return _reverseJournalCore(session, payload.id, payload.reason, payload.date);
   });
 }
@@ -682,10 +686,18 @@ function receiveArPayment(session, payload) {
   var allocs = (payload.allocations || []).map(function(a) { return { invoiceId: String(a.invoiceId || ''), amount: _numOrNull(a.amount) }; })
     .filter(function(a) { return a.invoiceId && a.amount !== null && a.amount !== 0; });
   if (!allocs.length) return { success: false, message: 'ยังไม่ได้เลือกใบแจ้งหนี้ที่รับชำระ' };
+  return _withDocLock(function() { return _receiveArPaymentCore(session, payload, _bookScope(session, payload)); });
+}
+
+/* ตัวจริงของการรับชำระ — **ไม่ตรวจสิทธิ์และไม่จับ lock เอง** (หลักเดียวกับ _createArInvoiceCore)
+   ใช้ร่วมกับการรับชำระจากหน้าบิล (66_bill_money.gs) · ทุกทางจบที่การสะท้อนยอดกลับลงบิลด้วย */
+function _receiveArPaymentCore(session, payload, book) {
+  var allocs = (payload.allocations || []).map(function(a) { return { invoiceId: String(a.invoiceId || ''), amount: _numOrNull(a.amount) }; })
+    .filter(function(a) { return a.invoiceId && a.amount !== null && a.amount !== 0; });
+  if (!allocs.length) return { success: false, message: 'ยังไม่ได้เลือกใบแจ้งหนี้ที่รับชำระ' };
   var date = payload.receiptDate || _todayStr();
   if (!_validDate(date)) return { success: false, message: 'วันที่รับชำระต้องเป็น yyyy-mm-dd' };
-  return _withDocLock(function() {
-    var book = _bookScope(session, payload);
+  return (function() {
     var customer = null;
     centralObjects('customers').forEach(function(c) { if (String(c.record_id) === String(payload.customerId)) customer = c; });
     if (!customer) return { success: false, message: 'ไม่พบลูกค้ารายนี้' };
@@ -724,9 +736,12 @@ function receiveArPayment(session, payload) {
       // ปิดใบเมื่อ "รับเงิน + ลดหนี้" ครบยอดใบรวมที่เพิ่มหนี้ — ใบที่ลดหนี้บางส่วนจึงปิดได้ด้วยเงินที่น้อยกว่ายอดเต็ม
       centralUpdate('ar_invoices', x.inv.record_id, { received_amount: recv, status: recv + cred >= total + deb - 0.009 ? 'paid' : 'partial' });
     });
-    return { success: true, receiptId: rcpId, receiptNo: rcpNo, amount: amount, journalNo: jr.journalNo,
+    // ★ สะท้อนยอดกลับลงบิลขาย — ไม่งั้นหน้าบิลยังขึ้น "ค้าง" ทั้งที่รับเงินแล้ว
+    var warn = typeof _syncBillsOfInvoices === 'function'
+      ? _syncBillsOfInvoices(invs, session, { note: 'ใบรับเงิน ' + rcpNo }) : '';
+    return { success: true, receiptId: rcpId, receiptNo: rcpNo, amount: amount, journalNo: jr.journalNo, warning: warn || undefined,
       message: 'รับชำระ ' + rcpNo + ' ยอด ' + amount.toLocaleString() + ' บาท (' + invs.length + ' ใบ)' };
-  });
+  })();
 }
 
 function getArAging(session, payload) {

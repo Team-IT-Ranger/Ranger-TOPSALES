@@ -2,7 +2,7 @@
      เพิ่ม action / ตาราง / โมดูล / เอกสารใหม่แล้ว รันตัวนี้ซ้ำ แบบจะตามเอง -->
 # แผ่น 06 — รายการประกอบแบบ (สร้างจากโค้ด)
 
-> สร้างเมื่อ 2026-12-17 จากโค้ดใน repo นี้ · `node .dev/gen-blueprint.js` เพื่อสร้างใหม่
+> สร้างเมื่อ 2026-12-19 จากโค้ดใน repo นี้ · `node .dev/gen-blueprint.js` เพื่อสร้างใหม่
 > · `node .dev/gen-blueprint.js --check` เพื่อเช็คว่าแบบยังตรงกับโค้ดอยู่
 
 แผ่นนี้ตอบคำถาม **"มีอะไรอยู่บ้าง"** · ส่วน **"ทำไมและห้ามแตะอะไร"** อยู่ในแผ่น
@@ -12,11 +12,11 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 67 ไฟล์ `.gs` | 22,282 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 14,311 |
+| Backend (Apps Script) | 69 ไฟล์ `.gs` | 22,730 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 14,537 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 4,261 |
 | ตารางข้อมูล | 78 ชีตกลาง + 16 ชีตต่อตัวแทน |  |
-| Action | 21 มือถือ + 240 แอดมิน |  |
+| Action | 21 มือถือ + 245 แอดมิน |  |
 
 ## B. ไฟล์ backend — ผังพื้นแบบละเอียด
 
@@ -29,7 +29,7 @@
 | `02_helpers.gs` | 553 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 266 | AUTH |
-| `05_router.gs` | 373 | ROUTER |
+| `05_router.gs` | 378 | ROUTER |
 | `06_bootstrap.gs` | 395 | BOOTSTRAP / DASHBOARD (Mobile App) |
 | `07_sales.gs` | 451 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
@@ -47,7 +47,7 @@
 | `20_purchasing_master.gs` | 439 | งานซื้อ: ข้อมูลตั้งต้น (ผู้ขาย / คลัง / สายอนุมัติ) |
 | `21_purchase_requisition.gs` | 252 | ใบขอซื้อ (Purchase Requisition) |
 | `22_purchase_order.gs` | 545 | ใบสั่งซื้อ (PO) และการรับของเข้าคลัง (GR) |
-| `23_accounting.gs` | 868 | บัญชี: แยกประเภท (GL) / เจ้าหนี้ (AP) / ลูกหนี้ (AR) |
+| `23_accounting.gs` | 883 | บัญชี: แยกประเภท (GL) / เจ้าหนี้ (AP) / ลูกหนี้ (AR) |
 | `24_drive_layout.gs` | 137 | ที่เก็บไฟล์ฐานข้อมูลบน Google Drive |
 | `25_company.gs` | 87 | ข้อมูลบริษัทเจ้าของสินค้า (ตั้งค่าระบบ) |
 | `26_roles.gs` | 185 | บทบาทและสิทธิ์ผู้ใช้งาน (กลุ่มเมนู "ผู้ใช้งานและสิทธิ์") |
@@ -58,7 +58,7 @@
 | `31_sales_rollup.gs` | 108 | สรุปยอดขายรายวัน (rollup) |
 | `32_admin_bootstrap.gs` | 37 | เปิดแอปแอดมินด้วยคำขอเดียว |
 | `33_customers.gs` | 309 | ทะเบียนลูกค้า (customer master) |
-| `34_sales_status.gs` | 998 | สถานะบิลขาย |
+| `34_sales_status.gs` | 1,005 | สถานะบิลขาย |
 | `35_idempotency.gs` | 84 | กันบันทึกซ้ำ (idempotency) |
 | `36_price_rules.gs` | 451 | สิทธิ์เข้าถึงชุดราคา (price list eligibility) |
 | `37_customer_bulk.gs` | 129 | จัดกลุ่มลูกค้าเป็นชุด (bulk assign) |
@@ -73,7 +73,7 @@
 | `46_customer_requests.gs` | 477 | null \|\| v |
 | `47_address_refs.gs` | 296 | String(prov.id) && _geoBare(d.name) |
 | `48_delivery_rounds.gs` | 886 | รอบจัดส่ง · ของค้างส่ง (แอดมินศูนย์ขอ 14 ต.ค. 2026) |
-| `49_credit_notes.gs` | 696 | ใบลดหนี้ (Credit Note) · ใบเพิ่มหนี้ (Debit Note) — 15 ต.ค. 2026 |
+| `49_credit_notes.gs` | 699 | ใบลดหนี้ (Credit Note) · ใบเพิ่มหนี้ (Debit Note) — 15 ต.ค. 2026 |
 | `50_cogs.gs` | 293 | ต้นทุนขาย (COGS) |
 | `51_tax_reports.gs` | 219 | รายงานภาษีขาย / ภาษีซื้อ (สำหรับยื่น ภ.พ.30) |
 | `52_cash_sales_gl.gs` | 228 | ลงบัญชีการขายสด |
@@ -90,6 +90,8 @@
 | `63_app_installs.gs` | 44 | LOG การติดตั้งโปรแกรมแอปมือถือ (16 ธ.ค. 2026) |
 | `64_shop_locations.gs` | 153 | พิกัดร้านค้า (16 ธ.ค. 2026 — ใช้กับ "ร้านใกล้ฉัน" ในแอปมือถือ) |
 | `65_ship_split.gs` | 546 | ที่อยู่ส่งของ (ship-to) + แผนแยกส่ง (split ship) — 16 ธ.ค. 2026 |
+| `66_bill_money.gs` | 239 | เงินของบิลขาย = ชุดเดียว (19 ธ.ค. 2026 — เจ้าของระบบ: "ระบบขาดตอนเป็นต |
+| `67_bill_file.gs` | 179 | oid && _normBook(r.tenant_id) |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -214,6 +216,7 @@
 | `getPurchaseRequisition` | `21_purchase_requisition.gs` | purchasing:view |  |
 | `getSaleDeliveryPlan` | `48_delivery_rounds.gs` | sales:view |  |
 | `getSalesOrderAdmin` | `19_sales_admin.gs` | sales:view |  |
+| `getSalesOrderFile` | `67_bill_file.gs` | sales:view |  |
 | `getSalesOrderStockFlags` | `48_delivery_rounds.gs` | sales:view |  |
 | `getTenantProfile` | `13_tenants.gs` | tenants:view |  |
 | `getTrialBalance` | `23_accounting.gs` | accounting:view |  |
@@ -236,6 +239,7 @@
 | `listArCreditNotes` | `49_credit_notes.gs` | accounting:view |  |
 | `listArDebitNotes` | `49_credit_notes.gs` | accounting:view |  |
 | `listArInvoices` | `23_accounting.gs` | accounting:view |  |
+| `listArReceipts` | `66_bill_money.gs` | accounting:view |  |
 | `listBillableInvoices` | `53_billing_notes.gs` | accounting:view |  |
 | `listBillingNotes` | `53_billing_notes.gs` | accounting:view |  |
 | `listCustomerCredit` | `56_customer_credit.gs` | customers:view |  |
@@ -302,6 +306,7 @@
 | `promoteToAdmin` | `29_admin_signup.gs` | — | กันกดซ้ำ |
 | `rebuildSalesDaily` | `31_sales_rollup.gs` | — | กันกดซ้ำ |
 | `receiveArPayment` | `23_accounting.gs` | accounting:edit | กันกดซ้ำ · requestId |
+| `receiveBillPayment` | `66_bill_money.gs` | — | กันกดซ้ำ · requestId |
 | `receiveGoods` | `22_purchase_order.gs` | inventory:edit | กันกดซ้ำ · requestId |
 | `recordSaleAdmin` | `19_sales_admin.gs` | sales:edit | กันกดซ้ำ · requestId |
 | `rejectAdminUser` | `29_admin_signup.gs` | users_roles:edit | กันกดซ้ำ |
@@ -350,6 +355,7 @@
 | `setPriceListStatus` | `17_pricing.gs` | pricing:edit | กันกดซ้ำ |
 | `submitPurchaseRequisition` | `21_purchase_requisition.gs` | purchasing:edit | กันกดซ้ำ |
 | `success` | **หาไม่เจอ** | — |  |
+| `syncBillMoney` | `66_bill_money.gs` | — | กันกดซ้ำ · requestId |
 | `syncProductCategories` | `44_product_categories.gs` | products:edit | กันกดซ้ำ |
 | `syncTenantSheets` | `13_tenants.gs` | — | กันกดซ้ำ |
 | `updateAdminUser` | `16_admin_users.gs` | users_roles:edit | กันกดซ้ำ |
@@ -366,6 +372,7 @@
 | `uploadProductImage` | `10_master_data.gs` | products:edit | กันกดซ้ำ |
 | `uploadTenantLogo` | `13_tenants.gs` | tenants:edit | กันกดซ้ำ |
 | `voidArAdjustNote` | `49_credit_notes.gs` | accounting:edit | กันกดซ้ำ |
+| `voidArReceipt` | `66_bill_money.gs` | accounting:edit | กันกดซ้ำ |
 | `voidJournal` | `23_accounting.gs` | accounting:edit | กันกดซ้ำ |
 | `withdrawExternalGoodsReceipt` | `43_external_sales_import.gs` | inventory:edit | กันกดซ้ำ |
 
@@ -400,7 +407,7 @@
 | `ar_debit_notes` | 22 |  | `record_id` `debit_note_no` `ar_invoice_id` `invoice_no` `customer_id` `tenant_id` `sales_order_id` `delivery_round_id` `credit_date` `reason_code` `reason` `vat_rate` `subtotal_ex_vat` `vat_amount` `total` `stock_returned` `journal_id` `status` `created_by` `created_at` `order_code` `tax_invoice_no` |
 | `ar_invoices` | 19 |  | `record_id` `invoice_no` `customer_id` `tenant_id` `sales_order_id` `delivery_round_id` `invoice_date` `due_date` `subtotal_ex_vat` `vat_amount` `total` `received_amount` `credited_amount` `debited_amount` `status` `journal_id` `note` `created_by` `created_at` |
 | `ar_receipt_allocations` | 4 |  | `record_id` `receipt_id` `invoice_id` `amount` |
-| `ar_receipts` | 13 |  | `record_id` `tenant_id` `receipt_no` `customer_id` `receipt_date` `amount` `method` `bank_account` `note` `status` `journal_id` `created_by` `created_at` |
+| `ar_receipts` | 15 |  | `record_id` `tenant_id` `receipt_no` `customer_id` `receipt_date` `amount` `method` `bank_account` `note` `status` `journal_id` `created_by` `created_at` `voided_at` `void_reason` |
 | `billing_note_items` | 7 |  | `record_id` `note_id` `invoice_id` `invoice_no` `invoice_date` `due_date` `amount` |
 | `billing_notes` | 12 |  | `record_id` `tenant_id` `note_no` `customer_id` `note_date` `due_date` `invoice_count` `total` `status` `note` `created_by` `created_at` |
 | `blitz_campaigns` | 10 | ✓ | `record_id` `code` `name` `tenant_id` `start_date` `end_date` `status` `cash_price` `created_at` `created_by` |
@@ -645,7 +652,7 @@
 | `.dev/test-pricelist-parser.js` | หน่วย (ไม่ยิงเน็ต) | 16 |
 | `.dev/test-pricing-engine.js` | หน่วย (ไม่ยิงเน็ต) | 415 |
 | `.dev/test-product-categories.js` | หน่วย (ไม่ยิงเน็ต) | 77 |
-| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,083 |
+| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,194 |
 | `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 471 |
 | `.dev/test-roles.js` | หน่วย (ไม่ยิงเน็ต) | 239 |
 | `.dev/test-sale-by-label.js` | หน่วย (ไม่ยิงเน็ต) | 76 |
