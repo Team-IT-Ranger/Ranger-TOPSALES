@@ -175,7 +175,7 @@ function voidJournal(session, payload) {
     if (!j0 || !_inBook(j0, _bookScope(session, payload))) return { success: false, message: 'ไม่พบใบสำคัญนี้' };
     // ★ กลับรายการใบสำคัญอย่างเดียว ใบแจ้งหนี้กับบิลยังขึ้นว่ารับเงินแล้ว — ต้องยกเลิกที่ใบรับเงินซึ่งย้อนครบทุกที่
     if (String(j0.ref_type) === 'AR_RECEIPT' && typeof voidArReceipt === 'function') {
-      return { success: false, message: 'ใบสำคัญนี้เป็นของใบรับเงิน — ให้ "ยกเลิกใบรับเงิน" ที่หน้าลูกหนี้หรือแฟ้มบิล (ยอดค้างและยอดบนบิลจะย้อนให้ครบ)' };
+      return { success: false, message: 'ใบสำคัญนี้เป็นของใบรับเงิน — ให้ "ยกเลิกใบรับเงิน" ที่หน้าลูกหนี้หรือผังเอกสาร (ยอดค้างและยอดบนบิลจะย้อนให้ครบ)' };
     }
     return _reverseJournalCore(session, payload.id, payload.reason, payload.date);
   });

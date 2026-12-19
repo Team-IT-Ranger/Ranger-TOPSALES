@@ -471,7 +471,7 @@ function updateSalesOrderStatus(session, payload) {
     var wantsMoney = (payload.paidAmount !== undefined && payload.paidAmount !== null && String(payload.paidAmount) !== '') || !!payload.paymentStatus;
     if (wantsMoney && typeof _billInvoices === 'function' && _billInvoices(tenantId, order.record_id).length) {
       return { success: false, needReceipt: true,
-        message: 'บิลนี้ตั้งหนี้แล้ว — บันทึกรับเงินด้วยปุ่ม "รับชำระ" (ออกใบรับเงินและลงบัญชีให้) · บันทึกผิดให้ยกเลิกใบรับเงินที่แฟ้มบิล' };
+        message: 'บิลนี้ตั้งหนี้แล้ว — บันทึกรับเงินด้วยปุ่ม "รับชำระ" (ออกใบรับเงินและลงบัญชีให้) · บันทึกผิดให้ยกเลิกใบรับเงินที่ผังเอกสาร' };
     }
     if (payload.paidAmount !== undefined && payload.paidAmount !== null && String(payload.paidAmount) !== '') {
       var paid = parseFloat(String(payload.paidAmount).replace(/,/g, ''));

@@ -2078,8 +2078,8 @@ console.log('\n── ยอดขายก่อนภาษี ──');
     [row.exVat, row.vat, row.exempt, row.total], [1500, 35, 1000, 1535]);
 }
 
-/* ═══════════════ เงินของบิล = ชุดเดียว + แฟ้มบิล (66_bill_money.gs · 67_bill_file.gs · 19 ธ.ค. 2026) ═══════════════ */
-console.log('\n── เงินของบิลชุดเดียว + แฟ้มบิล ──');
+/* ═══════════════ เงินของบิล = ชุดเดียว + ผังเอกสาร (66_bill_money.gs · 67_bill_file.gs · 19 ธ.ค. 2026) ═══════════════ */
+console.log('\n── เงินของบิลชุดเดียว + ผังเอกสาร ──');
 {
   ctx.tenantSheet = (t, n) => tenantSheets[n];
   ctx.tenantAppend = (t, n, o) => append(tenantSheets[n], o);
@@ -2138,7 +2138,7 @@ console.log('\n── เงินของบิลชุดเดียว + �
   eq('★ ลดหนี้แล้วยอดครบพอดี บิลขึ้นชำระครบเอง', money(order(9401)), [10000, 'paid']);
 
   let f = file(9401);
-  ok('เปิดแฟ้มบิล', f);
+  ok('เปิดผังเอกสาร', f);
   eq('  ยอดเงินในแฟ้ม', [f.money.total, f.money.credited, f.money.received, f.money.outstanding], [10700, 700, 10000, 0]);
   eq('  ห้าขั้น: สั่งขาย/ส่งของ/เก็บเงิน เสร็จ', f.stages.filter(s => ['sale', 'ship', 'money'].indexOf(s.key) !== -1).map(s => s.state), ['done', 'done', 'done']);
   eq('  ยังไม่มีใบกำกับภาษี = ยังไม่ปิดบิล และบอกให้ออกเลข', [f.stages.find(s => s.key === 'close').state, f.next.some(n => /ใบกำกับภาษี/.test(n.text))], ['wait', true]);

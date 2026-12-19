@@ -753,7 +753,7 @@
   .pill.off{ background:var(--grey-soft); color:var(--ink-faint); }
   .pill.info{ background:var(--blue-soft); color:var(--blue); }
   .sod-subbar{ flex-wrap:wrap; max-width:100%; }
-  /* แฟ้มบิล */
+  /* ผังเอกสาร */
   .sf-stages{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin-bottom:12px; }
   .sf-stage{ border-radius:8px; padding:7px 6px; text-align:center; background:var(--grey-soft); color:var(--ink-faint); }
   .sf-stage b{ display:block; font-weight:600; } .sf-stage span{ font-size:11px; }
@@ -1500,14 +1500,14 @@
                เหมือนกันแต่คนละความหมาย · แท็บบังคับให้ตอบตัวเองก่อนว่ากำลังดูเรื่องอะไรอยู่ -->
           <div class="sod-tabs">
             <div class="segtog" id="sod-tabbar" role="group" aria-label="เลือกหัวข้อของบิลนี้">
-              <button type="button" class="seg on" data-t="file" aria-pressed="true" onclick="sodTab('file')">แฟ้มบิล</button>
-              <button type="button" class="seg" data-t="items" aria-pressed="false" onclick="sodTab('items')">รายการขาย</button>
+              <button type="button" class="seg on" data-t="items" aria-pressed="true" onclick="sodTab('items')">รายการขาย</button>
               <button type="button" class="seg" data-t="ship" aria-pressed="false" onclick="sodTab('ship')">การจัดส่ง<span class="tabbadge" id="sod-tab-badge" hidden></span></button>
+              <button type="button" class="seg" data-t="file" aria-pressed="false" onclick="sodTab('file')">ผังเอกสาร</button>
             </div>
             <span class="unit" id="sod-tab-note"></span>
           </div>
-          <div id="sod-pane-file"><div id="sod-file"></div></div>
-          <div id="sod-pane-items" hidden>
+          <div id="sod-pane-file" hidden><div id="sod-file"></div></div>
+          <div id="sod-pane-items">
           <!-- แก้ไขรายการหลังบันทึกรับงาน (editSalesOrderAdmin) — เปิดจากปุ่ม "แก้ไขรายการ" เฉพาะใบขั้นบันทึกรับงานแล้ว -->
           <div class="form-card" id="sod-edit-card" style="display:none">
             <h3>แก้ไขรายการในใบนี้</h3>
@@ -5258,7 +5258,7 @@ function sodPreview(id){
      บนแท็บแทน (เห็นได้โดยไม่ต้องกดเข้าไปเช็ค) */
 let sodTabCur = 'items';
 function sodTab(t){
-  sodTabCur = (t === 'ship' || t === 'items') ? t : 'file';
+  sodTabCur = (t === 'ship' || t === 'file') ? t : 'items';
   document.querySelectorAll('#sod-tabbar .seg').forEach(b => {
     const on = b.dataset.t === sodTabCur;
     b.classList.toggle('on', on);
@@ -5266,7 +5266,7 @@ function sodTab(t){
   });
   const pi = document.getElementById('sod-pane-items'), ps = document.getElementById('sod-pane-ship'), pf = document.getElementById('sod-pane-file');
   if (pf) pf.hidden = sodTabCur !== 'file';
-  /* แฟ้มบิลมีแถบขั้นตอน/ประวัติของตัวเองครบแล้ว — ซ่อนการ์ดสถานะกับประวัติเดิมกันเห็นเรื่องเดียวสองรอบ */
+  /* ผังเอกสารมีแถบขั้นตอน/ประวัติของตัวเองครบแล้ว — ซ่อนการ์ดสถานะกับประวัติเดิมกันเห็นเรื่องเดียวสองรอบ */
   ['sod-status-card', 'sod-history'].forEach(id => { const el = document.getElementById(id); if (el) el.hidden = sodTabCur === 'file'; });
   if (pi) pi.hidden = sodTabCur !== 'items';
   if (ps) ps.hidden = sodTabCur !== 'ship';
@@ -5284,8 +5284,8 @@ function sodShipNote(html){
   if (box) box.innerHTML = '<div class="form-card"><p class="form-hint" style="margin:0">' + html + '</p></div>';
 }
 
-/* ══════════ แฟ้มบิล + รับเงินชุดเดียว (getSalesOrderFile · 66/67 · 19 ธ.ค. 2026) ══════════
-   แท็บแรกของหน้าบิล: อยู่ขั้นไหน · ต้องทำอะไรต่อ · ค้างเงินเท่าไร · ออกเอกสารอะไรแล้ว
+/* ══════════ ผังเอกสาร + รับเงินชุดเดียว (getSalesOrderFile · 66/67 · 19 ธ.ค. 2026) ══════════
+   แท็บท้ายของหน้าบิล: อยู่ขั้นไหน · ต้องทำอะไรต่อ · ค้างเงินเท่าไร · ออกเอกสารอะไรแล้ว
    ★ ใช้กล่อง grid ไม่ใช้ <table> โดยตั้งใจ — ตารางจะโดนตัวเรียง/ตัวสลับคอลัมน์กลางมาสลับลำดับเหตุการณ์ */
 let SOD_FILE = null, SOD_FILE_STALE = false;
 const sodFileKey = id => 'sodfile_' + id;
@@ -5294,17 +5294,17 @@ async function sodLoadFile(id){
   if (!box) return;
   const snap = listSnapLoad(sodFileKey(id));
   if (snap && snap[0] && snap[0].order) { SOD_FILE = snap[0]; SOD_FILE_STALE = true; renderSaleFile(); }
-  else { SOD_FILE = null; box.innerHTML = '<div class="form-card">' + tnkWait(120, 'กำลังเปิดแฟ้มบิล…', 56) + '</div>'; }
+  else { SOD_FILE = null; box.innerHTML = '<div class="form-card">' + tnkWait(120, 'กำลังเปิดผังเอกสาร…', 56) + '</div>'; }
   const r = await callApi('getSalesOrderFile', { id });
   if (String(currentSaleOrderId) !== String(id)) return;
-  if (!r.success) { SOD_FILE = null; box.innerHTML = '<div class="form-card"><p class="form-hint" style="margin:0">เปิดแฟ้มบิลไม่ได้: ' + esc(r.message) + '</p></div>'; return; }
+  if (!r.success) { SOD_FILE = null; box.innerHTML = '<div class="form-card"><p class="form-hint" style="margin:0">เปิดผังเอกสารไม่ได้: ' + esc(r.message) + '</p></div>'; return; }
   SOD_FILE = r; SOD_FILE_STALE = false;
   listSnapSave(sodFileKey(id), [r]);
   renderSaleFile();
 }
 /* ข้อมูลเงินเก่าห้ามเอาไปกดต่อ — วาดจากของที่จำไว้ได้ แต่ปุ่มที่ขยับเงินรอของสด */
 function sodFileReady(){
-  if (!SOD_FILE || SOD_FILE_STALE) { toast('รอแฟ้มบิลอัปเดตสักครู่', true); return false; }
+  if (!SOD_FILE || SOD_FILE_STALE) { toast('รอผังเอกสารอัปเดตสักครู่', true); return false; }
   return true;
 }
 function sodReloadBill(){
@@ -5536,7 +5536,7 @@ function sodWirePrefetch(){
 const sodSnapKey = id => 'sodetail_' + id;
 function sodSnapDrop(id){ listSnapDrop(sodSnapKey(id)); listSnapDrop(sodFileKey(id)); SOD_PRE.delete(String(id)); }
 async function openSaleOrderDetail(id, opts){
-  /* โหลดใบเดิมซ้ำ (หลังกดเปลี่ยนอะไรสักอย่างในหน้านี้) ต้องอยู่แท็บเดิม — เปิดใบใหม่ค่อยเริ่มที่แฟ้มบิล */
+  /* โหลดใบเดิมซ้ำ (หลังกดเปลี่ยนอะไรสักอย่างในหน้านี้) ต้องอยู่แท็บเดิม — เปิดใบใหม่ค่อยเริ่มที่ผังเอกสาร */
   const sodViewEl = document.getElementById('view-saleorderdetail');
   const reload = !!(opts && opts.keepTab) || !!(sodViewEl && sodViewEl.classList.contains('active') && String(sodShowingId) === String(id));
   currentSaleOrderId = id;
@@ -5544,8 +5544,8 @@ async function openSaleOrderDetail(id, opts){
   document.getElementById('sod-actions').innerHTML = '';
   document.getElementById('sod-status-card').innerHTML = '';
   document.getElementById('sod-delivery').innerHTML = '';
-  /* เปิดใบไหนก็เริ่มที่แฟ้มบิลเสมอ (19 ธ.ค. 2026 — เดิมเริ่มที่รายการขาย) คาดเดาได้ > ฉลาด */
-  if (!reload) sodTab('file'); else sodTab(sodTabCur);
+  /* เปิดใบไหนก็เริ่มที่รายการขายเสมอ (คาดเดาได้ > ฉลาด) · ผังเอกสารเป็นแท็บท้าย โหลดคู่ขนานไว้ก่อน กดแล้วเห็นเลย */
+  if (!reload) sodTab('items'); else sodTab(sodTabCur);
   sodLoadFile(id);                                   // ยิงขนานกับใบรายละเอียด ไม่รอกัน
   sodTabBadge('');
   SOD_PLAN = null;
@@ -11340,7 +11340,7 @@ async function grnSave(){
   if (!r.success) { plModalErr(r.message); return; }
   plModalClose();
   toast(r.message);
-  if (document.getElementById('view-saleorderdetail').classList.contains('active')) sodReloadBill();   // เปิดจากแฟ้มบิล — ใบรับคืนต้องขึ้นในแฟ้มทันที
+  if (document.getElementById('view-saleorderdetail').classList.contains('active')) sodReloadBill();   // เปิดจากผังเอกสาร — ใบรับคืนต้องขึ้นในแฟ้มทันที
   printGoodsReturn(r.returnId);      // คนขับรถ/ลูกค้าต้องได้เอกสารทันที
   listSnapDrop('goodsreturns'); grnCache = []; loadGoodsReturns();
 }

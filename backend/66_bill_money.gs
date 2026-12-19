@@ -7,7 +7,7 @@
  * ★ กติกา: **บิลที่ตั้งหนี้แล้ว (มีใบแจ้งหนี้) เงินทุกบาทต้องเป็นใบรับเงิน (ar_receipts)**
  *   แล้วสะท้อนกลับมาที่แถวบิลด้วย `syncBillFromInvoices` · บิลที่ยังไม่ตั้งหนี้/ขายสด ทำงานเหมือนเดิมทุกอย่าง
  * ★★ ยอดเก่าที่สองฝั่งไม่ตรงกัน **ไม่แก้เอง** — ผู้ทำบัญชีอาจลงมือไว้นอกระบบแล้ว ลงซ้ำ = นับสองรอบ
- *   แฟ้มบิลชี้ให้เห็น แล้วคนเลือกเองว่าจะ "ออกใบรับเงิน" หรือ "ปรับยอดบนบิลให้ตรงใบรับเงิน" (syncBillMoney)
+ *   ผังเอกสารชี้ให้เห็น แล้วคนเลือกเองว่าจะ "ออกใบรับเงิน" หรือ "ปรับยอดบนบิลให้ตรงใบรับเงิน" (syncBillMoney)
  */
 
 /** ใบแจ้งหนี้ที่ยังมีผลของบิลหนึ่งใบ — เทียบสมุดด้วยเสมอ (record_id ของบิลซ้ำข้ามตัวแทนได้) */
@@ -19,7 +19,7 @@ function _billInvoices(tenantId, orderId) {
   }).sort(function(a, b) { return (parseInt(a.record_id) || 0) - (parseInt(b.record_id) || 0); });
 }
 
-/** สรุปเงินของบิล — นิยามเดียวที่แฟ้มบิล ตัวรับเงิน และตัวปรับยอดใช้ร่วมกัน */
+/** สรุปเงินของบิล — นิยามเดียวที่ผังเอกสาร ตัวรับเงิน และตัวปรับยอดใช้ร่วมกัน */
 function billMoney(order, invs) {
   var total = _money(Number(order.total) || 0), billPaid = _money(Number(order.paid_amount) || 0);
   var m = { total: total, hasInvoices: invs.length > 0, invoiced: 0, credited: 0, debited: 0, received: 0, outstanding: 0, overpaid: 0, billPaid: billPaid };
@@ -99,7 +99,7 @@ function _syncBillsOfInvoices(invoices, session, opts) {
       syncBillFromInvoices(s.tenantId, s.orderId, session, o);
     } catch (e) {
       Logger.log('syncBillFromInvoices ' + k + ': ' + e);
-      warn.push('บันทึกเงินแล้ว แต่ปรับยอดบนบิลไม่สำเร็จ — เปิดแฟ้มบิลแล้วกดปรับยอดให้ตรง');
+      warn.push('บันทึกเงินแล้ว แต่ปรับยอดบนบิลไม่สำเร็จ — เปิดผังเอกสารแล้วกดปรับยอดให้ตรง');
     }
   });
   return warn.join(' ');
@@ -141,7 +141,7 @@ function receiveBillPayment(session, payload) {
     var invs = _billInvoices(g.tenantId, order.record_id);
     if (!invs.length) return { success: false, message: 'บิลนี้ยังไม่ได้ตั้งหนี้ (ยังไม่มีใบแจ้งหนี้)' };
     var m = billMoney(order, invs), amount = _money(_numOrNull(payload.amount));
-    if (m.surplus > 0) return { success: false, message: 'บิลนี้มีเงินที่บันทึกไว้บนบิล ' + m.surplus.toLocaleString() + ' บาท ซึ่งยังไม่มีใบรับเงิน — จัดการยอดนี้ที่แฟ้มบิลก่อน (กันลงรับซ้ำ)' };
+    if (m.surplus > 0) return { success: false, message: 'บิลนี้มีเงินที่บันทึกไว้บนบิล ' + m.surplus.toLocaleString() + ' บาท ซึ่งยังไม่มีใบรับเงิน — จัดการยอดนี้ที่ผังเอกสารก่อน (กันลงรับซ้ำ)' };
     if (!(amount > 0)) return { success: false, message: 'ยอดรับต้องมากกว่า 0' };
     if (amount > m.outstanding + 0.009) return { success: false, message: 'รับได้ไม่เกิน ' + m.outstanding.toLocaleString() + ' บาท (ยอดค้างตามใบแจ้งหนี้)' };
     return _receiveArPaymentCore(session, { customerId: order.customer_id, receiptDate: payload.receiptDate, method: payload.method,
