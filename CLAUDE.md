@@ -4347,6 +4347,12 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
   version snapshots whatever is at the project's HEAD, and a push from a stale clone silently puts
   old code there (happened 2026-09-22 — UAT @10 was built from `5861bc1`). Quick check: call a new
   action and make sure it doesn't answer `ไม่พบ action`, or `clasp pull` into a temp dir and diff.
+- **★★ โค้ดที่ push ไปแล้วถูกเขียนทับกลับเป็นของเก่าได้** (20 ธ.ค. 2026 · เคยเจออาการเดียวกันเมื่อ 16 ธ.ค.) — push UAT แล้วตรวจว่า
+  โค้ดในโปรเจกต์ตรง ต่อมา 3 ไฟล์กลับเป็นของ commit ก่อนหน้า แล้ว "New version" หยิบของเก่าไป ขณะที่การ Deploy ขึ้นว่าสำเร็จปกติ
+  · สาเหตุยังไม่ยืนยัน สงสัยแท็บ Apps Script editor ที่เปิดไว้ก่อน push ถูกบันทึกทับ
+  · **ก่อน `clasp push` ปิดแท็บ editor ของ env นั้น แล้วค่อยเปิดใหม่ตอน Deploy**
+  · **หลัง Deploy ตรวจเนื้อโค้ดของเวอร์ชันที่ใช้งานจริง** (`clasp list-deployments` → `clasp pull --versionNumber N` ลงโฟลเดอร์ชั่วคราว
+    → diff ทุกไฟล์กับ repo) · การยิง action อย่างเดียวจับไม่ได้ ถ้าของใหม่เป็นแค่ field หรือตรรกะที่เพิ่มในคำสั่งเดิม
 
 ## Current status (as of the last work in this repo)
 
