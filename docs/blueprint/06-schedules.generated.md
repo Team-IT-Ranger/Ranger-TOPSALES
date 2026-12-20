@@ -12,8 +12,8 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 70 ไฟล์ `.gs` | 23,111 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 14,599 |
+| Backend (Apps Script) | 70 ไฟล์ `.gs` | 23,178 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 14,629 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 4,261 |
 | ตารางข้อมูล | 78 ชีตกลาง + 16 ชีตต่อตัวแทน |  |
 | Action | 21 มือถือ + 245 แอดมิน |  |
@@ -24,7 +24,7 @@
 
 | ไฟล์ | บรรทัด | หัวเรื่องในไฟล์ |
 |---|---|---|
-| `00_setup_sheets.gs` | 607 | SETUP: CENTRAL SHEET |
+| `00_setup_sheets.gs` | 608 | SETUP: CENTRAL SHEET |
 | `01_config.gs` | 26 | CONFIG |
 | `02_helpers.gs` | 553 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
@@ -72,12 +72,12 @@
 | `45_unit_rescale.gs` | 75 | ปรับ "ขนาดหน่วยฐาน" ของสินค้า — งานครั้งเดียวที่รันจาก Apps Script edi |
 | `46_customer_requests.gs` | 477 | null \|\| v |
 | `47_address_refs.gs` | 296 | String(prov.id) && _geoBare(d.name) |
-| `48_delivery_rounds.gs` | 886 | รอบจัดส่ง · ของค้างส่ง (แอดมินศูนย์ขอ 14 ต.ค. 2026) |
+| `48_delivery_rounds.gs` | 901 | รอบจัดส่ง · ของค้างส่ง (แอดมินศูนย์ขอ 14 ต.ค. 2026) |
 | `49_credit_notes.gs` | 699 | ใบลดหนี้ (Credit Note) · ใบเพิ่มหนี้ (Debit Note) — 15 ต.ค. 2026 |
 | `50_cogs.gs` | 293 | ต้นทุนขาย (COGS) |
 | `51_tax_reports.gs` | 219 | รายงานภาษีขาย / ภาษีซื้อ (สำหรับยื่น ภ.พ.30) |
 | `52_cash_sales_gl.gs` | 228 | ลงบัญชีการขายสด |
-| `53_billing_notes.gs` | 198 | ใบวางบิล (Billing Note) |
+| `53_billing_notes.gs` | 249 | ใบวางบิล (Billing Note) |
 | `54_goods_returns.gs` | 410 | ใบรับคืนสินค้า (Goods Return Note) |
 | `55_van_stock_link.gs` | 184 | เชื่อมสต็อกรถกับคลังกลาง + ต้นทุนขายของการขายจากรถ |
 | `56_customer_credit.gs` | 290 | วงเงินเครดิตและหนี้ค้างของลูกค้า |
@@ -409,7 +409,7 @@
 | `ar_invoices` | 19 |  | `record_id` `invoice_no` `customer_id` `tenant_id` `sales_order_id` `delivery_round_id` `invoice_date` `due_date` `subtotal_ex_vat` `vat_amount` `total` `received_amount` `credited_amount` `debited_amount` `status` `journal_id` `note` `created_by` `created_at` |
 | `ar_receipt_allocations` | 4 |  | `record_id` `receipt_id` `invoice_id` `amount` |
 | `ar_receipts` | 15 |  | `record_id` `tenant_id` `receipt_no` `customer_id` `receipt_date` `amount` `method` `bank_account` `note` `status` `journal_id` `created_by` `created_at` `voided_at` `void_reason` |
-| `billing_note_items` | 7 |  | `record_id` `note_id` `invoice_id` `invoice_no` `invoice_date` `due_date` `amount` |
+| `billing_note_items` | 10 |  | `record_id` `note_id` `invoice_id` `invoice_no` `invoice_date` `due_date` `amount` `order_code` `round_no` `delivery_order_no` |
 | `billing_notes` | 12 |  | `record_id` `tenant_id` `note_no` `customer_id` `note_date` `due_date` `invoice_count` `total` `status` `note` `created_by` `created_at` |
 | `blitz_campaigns` | 10 | ✓ | `record_id` `code` `name` `tenant_id` `start_date` `end_date` `status` `cash_price` `created_at` `created_by` |
 | `blitz_chart` | 16 | ✓ | `record_id` `campaign_id` `campaign_name` `tenant_id` `running` `start_date` `end_date` `team_id` `code` `name` `shops` `new_shops` `visit_shops` `sales` `bills` `updated_at` |
@@ -654,7 +654,7 @@
 | `.dev/test-pricelist-parser.js` | หน่วย (ไม่ยิงเน็ต) | 16 |
 | `.dev/test-pricing-engine.js` | หน่วย (ไม่ยิงเน็ต) | 415 |
 | `.dev/test-product-categories.js` | หน่วย (ไม่ยิงเน็ต) | 77 |
-| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,203 |
+| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,241 |
 | `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 471 |
 | `.dev/test-roles.js` | หน่วย (ไม่ยิงเน็ต) | 239 |
 | `.dev/test-sale-by-label.js` | หน่วย (ไม่ยิงเน็ต) | 76 |

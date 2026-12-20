@@ -864,12 +864,27 @@ function getSaleDeliveryPlan(session, payload) {
       shipTo: shipOfRow(r), shipToEffective: shipEffectiveForRound(order, r), plannedDate: String(r.planned_date || '').substring(0, 10) };
   });
 
+  // วางบิลตามครั้งส่ง — อ่านตารางกลางเฉพาะบิลที่มีครั้งส่งตั้งหนี้แล้ว บิลอื่นไม่เสียเวลาเพิ่ม
+  var arIds = rounds.map(function(r) { return String(r.arInvoiceId || ''); }).filter(function(x) { return x !== ''; });
+  if (arIds.length && typeof billingNotesOfInvoices === 'function') {
+    var notes = billingNotesOfInvoices(arIds), openOf = {};
+    centralObjects('ar_invoices').forEach(function(iv) {
+      var st = String(iv.status);
+      if (arIds.indexOf(String(iv.record_id)) !== -1 && st !== 'void' && st !== 'voided') openOf[String(iv.record_id)] = arInvoiceOutstanding(iv);
+    });
+    rounds.forEach(function(r) {
+      var n = notes[String(r.arInvoiceId)];
+      r.billingNoteId = n ? n.id : ''; r.billingNoteNo = n ? n.no : '';
+      r.arOutstanding = openOf[String(r.arInvoiceId)] || 0;
+    });
+  }
+
   /* ★ ประวัติสถานะมาด้วยกับคำขอนี้ (15 ต.ค. 2026) — ไฟล์ตัวแทนถูกเปิดอยู่แล้วตรงนี้
      ย้ายมาจาก getSalesOrderAdmin เพื่อให้เส้นทางวิกฤต (หัวบิล + รายการสินค้า) สั้นลงหนึ่งแท็บ
      สองคำขอนี้ยิงขนานกัน เวลารวมจึงเท่ากับตัวที่ช้ากว่า ไม่ใช่ผลบวก */
   return { success: true, applicable: true, warehouse: wName || warehouseId,
     statusLog: orderStatusLog(tenantId, order.record_id),
-    status: _soStatusOf(order),
+    status: _soStatusOf(order), customerId: order.customer_id || '',
     /* เพิ่มครั้งส่งได้เมื่อบิลรับงานแล้ว (หรือแยกครั้งอยู่แล้วและยังไม่จบ) — ไม่ต้องรอครั้งอื่นส่งเสร็จ · canSplit คือชื่อเดิม เก็บไว้ให้หน้าจอรุ่นเก่า */
     canAddRound: (_soStatusOf(order) === SO_ACCEPTED || (plan.hasRounds && (_soStatusOf(order) === SO_READY || _soStatusOf(order) === SO_DELIVERING))) && hasPermission(session, 'sales', 'edit'),
     canSplit: _soStatusOf(order) === SO_ACCEPTED && hasPermission(session, 'sales', 'edit'),

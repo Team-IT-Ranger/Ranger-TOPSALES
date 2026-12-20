@@ -5869,10 +5869,14 @@ function sodOverviewPane(dp, shown, linesTable){
     '<td class="wrap">' + sodRoundItemsText(r) + '</td>' +
     '<td class="mono-data">' + esc(r.taxInvoiceNo || '-') + '</td>' +
     '<td class="mono-data">' + (r.invoiced ? '฿' + baht(r.total) : '-') + '</td>' +
+    '<td onclick="event.stopPropagation()" style="white-space:nowrap">' + (sodBillCell(r) || '-') + '</td>' +
     '<td onclick="event.stopPropagation()" style="white-space:nowrap">' + sodRoundBtns(r) + '</td></tr>').join('');
   const back = dp.lines.filter(l => l.outstanding > 0.0001);
-  return '<div class="table-wrap"><table><thead><tr><th>ครั้ง</th><th>สถานะ</th><th>ส่งที่</th><th>รายการ</th><th>ใบกำกับภาษี</th><th>ยอดของครั้ง</th><th>เลื่อนสถานะ</th></tr></thead>' +
+  return '<div class="table-wrap"><table><thead><tr><th>ครั้ง</th><th>สถานะ</th><th>ส่งที่</th><th>รายการ</th><th>ใบกำกับภาษี</th><th>ยอดของครั้ง</th><th>วางบิล</th><th>เลื่อนสถานะ</th></tr></thead>' +
       '<tbody>' + rows + '</tbody></table></div>' +
+    (canEdit('accounting') && sodUnbilled(shown).length > 1
+      ? '<div style="margin-top:10px"><button class="btn btn-sm" onclick="sodBillRounds([' + sodUnbilled(shown).map(r => r.arInvoiceId).join(',') + '])">วางบิลรวมทุกครั้งที่ยังไม่วาง (' + sodUnbilled(shown).length + ' ครั้ง)</button></div>'
+      : '') +
     (back.length
       ? '<div class="form-hint" style="margin-top:10px;padding:8px 10px;border:1px dashed var(--border);border-radius:8px"><b>ของที่ยังไม่ได้จัดเข้าครั้งส่งไหน:</b> ' +
         back.map(l => esc(l.productCode || l.productName) + '×' + sodNum(l.outstanding) + ' ' + esc(l.unitCode || '')).join(' · ') +
@@ -5914,10 +5918,11 @@ function sodRoundPane(dp, r){
       (!['open'].includes(r.status) && r.status !== 'cancelled' ? '<span class="unit">แก้ของได้เฉพาะขั้น "' + esc(DR_LABELS.open) + '" · ย้อนขั้นก่อนถ้าจะแก้</span>' : '') +
     '</div>' +
     '<h4 style="margin:12px 0 4px">เอกสารของครั้งนี้</h4>' +
-    '<div class="table-wrap"><table><thead><tr><th>ใบจัดของ</th><th>ใบส่งสินค้า</th><th>ใบกำกับภาษี</th><th>ใบแจ้งหนี้</th><th>ยอดของครั้ง</th><th>พิมพ์</th></tr></thead><tbody><tr>' +
+    '<div class="table-wrap"><table><thead><tr><th>ใบจัดของ</th><th>ใบส่งสินค้า</th><th>ใบกำกับภาษี</th><th>ใบแจ้งหนี้</th><th>ยอดของครั้ง</th><th>วางบิล</th><th>พิมพ์</th></tr></thead><tbody><tr>' +
       '<td class="mono-data">' + esc(r.pickingNo || '-') + '</td><td class="mono-data">' + esc(r.deliveryOrderNo || '-') + '</td>' +
       '<td class="mono-data">' + esc(r.taxInvoiceNo || '-') + '</td><td class="mono-data">' + esc(r.arInvoiceNo || '-') + '</td>' +
       '<td class="mono-data">' + (r.invoiced ? '฿' + baht(r.total) : '-') + '</td>' +
+      '<td style="white-space:nowrap">' + (sodBillCell(r) || '-') + '</td>' +
       '<td style="white-space:nowrap"><button class="btn btn-sm" onclick="printRoundDoc(\'picking\',' + r.id + ')">ใบจัดของ</button> ' +
         '<button class="btn btn-sm" onclick="printRoundDoc(\'delivery\',' + r.id + ')">ใบส่งสินค้า</button> ' +
         '<button class="btn btn-sm" onclick="printRoundDoc(\'parcel\',' + r.id + ')">ใบปะหน้าพัสดุ</button>' +
@@ -11486,8 +11491,24 @@ function renderBillingNotes(){
     '</td></tr>').join(''), 10, 'ยังไม่มีใบวางบิล');
 }
 
-let BN_PICK = { customerId: '', rows: [] };
-async function openBillingNoteForm(){
+/* preset (จากหน้าบิล แท็บการจัดส่ง): { customerId, invoiceIds, after } — เลือกร้านให้และติ๊กเฉพาะใบของครั้งที่กด
+   ใบอื่นของร้านเดียวกันยังขึ้นให้ติ๊กเพิ่มได้ (เก็บรอบเดียวหลายครั้งส่ง) */
+let BN_PICK = { customerId: '', rows: [], preset: null };
+function bnRefText(x){ return x.orderCode ? x.orderCode + (x.roundNo ? ' · ครั้งที่ ' + x.roundNo : '') : ''; }
+function sodBillRounds(ids){
+  if (!SOD_PLAN) return;
+  const orderId = currentSaleOrderId;
+  openBillingNoteForm({ customerId: SOD_PLAN.customerId, invoiceIds: ids.map(String),
+    after: () => { sodSnapDrop(orderId); openSaleOrderDetail(orderId, { keepTab: true }); } });
+}
+function sodUnbilled(rounds){ return rounds.filter(r => r.arInvoiceId && !r.billingNoteNo && r.arOutstanding > 0.009); }
+function sodBillCell(r){
+  if (r.billingNoteNo) return '<button class="btn btn-sm" onclick="printBillingNote(' + r.billingNoteId + ')" title="พิมพ์ใบวางบิลอีกครั้ง">' + esc(r.billingNoteNo) + '</button>';
+  if (!sodUnbilled([r]).length) return '';
+  return canEdit('accounting') ? '<button class="btn btn-sm btn-primary" onclick="sodBillRounds([' + r.arInvoiceId + '])">วางบิลครั้งนี้</button>'
+    : '<span class="unit">ยังไม่วางบิล</span>';
+}
+async function openBillingNoteForm(preset){
   const r = await callApi('listBillableInvoices', {});
   if (!r.success) { toast(r.message, true); return; }
   const rows = r.data || [];
@@ -11496,8 +11517,10 @@ async function openBillingNoteForm(){
      จึงให้เลือกร้านก่อน แล้วค่อยติ๊กใบของร้านนั้น */
   const byCust = {};
   rows.forEach(x => { (byCust[x.customerId] = byCust[x.customerId] || { name: x.customerName, rows: [] }).rows.push(x); });
-  BN_PICK = { customerId: '', rows: rows };
-  const today = new Date().toISOString().slice(0, 10);
+  if (preset && !byCust[preset.customerId]) { toast('ไม่มีใบแจ้งหนี้ค้างของร้านนี้ให้วางบิลแล้ว', true); return; }
+  BN_PICK = { customerId: '', rows: rows, preset: preset || null };
+  const now = new Date();   // เวลาท้องถิ่น — toISOString ก่อน 07:00 น. จะได้วันเมื่อวาน
+  const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
   plModal('<h3>ออกใบวางบิล</h3>' +
     '<p class="form-hint">เลือกร้านก่อน แล้วติ๊กใบแจ้งหนี้ที่จะวางบิลให้ร้านนั้น · ' +
       'ใบที่วางบิลไปแล้วจะไม่ขึ้นในรายการนี้</p>' +
@@ -11511,6 +11534,8 @@ async function openBillingNoteForm(){
     plField('หมายเหตุ', '<input id="bn-note" placeholder="เช่น วางบิลรอบสิ้นเดือน">') +
     '<div id="bn-total" class="form-hint" style="margin-top:8px"></div>' +
     plModalActions('plBusy(bnSave)', '✓ ออกใบวางบิล'));
+  document.querySelector('#pl-modal .modal-box').classList.add('modal-wide');   // ตารางถูกเติมหลังเลือกร้าน plModal จึงไม่รู้ว่าต้องกว้าง
+  if (BN_PICK.preset) { document.getElementById('bn-cust').value = BN_PICK.preset.customerId; bnPickCustomer(); }
 }
 function bnPickCustomer(){
   const id = document.getElementById('bn-cust').value;
@@ -11519,9 +11544,11 @@ function bnPickCustomer(){
   document.getElementById('bn-list').innerHTML = !id ? '<p class="form-hint">เลือกร้านก่อน</p>' :
     '<div class="table-wrap" style="margin-top:8px"><table><thead><tr>' +
       '<th><input type="checkbox" id="bn-all" onchange="bnToggleAll(this.checked)"></th>' +
-      '<th>เลขที่</th><th>วันที่</th><th>ครบกำหนด</th><th>คงค้าง</th></tr></thead><tbody>' +
-      mine.map(x => '<tr><td><input type="checkbox" class="bn-pick" value="'+esc(x.id)+'" data-amt="'+x.outstanding+'" checked onchange="bnRecalc()"></td>' +
-        '<td class="mono-data">'+esc(x.invoiceNo)+'</td><td class="mono-data">'+esc(x.invoiceDate)+'</td>' +
+      '<th>เลขที่</th><th>บิลขาย · ครั้งส่ง</th><th>ใบส่งสินค้า</th><th>วันที่</th><th>ครบกำหนด</th><th>คงค้าง</th></tr></thead><tbody>' +
+      mine.map(x => '<tr><td><input type="checkbox" class="bn-pick" value="'+esc(x.id)+'" data-amt="'+x.outstanding+'"' +
+          (!BN_PICK.preset || BN_PICK.preset.invoiceIds.indexOf(String(x.id)) !== -1 ? ' checked' : '') + ' onchange="bnRecalc()"></td>' +
+        '<td class="mono-data">'+esc(x.invoiceNo)+'</td><td class="mono-data">'+dash(bnRefText(x))+'</td>' +
+        '<td class="mono-data">'+dash(x.deliveryOrderNo)+'</td><td class="mono-data">'+esc(x.invoiceDate)+'</td>' +
         '<td class="mono-data">'+dash(x.dueDate)+'</td><td class="mono-data">฿'+bahtPlain(x.outstanding)+'</td></tr>').join('') +
       '</tbody></table></div>';
   bnRecalc();
@@ -11545,7 +11572,8 @@ async function bnSave(){
   plModalClose();
   toast(r.message);
   printBillingNote(r.noteId);         // ออกแล้วพิมพ์ให้เลย — เอกสารนี้ต้องถือไปที่ร้าน
-  listSnapDrop('billingnotes'); bnCache = []; loadBillingNotes();
+  listSnapDrop('billingnotes'); bnCache = [];
+  if (BN_PICK.preset && BN_PICK.preset.after) BN_PICK.preset.after(); else loadBillingNotes();
 }
 async function cancelBillingNoteUi(id){
   const why = prompt('ยกเลิกใบวางบิลนี้เพราะอะไร? (ใบแจ้งหนี้จะกลับไปวางบิลใหม่ได้)');
@@ -11568,10 +11596,12 @@ async function printBillingNote(id){
       branchCode: c.branchCode, phone: c.phone }],
     columns: [
       { label: 'ลำดับ', align: 'c', width: '8%', value: (l, i) => i + 1 },
-      { label: 'เลขที่ใบแจ้งหนี้', code: true, width: '26%', value: l => l.invoiceNo },
-      { label: 'วันที่', align: 'c', width: '16%', value: l => l.invoiceDate || '-' },
-      { label: 'ครบกำหนด', align: 'c', width: '16%', value: l => l.dueDate || '-' },
-      { label: 'จำนวนเงิน', align: 'r', width: '20%', value: l => DocPrint.money(l.amount) }
+      { label: 'เลขที่ใบแจ้งหนี้', code: true, width: '18%', value: l => l.invoiceNo },
+      { label: 'บิลขาย · ครั้งส่ง', width: '22%', value: l => bnRefText(l) || '-' },
+      { label: 'ใบส่งสินค้า', code: true, width: '17%', value: l => l.deliveryOrderNo || '-' },
+      { label: 'วันที่', align: 'c', width: '11%', value: l => l.invoiceDate || '-' },
+      { label: 'ครบกำหนด', align: 'c', width: '11%', value: l => l.dueDate || '-' },
+      { label: 'จำนวนเงิน', align: 'r', width: '13%', value: l => DocPrint.money(l.amount) }
     ],
     lines: r.items,
     totals: [['รวมเงินที่วางบิล', DocPrint.money(n.total), 'grand']],
@@ -11579,8 +11609,8 @@ async function printBillingNote(id){
     /* ★ ใบวางบิลไม่ใช่ใบเสร็จ — ช่องลงชื่อคือ "ผู้วางบิล / ผู้รับวางบิล" ไม่ใช่ผู้รับเงิน
        ใช้คำผิดเมื่อไหร่ ร้านจะเข้าใจว่าจ่ายเงินไปแล้ว */
     signers: ['ผู้วางบิล', 'ผู้รับวางบิล'], showBank: true, carry: true,
-    xlsx: { filename: n.noteNo, headers: ['เลขที่ใบแจ้งหนี้', 'วันที่', 'ครบกำหนด', 'จำนวนเงิน'],
-      rows: r.items.map(l => [l.invoiceNo, l.invoiceDate, l.dueDate, String(l.amount)]) }
+    xlsx: { filename: n.noteNo, headers: ['เลขที่ใบแจ้งหนี้', 'บิลขาย · ครั้งส่ง', 'ใบส่งสินค้า', 'วันที่', 'ครบกำหนด', 'จำนวนเงิน'],
+      rows: r.items.map(l => [l.invoiceNo, bnRefText(l), l.deliveryOrderNo, l.invoiceDate, l.dueDate, String(l.amount)]) }
   });
 }
 

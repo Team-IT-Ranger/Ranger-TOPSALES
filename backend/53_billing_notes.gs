@@ -33,6 +33,46 @@ function _bnTakenInvoiceIds(book, exceptNoteId) {
   return taken;
 }
 
+/* ★ ใบแจ้งหนี้ของบิลแยกส่งเป็นใบละครั้ง — คนวางบิลต้องรู้ว่าใบไหนคือบิลไหน ครั้งที่เท่าไร ใบส่งสินค้าเลขอะไร
+   (ร้านเซ็นรับของตามใบส่งสินค้า จึงเถียง/ทานยอดกันด้วยเลขนั้น) · คืน { <invoiceId>: {orderCode, roundNo, deliveryOrderNo} }
+   เปิดไฟล์ตัวแทนรายละครั้ง · อ่านไม่ได้/ใบที่กรอกเอง = ว่าง ไม่ทำให้รายการล้ม */
+function _bnDeliveryRefs(invoices) {
+  var byTenant = {}, out = {};
+  invoices.forEach(function(iv) {
+    if (!iv.sales_order_id || !iv.tenant_id) return;
+    (byTenant[String(iv.tenant_id)] = byTenant[String(iv.tenant_id)] || []).push(iv);
+  });
+  Object.keys(byTenant).forEach(function(tid) {
+    var list = byTenant[tid], orders = {}, rounds = {};
+    try {
+      tenantRowsWhereIn(tid, 'sales_orders', 'record_id', list.map(function(iv) { return iv.sales_order_id; }))
+        .forEach(function(o) { orders[String(o.record_id)] = o; });
+      var rids = list.map(function(iv) { return iv.delivery_round_id; }).filter(function(x) { return String(x || '') !== ''; });
+      if (rids.length) {
+        tenantRowsWhereIn(tid, 'delivery_rounds', 'record_id', rids).forEach(function(r) { rounds[String(r.record_id)] = r; });
+      }
+    } catch (e) { Logger.log('_bnDeliveryRefs ' + tid + ': ' + e.message); }
+    list.forEach(function(iv) {
+      var o = orders[String(iv.sales_order_id)] || {}, r = rounds[String(iv.delivery_round_id || '')];
+      out[String(iv.record_id)] = { orderCode: o.order_code || '', roundNo: r ? (parseInt(r.round_no, 10) || '') : '',
+        deliveryOrderNo: (r ? r.delivery_order_no : o.delivery_order_no) || '' };
+    });
+  });
+  return out;
+}
+
+/** ใบแจ้งหนี้ไหนอยู่ในใบวางบิล (ที่ไม่ถูกยกเลิก) ใบไหน — คืน { <invoiceId>: {id, no} } */
+function billingNotesOfInvoices(invoiceIds) {
+  var want = {}, live = {}, out = {};
+  invoiceIds.forEach(function(id) { want[String(id)] = 1; });
+  centralObjects('billing_notes').forEach(function(n) { if (String(n.status) !== 'cancelled') live[String(n.record_id)] = n; });
+  centralObjects('billing_note_items').forEach(function(it) {
+    var n = live[String(it.note_id)];
+    if (n && want[String(it.invoice_id)]) out[String(it.invoice_id)] = { id: n.record_id, no: n.note_no };
+  });
+  return out;
+}
+
 /** payload: { customerId?, tenantId? } — ไม่ระบุลูกค้า = ดูทุกราย */
 function listBillableInvoices(session, payload) {
   var err = _requirePermission(session, 'accounting', 'view'); if (err) return err;
@@ -42,7 +82,7 @@ function listBillableInvoices(session, payload) {
   var cust = {};
   centralObjects('customers').forEach(function(c) { cust[String(c.record_id)] = customerFullName(c); });
 
-  var rows = [];
+  var rows = [], picked = [];
   centralObjects('ar_invoices').forEach(function(iv) {
     if (!_inBook(iv, book)) return;
     if (String(iv.status) === 'void') return;
@@ -54,6 +94,12 @@ function listBillableInvoices(session, payload) {
       customerName: cust[String(iv.customer_id)] || '', invoiceDate: _dOnly(iv.invoice_date),
       dueDate: _dOnly(iv.due_date), total: _money(Number(iv.total) || 0), outstanding: out,
       salesOrderId: iv.sales_order_id || '' });
+    picked.push(iv);
+  });
+  var refs = _bnDeliveryRefs(picked);
+  rows.forEach(function(r) {
+    var x = refs[String(r.id)] || {};
+    r.orderCode = x.orderCode || ''; r.roundNo = x.roundNo || ''; r.deliveryOrderNo = x.deliveryOrderNo || '';
   });
   rows.sort(function(a, b) {
     return String(a.customerName).localeCompare(String(b.customerName), 'th') ||
@@ -104,10 +150,14 @@ function createBillingNote(session, payload) {
       invoice_count: picked.length, total: _money(total), status: 'open', note: String(payload.note || ''),
       created_by: session.adminUserId, created_at: nowStr() });
     var itemId = centralNextId('billing_note_items');
+    var refs = _bnDeliveryRefs(picked.map(function(p) { return p.iv; }));
+    centralEnsureColumns('billing_note_items');
     centralAppendMany('billing_note_items', picked.map(function(p, i) {
       /* ★ เก็บ "ยอดค้าง ณ วันวางบิล" ไว้เป็นภาพนิ่ง — ยอดจริงขยับได้ทีหลัง (รับชำระ/ลดหนี้)
          แต่เอกสารที่ร้านเซ็นรับไว้ต้องพิมพ์ซ้ำได้เหมือนเดิมเป๊ะเสมอ */
+      var ref = refs[String(p.iv.record_id)] || {};
       return { record_id: itemId + i, note_id: noteId, invoice_id: p.iv.record_id,
+        order_code: ref.orderCode || '', round_no: ref.roundNo || '', delivery_order_no: ref.deliveryOrderNo || '',
         invoice_no: p.iv.invoice_no, invoice_date: _dOnly(p.iv.invoice_date),
         due_date: _dOnly(p.iv.due_date), amount: p.outstanding };
     }));
@@ -167,6 +217,7 @@ function getBillingNote(session, payload) {
     var iv = _findById('ar_invoices', it.invoice_id) || {};
     return { invoiceId: it.invoice_id, invoiceNo: it.invoice_no, invoiceDate: _dOnly(it.invoice_date),
       dueDate: _dOnly(it.due_date), amount: _money(Number(it.amount) || 0),
+      orderCode: it.order_code || '', roundNo: it.round_no || '', deliveryOrderNo: it.delivery_order_no || '',
       /* ยอดค้าง "ตอนนี้" คู่กับยอด "ตอนวางบิล" — ต่างกันเมื่อไหร่แปลว่ามีการเก็บเงิน/ลดหนี้หลังวางบิล */
       outstandingNow: iv.record_id ? arInvoiceOutstanding(iv) : 0,
       salesOrderId: iv.sales_order_id || '' };

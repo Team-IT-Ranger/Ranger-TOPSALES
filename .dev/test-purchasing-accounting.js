@@ -83,6 +83,7 @@ const ctx = {
   // ของจริงอ่านเฉพาะแถวที่ต้องการแล้ว (02_helpers.gs) — ตัวจำลองต้องให้ผลเหมือนการกรองจากทั้งแท็บ
   tenantRowById: (t, n, id) => objs(tenantSheets[n]).filter(o => String(o.record_id) === String(id)).pop() || null,
   tenantRowsWhere: (t, n, col, val) => objs(tenantSheets[n]).filter(o => String(o[col]) === String(val)),
+  tenantRowsWhereIn: (t, n, col, vals) => (tenantSheets[n] ? objs(tenantSheets[n]).filter(o => vals.map(String).indexOf(String(o[col])) !== -1) : []),
   // สมุดของบริษัทเอง — _nextCentralDocNo ใช้หาว่าจะอ่านรูปแบบเลขจากไฟล์ไหนเมื่อเอกสารเป็นของบริษัท
   _ensureHouseTenant: () => 'TNKI',
   nowStr: () => ctx.Utilities.formatDate(CLOCK, 'tz', 'yyyy-MM-dd HH:mm:ss'),
@@ -98,7 +99,7 @@ vm.createContext(ctx);
 const _fakes = { centralSheet: ctx.centralSheet, centralObjects: ctx.centralObjects, centralAppend: ctx.centralAppend,
   centralAppendMany: ctx.centralAppendMany, centralNextId: ctx.centralNextId, centralUpdate: ctx.centralUpdate,
   deleteRowsWhere: ctx.deleteRowsWhere, tenantObjects: ctx.tenantObjects, tenantObjectsIfExists: ctx.tenantObjectsIfExists, nowStr: ctx.nowStr, safeDateStr: ctx.safeDateStr,
-  tenantRowById: ctx.tenantRowById, tenantRowsWhere: ctx.tenantRowsWhere };
+  tenantRowById: ctx.tenantRowById, tenantRowsWhere: ctx.tenantRowsWhere, tenantRowsWhereIn: ctx.tenantRowsWhereIn };
 ctx.SpreadsheetApp = { openById: () => { throw new Error('should not be called'); } };
 ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: () => '' }) };
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'backend', '02_helpers.gs'), 'utf8'), ctx, { filename: '02_helpers.gs' });
@@ -1301,6 +1302,43 @@ console.log('\n── ใบวางบิล ──');
   eq('  ยกเลิกซ้ำไม่ได้', ctx.cancelBillingNote(FIN, { id: BN }).success, false);
 
   eq('ไม่เลือกใบเลย → ปฏิเสธ', ctx.createBillingNote(FIN, { customerId: 500, invoiceIds: [] }).success, false);
+
+  // ── บิลแยกส่ง: ใบแจ้งหนี้ใบละครั้ง วางบิลทีละครั้งได้ ──
+  if (!tenantSheets.delivery_rounds) tenantSheets.delivery_rounds = sheet(['record_id', 'order_id', 'round_no', 'status', 'delivery_order_no', 'total', 'subtotal_ex_vat', 'vat_amount']);
+  append(tenantSheets.sales_orders, { record_id: 164, order_code: 'SO-BN-SPLIT', customer_id: 500, subtotal: 2140, discount: 0, total: 2140,
+    payment_method: 'credit_term', status: 'completed', created_at: '2026-10-16 09:00:00', apply_vat: 'TRUE', vat_rate: 0.07, subtotal_ex_vat: 2000, vat_amount: 140 });
+  append(tenantSheets.order_items, { record_id: 1640, order_id: 164, product_id: '20', unit_code: 'CT', unit_factor: 10, qty: 2, base_qty: 20, price: 1070, line_total: 2140, tax_status: 'vat' });
+  [1, 2].forEach(n => append(tenantSheets.delivery_rounds, { record_id: 900 + n, order_id: 164, round_no: n, status: 'shipped',
+    delivery_order_no: 'DO-BN-' + n, total: 1070, subtotal_ex_vat: 1000, vat_amount: 70 }));
+  const RV1 = ctx.createArInvoice(FIN, { tenantId: 'T1', salesOrderId: 164, deliveryRoundId: 901, invoiceDate: '2026-10-21', dueDays: 30 }).invoiceId;
+  const RV2 = ctx.createArInvoice(FIN, { tenantId: 'T1', salesOrderId: 164, deliveryRoundId: 902, invoiceDate: '2026-10-28', dueDays: 30 }).invoiceId;
+  const pick = (ctx.listBillableInvoices(FIN, { customerId: 500 }).data || []).filter(x => [String(RV1), String(RV2)].indexOf(String(x.id)) !== -1);
+  eq('★ รายการวางบิลบอกบิล ครั้งส่ง และใบส่งสินค้าของแต่ละใบ',
+    pick.map(x => [x.orderCode, x.roundNo, x.deliveryOrderNo, x.outstanding]).sort(), [['SO-BN-SPLIT', 1, 'DO-BN-1', 1070], ['SO-BN-SPLIT', 2, 'DO-BN-2', 1070]]);
+  const one = ctx.createBillingNote(FIN, { customerId: 500, invoiceIds: [RV1], noteDate: '2026-10-22' });
+  eq('★ วางบิลเฉพาะครั้งที่ 1 ได้', [one.success, one.total], [true, 1070]);
+  const printed = ctx.getBillingNote(FIN, { id: one.noteId }).items[0];
+  eq('  ใบที่พิมพ์มีที่มาครบ (เก็บเป็นภาพนิ่ง)', [printed.orderCode, Number(printed.roundNo), printed.deliveryOrderNo], ['SO-BN-SPLIT', 1, 'DO-BN-1']);
+  eq('  ครั้งที่ 2 ยังวางบิลต่อได้ ครั้งที่ 1 ไม่ขึ้นซ้ำ',
+    (ctx.listBillableInvoices(FIN, { customerId: 500 }).data || []).map(x => String(x.id)).filter(x => x === String(RV1) || x === String(RV2)), [String(RV2)]);
+  eq('  หน้าบิลรู้ว่าครั้งไหนอยู่ใบวางบิลไหน',
+    Object.keys(ctx.billingNotesOfInvoices([RV1, RV2])).map(k => [k, ctx.billingNotesOfInvoices([RV1, RV2])[k].no]), [[String(RV1), one.noteNo]]);
+  if (!ctx.hasPermission) ctx.hasPermission = () => true;
+  if (!ctx.shipOfRow) { ctx.shipOfRow = () => ({}); ctx.shipEffectiveForRound = () => ({}); ctx.shipPendingPlans = () => []; ctx.shipOfOrder = () => ({}); ctx.shipTosByCustomer = () => ({}); ctx.shipPlanView = () => []; }
+  // แถวรอบในชุดนี้ไม่มีเลขใบแจ้งหนี้บนแถว (สร้างด้วย createArInvoice ตรงๆ) — ใส่ให้เหมือนที่ issueRoundInvoices เขียน
+  const rsh = tenantSheets.delivery_rounds;
+  if (rsh.rows[0].indexOf('ar_invoice_id') === -1) { rsh.rows[0].push('ar_invoice_id'); rsh.rows[0].push('ar_invoice_no'); }
+  rsh.rows.forEach((row, i) => { if (!i) return; const id = String(row[rsh.rows[0].indexOf('record_id')]);
+    if (id === '901' || id === '902') { while (row.length < rsh.rows[0].length) row.push(''); row[rsh.rows[0].indexOf('ar_invoice_id')] = id === '901' ? RV1 : RV2; } });
+  // บิลที่แยกครั้งมีตัวบอกใบ้ ship_round_no บนแถวบิล (saleOrderHasRounds)
+  const osh = tenantSheets.sales_orders;
+  if (osh.rows[0].indexOf('ship_round_no') === -1) osh.rows[0].push('ship_round_no');
+  osh.rows.forEach((row, i) => { if (i && String(row[osh.rows[0].indexOf('record_id')]) === '164') { while (row.length < osh.rows[0].length) row.push(''); row[osh.rows[0].indexOf('ship_round_no')] = 2; } });
+  if (!tenantSheets.delivery_round_items) tenantSheets.delivery_round_items = sheet(['record_id', 'round_id', 'order_id', 'item_id', 'product_id', 'unit_code', 'unit_factor', 'qty', 'base_qty']);
+  const dp = ctx.getSaleDeliveryPlan(FIN, { id: 164, tenantId: 'T1' });
+  eq('★ แผนจัดส่งบอกว่าครั้งไหนวางบิลแล้ว ครั้งไหนยังค้าง',
+    [dp.success, dp.customerId, (dp.rounds || []).map(x => [x.roundNo, x.billingNoteNo, x.arOutstanding])],
+    [true, 500, [[1, one.noteNo, 1070], [2, '', 1070]]]);
 }
 
 /* ══════════ ใบรับคืนสินค้า (54_goods_returns.gs · 16 ต.ค. 2026) ══════════

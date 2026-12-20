@@ -312,7 +312,8 @@ var CENTRAL_SHEETS = {
     'qty','base_qty','condition','restock','unit_price','amount','tax_status','warehouse_id'],
   billing_notes: ['record_id','tenant_id','note_no','customer_id','note_date','due_date',
     'invoice_count','total','status','note','created_by','created_at'],
-  billing_note_items: ['record_id','note_id','invoice_id','invoice_no','invoice_date','due_date','amount'],
+  billing_note_items: ['record_id','note_id','invoice_id','invoice_no','invoice_date','due_date','amount',
+    'order_code','round_no','delivery_order_no'],   // ภาพนิ่งที่มาของใบแจ้งหนี้ (บิลแยกส่ง = ใบละครั้ง)
   ar_receipts: ['record_id','tenant_id','receipt_no','customer_id','receipt_date','amount','method','bank_account','note','status','journal_id','created_by','created_at','voided_at','void_reason'],
   ar_receipt_allocations: ['record_id','receipt_id','invoice_id','amount'],
 
