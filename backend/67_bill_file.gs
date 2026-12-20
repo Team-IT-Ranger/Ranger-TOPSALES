@@ -1,6 +1,7 @@
 /**
  * ผังเอกสาร — ทุกอย่างของบิลขายหนึ่งใบในคำขอเดียว (19 ธ.ค. 2026)
- * ตอบสี่คำถามที่เดิมต้องเปิด 6 เมนูถึงจะรู้: อยู่ขั้นไหน · ต้องทำอะไรต่อ · ค้างเงินเท่าไร · ออกเอกสารอะไรไปแล้วบ้าง
+ * ตอบคำถามที่เดิมต้องเปิด 6 เมนูถึงจะรู้: อยู่ขั้นไหน · ค้างเงินเท่าไร · ออกเอกสารอะไรไปแล้วบ้าง
+ * ("ต้องทำอะไรต่อ" อยู่ที่แถบหัวบิลฝั่งหน้าเว็บที่เดียว — sodNowState)
  *
  * ★ อ่านอย่างเดียว ไม่เขียนอะไรเลย · ไม่ใช่แหล่งความจริงใหม่ ประกอบจากตารางเดิมล้วนๆ
  * ★★ ตารางกลางทุกตัวต้องกรองด้วย "สมุด + เลขบิล" คู่กัน — record_id ของบิลซ้ำข้ามตัวแทนได้
@@ -125,34 +126,6 @@ function getSalesOrderFile(session, payload) {
   ];
   if (cancelled || rejected) stages.forEach(function(s) { s.state = 'off'; });
 
-  /* ── ต้องทำอะไรต่อ (เรื่องของก่อน แล้วเรื่องเงิน) ── */
-  var next = [];
-  if (cancelled) next.push({ text: 'บิลนี้ถูกยกเลิกแล้ว ไม่ต้องทำอะไรต่อ', action: '' });
-  else if (rejected) next.push({ text: 'ศูนย์ปฏิเสธการขาย — แก้แล้วส่งใหม่ หรือปล่อยไว้', action: '' });
-  else {
-    if (status === SO_DRAFT) next.push({ text: 'รอพนักงานขายยืนยันใบ', action: '' });
-    else if (status === SO_CONFIRMED || status === SO_PENDING) next.push({ text: 'รอศูนย์กดรับงาน', action: 'items', label: 'ไปกดรับงาน' });
-    else if (plan) {
-      var first = function(s) { return rounds.filter(function(r) { return String(r.status) === s; })[0]; };
-      var r1 = first(DR_OPEN), r2 = first(DR_READY), r3 = first(DR_DELIVERING);
-      if (r3) next.push({ text: 'ครั้งที่ ' + r3.round_no + ' ถึงร้านแล้วให้กด "จัดส่งสำเร็จ"', action: 'round', roundId: r3.record_id, label: 'ไปที่ครั้งที่ ' + r3.round_no });
-      if (r2) next.push({ text: 'ครั้งที่ ' + r2.round_no + ' ของออกจากร้านแล้วให้กด "กำลังจัดส่ง"', action: 'round', roundId: r2.record_id, label: 'ไปที่ครั้งที่ ' + r2.round_no });
-      if (r1) next.push({ text: 'จัดของครั้งที่ ' + r1.round_no + ' แล้วกด "พร้อมจัดส่ง"', action: 'round', roundId: r1.record_id, label: 'ไปที่ครั้งที่ ' + r1.round_no });
-      if (unplanned) next.push({ text: 'ยังมีของ ' + unplanned + ' รายการที่ไม่ได้จัดเข้าครั้งส่ง — เพิ่มครั้งส่ง', action: 'ship', label: 'ไปแท็บการจัดส่ง' });
-    } else if (status === SO_ACCEPTED) next.push({ text: 'จัดของแล้วกด "พร้อมจัดส่ง"', action: 'items', label: 'ไปเลื่อนสถานะ' });
-    else if (status === SO_READY) next.push({ text: 'ของออกจากร้านแล้วให้กด "กำลังจัดส่ง"', action: 'items', label: 'ไปเลื่อนสถานะ' });
-    else if (status === SO_DELIVERING) next.push({ text: 'ของถึงร้านแล้วให้กด "จัดส่งสำเร็จ"', action: 'items', label: 'ไปเลื่อนสถานะ' });
-
-    if (m.hasInvoices && m.outstanding > 0.009) {
-      var due = invs.filter(function(iv) { return arInvoiceOutstanding(iv) > 0.009; }).map(function(iv) { return _dOnly(iv.due_date); }).sort()[0] || '';
-      next.push({ text: 'เก็บเงิน ค้าง ' + m.outstanding.toLocaleString() + ' บาท' + (due ? ' (ครบกำหนด ' + due + (due < _todayStr() ? ' — เลยกำหนดแล้ว' : '') + ')' : ''), action: 'receive', label: 'รับชำระเงิน' });
-    } else if (!m.hasInvoices && !isCredit && pay !== PAY_PAID && approved) {
-      next.push({ text: 'ยังไม่ได้บันทึกรับเงินสดของบิลนี้', action: 'items', label: 'ไปบันทึกรับเงิน' });
-    }
-    if (shipped && !taxDone) next.push({ text: 'ส่งของแล้วแต่ยังไม่มีเลขใบกำกับภาษี — กด "พิมพ์เอกสาร" → ใบกำกับภาษี เพื่อออกเลข', action: '' });
-    if (!next.length) next.push({ text: shipped && moneyDone ? 'บิลนี้จบครบแล้ว ไม่มีอะไรต้องทำ' : 'ไม่มีงานค้างที่ต้องกดตอนนี้', action: '' });
-  }
-
   /* ── เรื่องที่ต้องระวัง ── */
   var problems = [];
   if (m.surplus > 0) problems.push({ kind: 'surplus', amount: m.surplus,
@@ -172,7 +145,7 @@ function getSalesOrderFile(session, payload) {
     money: { total: m.total, invoiced: m.invoiced, uninvoiced: m.uninvoiced, credited: _money(m.credited + cashReturned), debited: m.debited,
       received: m.hasInvoices ? m.received : m.billPaid, outstanding: m.hasInvoices ? m.outstanding : (isCredit ? _money(Math.max(0, m.total - m.billPaid)) : 0),
       hasInvoices: m.hasInvoices, surplus: m.surplus, behind: m.behind, overpaid: m.overpaid },
-    stages: stages, next: next, problems: problems, rows: rows,
+    stages: stages, problems: problems, rows: rows,
     canCancel: !cancelled && !m.hasInvoices
   };
 }

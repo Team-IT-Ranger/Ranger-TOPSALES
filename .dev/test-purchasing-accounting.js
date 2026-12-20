@@ -2141,7 +2141,7 @@ console.log('\n── เงินของบิลชุดเดียว + �
   ok('เปิดผังเอกสาร', f);
   eq('  ยอดเงินในแฟ้ม', [f.money.total, f.money.credited, f.money.received, f.money.outstanding], [10700, 700, 10000, 0]);
   eq('  ห้าขั้น: สั่งขาย/ส่งของ/เก็บเงิน เสร็จ', f.stages.filter(s => ['sale', 'ship', 'money'].indexOf(s.key) !== -1).map(s => s.state), ['done', 'done', 'done']);
-  eq('  ยังไม่มีใบกำกับภาษี = ยังไม่ปิดบิล และบอกให้ออกเลข', [f.stages.find(s => s.key === 'close').state, f.next.some(n => /ใบกำกับภาษี/.test(n.text))], ['wait', true]);
+  eq('  ยังไม่มีใบกำกับภาษี = ยังไม่ปิดบิล', f.stages.find(s => s.key === 'close').state, 'wait');
   eq('  เรียงตามวันที่บนเอกสาร', f.rows.map(x => x.date).join(), f.rows.map(x => x.date).slice().sort().join());
   eq('  เอกสารครบ: บิล ใบแจ้งหนี้ ใบลดหนี้ ใบรับเงิน (รวมที่ยกเลิก)',
     ['order', 'invoice', 'credit', 'receipt'].map(k => f.rows.filter(x => x.kind === k).length), [1, 1, 1, 3]);
@@ -2152,7 +2152,7 @@ console.log('\n── เงินของบิลชุดเดียว + �
   ok('ยกเลิกใบลดหนี้', ctx.voidArAdjustNote(FIN, { id: CN, kind: 'credit', reason: 'ออกผิดใบ' }));
   eq('  บิลกลับเป็นบางส่วน', money(order(9401)), [10000, 'partial']);
   f = file(9401);
-  eq('  แฟ้มบอกให้เก็บเงินที่เหลือ', [f.money.outstanding, f.next.some(n => n.action === 'receive' && /700/.test(n.text))], [700, true]);
+  eq('  ยอดค้างในผังตรงกับที่เหลือ', f.money.outstanding, 700);
 
   // ── ของเก่า: บันทึกรับบนบิลก่อนตั้งหนี้ (หรือก่อนมีระบบนี้) ──
   mk(9402, 1070, { paid_amount: 500, payment_status: 'partial' });
@@ -2181,7 +2181,16 @@ console.log('\n── เงินของบิลชุดเดียว + �
   ok('ขายสด: บันทึกรับเงินบนบิลได้เหมือนเดิม', ctx.updateSalesOrderStatus(FIN, { id: 9404, tenantId: 'T1', paymentStatus: 'paid' }));
   fails('  รับแบบใบรับเงินไม่ได้เพราะไม่มีลูกหนี้', ctx.receiveBillPayment(FIN, { id: 9404, tenantId: 'T1', amount: 1, method: 'cash' }), /ยังไม่ได้ตั้งหนี้/);
   f = file(9404);
-  eq('  แฟ้มขายสด: ของยังไม่ส่ง เงินครบแล้ว ยกเลิกได้', [f.stages.find(s => s.key === 'money').state, f.stages.find(s => s.key === 'ship').state, f.canCancel, f.next[0].action], ['done', 'now', true, 'items']);
+  eq('  แฟ้มขายสด: ของยังไม่ส่ง เงินครบแล้ว ยกเลิกได้', [f.stages.find(s => s.key === 'money').state, f.stages.find(s => s.key === 'ship').state, f.canCancel], ['done', 'now', true]);
+
+  // บิลที่ยังไม่ใช่การขาย รับเงินไม่ได้
+  [['draft', 9405], ['rejected', 9406], ['cancelled', 9407]].forEach(([st, id]) => {
+    mk(id, 535, { payment_method: 'cash', status: st });
+    fails('บิลขั้น ' + st + ' บันทึกรับเงินครบไม่ได้', ctx.updateSalesOrderStatus(FIN, { id, tenantId: 'T1', paymentStatus: 'paid' }), /รับเงินไม่ได้/);
+    fails('  บางส่วนก็ไม่ได้', ctx.updateSalesOrderStatus(FIN, { id, tenantId: 'T1', paidAmount: 100 }), /รับเงินไม่ได้/);
+  });
+  mk(9408, 535, { payment_method: 'cash', status: 'rejected', paid_amount: 535, payment_status: 'paid' });
+  ok('★ แต่ยกเลิกการรับชำระของบิลที่ถูกปฏิเสธยังทำได้ (แก้ของที่บันทึกผิด)', ctx.updateSalesOrderStatus(FIN, { id: 9408, tenantId: 'T1', paymentStatus: 'unpaid' }));
 
   // สมุดของตัวแทนอื่นต้องไม่ปน
   append(sheets.ar_invoices, { record_id: 9999, invoice_no: 'INV-OTHER', tenant_id: 'T9', sales_order_id: 9404, total: 1, status: 'open' });

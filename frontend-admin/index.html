@@ -753,8 +753,19 @@
   .pill.off{ background:var(--grey-soft); color:var(--ink-faint); }
   .pill.info{ background:var(--blue-soft); color:var(--blue); }
   .sod-subbar{ flex-wrap:wrap; max-width:100%; }
-  /* flow-root = ระยะห่างของการ์ดข้างในนับรวมในความสูงกล่อง ตอนยุบจนสุดจึงไม่กระตุกซ้ำ */
-  #sod-status-card{ display:flow-root; } #sod-status-card[hidden]{ display:none; }
+  /* หัวบิล: แถบเดียว */
+  .sod-now{ display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; border-radius:12px; padding:12px 16px; margin-bottom:4px; border:1px solid var(--border); background:var(--blue-soft); }
+  .sod-now.tone-wait, .sod-now.tone-off{ background:var(--grey-soft); }
+  .sod-now.tone-warn{ background:var(--amber-soft); } .sod-now.tone-bad{ background:var(--red-soft); } .sod-now.tone-done{ background:var(--green-soft); }
+  .sod-now-title{ font-size:17px; font-weight:700; }
+  .sod-now.tone-bad .sod-now-title{ color:var(--red); } .sod-now.tone-done .sod-now-title{ color:var(--green); } .sod-now.tone-warn .sod-now-title{ color:var(--amber); }
+  .sod-now-sub{ font-size:12.5px; color:var(--ink-soft); }
+  .sod-now-act{ display:flex; gap:8px; align-items:center; }
+  .sod-more{ position:relative; } .sod-more summary{ list-style:none; cursor:pointer; } .sod-more summary::-webkit-details-marker{ display:none; }
+  .sod-more-list{ position:absolute; right:0; top:calc(100% + 4px); z-index:40; min-width:230px; background:#fff; border:1px solid var(--border); border-radius:10px; box-shadow:0 10px 28px rgba(0,0,0,.14); padding:6px; display:flex; flex-direction:column; }
+  .sod-more-list button, .sod-more-list a{ text-align:left; background:none; border:0; border-radius:7px; padding:8px 10px; font:inherit; color:inherit; cursor:pointer; text-decoration:none; }
+  .sod-more-list button:hover, .sod-more-list a:hover{ background:var(--blue-soft); }
+  .sod-more-note{ padding:8px 10px; font-size:12px; color:var(--ink-soft); max-width:260px; }
   /* ผังเอกสาร */
   .sf-stages{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin-bottom:12px; }
   .sf-stage{ border-radius:8px; padding:7px 6px; text-align:center; background:var(--grey-soft); color:var(--ink-faint); }
@@ -764,8 +775,6 @@
   .sf-stage.sf-off{ text-decoration:line-through; }
   .sf-problem{ border:1px solid var(--amber); background:var(--amber-soft); border-radius:8px; padding:9px 12px; margin-bottom:10px; }
   .sf-btns{ margin-top:8px; display:flex; gap:8px; flex-wrap:wrap; }
-  .sf-next{ background:var(--blue-soft); border-radius:8px; padding:9px 12px; margin-bottom:12px; }
-  .sf-next-row{ display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:3px 0; font-weight:600; }
   .sf-moneyrow{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   .sf-money{ flex:1 1 120px; background:var(--ground); border:1px solid var(--border); border-radius:8px; padding:7px 10px; }
   .sf-money span{ display:block; font-size:11px; color:var(--ink-soft); } .sf-money b{ font-size:17px; }
@@ -5260,25 +5269,6 @@ function sodPreview(id){
      เปิดใบแล้วเจอคนละหน้ากับที่คาด คือสิ่งที่ทำให้คนไม่เชื่อหน้าจอ · ของที่ต้องไปดูบอกด้วยป้ายตัวเลข
      บนแท็บแทน (เห็นได้โดยไม่ต้องกดเข้าไปเช็ค) */
 let sodTabCur = 'items';
-/* ยุบ/กางกล่องให้เห็นการเคลื่อนที่ — กล่องหายวับทำให้ทั้งหน้ากระโดด (ผู้ใช้แจ้ง 19 ธ.ค. 2026)
-   ★ เล่นแม้เครื่องตั้ง "ลดการเคลื่อนไหว" ไว้: เครื่อง Windows ที่ปิดเอฟเฟกต์จะได้ค่านี้ แล้วเห็นหน้ากระโดดเหมือนเดิม · สั้น 0.3 วิ และมีไว้ให้ตาตามทัน ไม่ใช่ลูกเล่น */
-function sodSlide(el, show, instant){
-  if (!el) return;
-  const now = el.hidden ? 0 : el.getBoundingClientRect().height;   // อ่านก่อนยกเลิกของเดิม = กดรัวๆ แล้วไปต่อจากจุดที่ค้าง
-  if (el.getAnimations) el.getAnimations().forEach(a => a.cancel());
-  el._slide = null;
-  el.style.overflow = '';
-  el.hidden = false;
-  const to = show ? el.getBoundingClientRect().height : 0;
-  if (instant || !el.animate || Math.abs(to - now) < 1) { el.hidden = !show; return; }
-  el.style.overflow = 'hidden';
-  const a = el.animate([{ height: now + 'px', opacity: now ? 1 : 0 }, { height: to + 'px', opacity: show ? 1 : 0 }],
-    { duration: 320, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
-  el._slide = a;
-  const done = () => { if (el._slide !== a) return; el._slide = null; el.hidden = !show; el.style.overflow = ''; a.cancel(); };
-  a.onfinish = done;
-  setTimeout(done, 450);   // หน้าที่ถูกเบราว์เซอร์หน่วงอาจไม่ยิง finish — ห้ามปล่อยกล่องค้างครึ่งทาง
-}
 /* instant = ตั้งสถานะตอนเปิดใบ (ไม่ใช่ผู้ใช้กดสลับ) ไม่ต้องเคลื่อนไหว */
 function sodTab(t, instant){
   const prevTab = sodTabCur;
@@ -5291,7 +5281,6 @@ function sodTab(t, instant){
   const pi = document.getElementById('sod-pane-items'), ps = document.getElementById('sod-pane-ship'), pf = document.getElementById('sod-pane-file');
   if (pf) pf.hidden = sodTabCur !== 'file';
   /* ผังเอกสารมีแถบขั้นตอน/ประวัติของตัวเองครบแล้ว — ซ่อนการ์ดสถานะกับประวัติเดิมกันเห็นเรื่องเดียวสองรอบ */
-  sodSlide(document.getElementById('sod-status-card'), sodTabCur !== 'file', instant);
   const hist = document.getElementById('sod-history');
   if (hist) hist.hidden = sodTabCur === 'file';
   const pane = sodTabCur === 'file' ? pf : sodTabCur === 'ship' ? ps : pi;
@@ -5331,6 +5320,7 @@ async function sodLoadFile(id){
   SOD_FILE = r; SOD_FILE_STALE = false;
   listSnapSave(sodFileKey(id), [r]);
   renderSaleFile();
+  sodRefreshNow();
 }
 /* ข้อมูลเงินเก่าห้ามเอาไปกดต่อ — วาดจากของที่จำไว้ได้ แต่ปุ่มที่ขยับเงินรอของสด */
 function sodFileReady(){
@@ -5356,14 +5346,6 @@ function renderSaleFile(){
     if (p.kind === 'behind') btns = acc ? '<button class="btn btn-sm"' + off + ' onclick="billUseReceipts()">ปรับยอดบนบิลให้ตรง</button>' : '';
     return '<div class="sf-problem"><div>⚠ ' + esc(p.text) + '</div>' + (btns ? '<div class="sf-btns">' + btns + '</div>' : '') + '</div>';
   }).join('');
-  const nextBtn = n => {
-    if (!n.action) return '';
-    if (n.action === 'receive') return acc ? '<button class="btn btn-sm btn-primary"' + off + ' onclick="openBillReceive()">' + esc(n.label) + '</button>' : '<span class="unit">ฝ่ายบัญชีเป็นคนรับเงิน</span>';
-    if (n.action === 'round') return '<button class="btn btn-sm btn-primary" onclick="sodGoRound(' + Number(n.roundId) + ')">' + esc(n.label) + '</button>';
-    return '<button class="btn btn-sm btn-primary" onclick="sodTab(\'' + (n.action === 'ship' ? 'ship' : 'items') + '\')">' + esc(n.label) + '</button>';
-  };
-  const next = '<div class="sf-next"><div class="unit">ต้องทำต่อ</div>' +
-    f.next.map(n => '<div class="sf-next-row"><span>' + esc(n.text) + '</span>' + nextBtn(n) + '</div>').join('') + '</div>';
   const card = (label, val, cls) => '<div class="sf-money' + (cls ? ' ' + cls : '') + '"><span>' + label + '</span><b>฿' + baht(val) + '</b></div>';
   const money = '<div class="sf-moneyrow">' + card('ยอดบิล', m.total) +
     (m.credited > 0 ? card('ลดหนี้', m.credited) : '') + (m.debited > 0 ? card('เพิ่มหนี้', m.debited) : '') +
@@ -5393,7 +5375,7 @@ function renderSaleFile(){
   if (o.status !== 'cancelled' && m.hasInvoices) hints.push('ออกใบแจ้งหนี้แล้ว — ยกเลิกบิลไม่ได้ ถ้าต้องลดยอดใช้เมนู งานขาย → ใบลดหนี้ / เพิ่มหนี้');
   box.innerHTML = '<div class="form-card sf-card">' +
     (SOD_FILE_STALE ? '<div class="unit">กำลังอัปเดต… (ปุ่มที่ขยับเงินรอข้อมูลล่าสุด)</div>' : '') +
-    stages + problems + next + money + list +
+    stages + problems + money + list +
     (foot.length || hints.length ? '<div class="sf-foot">' + foot.join(' ') + hints.map(h => '<span class="unit">' + esc(h) + '</span>').join('') +
       '<button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="openHelpArticle(\'sales-cancel\')">คู่มือการยกเลิก</button></div>' : '') +
     '</div>';
@@ -5654,8 +5636,6 @@ function renderSaleOrderDetail(r){
      แก้ไขรายการ → พิมพ์เอกสาร → ยกเลิกบิล · แก้ให้ถูกก่อนแล้วค่อยพิมพ์ ส่วนยกเลิกเป็นทางออกสุดท้าย
      จึงอยู่ท้ายสุดและไกลจากปุ่มที่กดบ่อย */
   document.getElementById('sod-actions').innerHTML =
-    (o.canEditLines ? '<button class="btn btn-sm btn-primary" onclick="openSodEdit()">✎ แก้ไขรายการ</button> ' : '') +
-    (o.canChangeCustomer ? '<button class="btn btn-sm" onclick="openSodChangeCustomer()" title="ใช้กับบิลที่ยังไม่ออกใบกำกับภาษี/ยังไม่รับเงิน — ยอดบิลไม่เปลี่ยน">เปลี่ยนร้านค้า</button> ' : '') +
     '<div class="sod-print-menu">' +
       '<button class="btn btn-sm" onclick="toggleSoPrintMenu(event)">พิมพ์เอกสาร ▾</button>' +
       '<div class="sod-print-list" id="sod-print-list">' +
@@ -5691,23 +5671,7 @@ function renderSaleOrderDetail(r){
             : '<button class="btn btn-ghost btn-sm" onclick="closeSoPrintMenu();printSaleDoc(SOD_DATA,\''+code+'\')">' +
               head + '</button>');
         }).join('') +
-      '</div></div> ' +
-    (o.status !== 'cancelled'
-      /* ★ ออกใบแจ้งหนี้แล้ว = ยกเลิกไม่ได้ (backend กั้นไว้แล้ว) — หน้าจอจึงไม่ยื่นปุ่มที่กดแล้วโดนปฏิเสธ
-         ★★ และ **ไม่ยื่นปุ่มออกใบลดหนี้ตรงนี้ด้วย** (เจ้าของระบบสั่ง 23 ต.ค. 2026) — พอออกใบแจ้งหนี้แล้ว
-            หนี้ก้อนนั้นถูกตัดออกจากงานขายไปเป็นงานบัญชีลูกหนี้แล้ว คนละสายงานกัน · วันที่บริษัทโตพอจะ
-            แยกแอดมินขายกับแอดมินบัญชีจริงๆ ปุ่มนี้จะกลายเป็นช่องให้ฝั่งขายไปออกเอกสารการเงินเอง
-         ★ ข้อความตรงนี้ **สั้นที่สุดเท่าที่ตอบคำถามเดียวที่คนมีตอนนั้นได้** คือ "ทำไมไม่มีปุ่มยกเลิก"
-            เลขใบแจ้งหนี้อยู่ในการ์ดสถานะอยู่แล้ว และทางไปเมนูอยู่ในคู่มือที่ปุ่มข้างๆ —
-            ยัดมาไว้บรรทัดนี้ด้วยทำให้อ่านยากขึ้นเฉยๆ (ผู้ใช้บอก 23 ต.ค. 2026: "ยิ่งรกยิ่งงง") */
-      ? (o.arInvoiceId
-          ? '<span class="form-hint" style="display:inline-block;padding:6px 0">ออกใบแจ้งหนี้แล้ว — ยกเลิกไม่ได้</span>'
-          : '<button class="btn btn-sm" onclick="cancelSaleOrderUI()">ยกเลิกบิลนี้</button>') +
-        /* ★ ลิงก์คู่มือวางติดปุ่มยกเลิก ไม่ใช่ไปซ่อนในเมนูคู่มือ — คนอ่านคู่มือเรื่องนี้ตอนกำลังจะกดยกเลิก
-           ไม่ใช่ตอนนั่งว่างแล้วเปิดคู่มืออ่าน (เนื้อหาบอกว่าสถานะไหนระบบคืนของให้ และกรณีไหนต้องใช้ใบลดหนี้แทน) */
-        ' <button class="btn btn-ghost btn-sm" onclick="openHelpArticle(\'sales-cancel\')" ' +
-        'title="เปิดคู่มือ: ยกเลิกบิลขาย — ทำได้เมื่อไหร่ และระบบจัดการอะไรให้บ้าง">คู่มือการยกเลิก</button>'
-      : '');
+      '</div></div>';
   renderSaleOrderStatusCard(r);
   renderSaleOrderHistory(r);
   // ★ 2026-09-30 (2) "ราคาก่อนภาษีเป็นตัวตั้งต้น" — เดิมหน้านี้โชว์แค่ราคา/หน่วย+รวม ไม่มีส่วนลดต่อบรรทัดเลย
@@ -5790,6 +5754,7 @@ function soRoundBadge(o){
 const sodNum = n => String(Math.round((Number(n) || 0) * 100) / 100);
 
 function renderSaleDelivery(dp){
+  setTimeout(sodRefreshNow, 0);   // แถบหัวบิลใช้ข้อมูลครั้งส่ง/ของในคลังที่เพิ่งมาถึง
   const box = document.getElementById('sod-delivery');
   if (!box) return;
   SOD_PLAN = (dp && dp.success && dp.applicable) ? dp : null;
@@ -6333,59 +6298,126 @@ function printRoundDoc(kind, roundId){
   printSaleDoc(SOD_DATA, kind, roundId);
 }
 
-function renderSaleOrderStatusCard(r){
-  const o = r.order, box = document.getElementById('sod-status-card');
-  if (o.status === 'cancelled') {
-    box.innerHTML = '<div class="form-card"><b>บิลนี้ถูกยกเลิกแล้ว</b> <span class="unit">เปลี่ยนสถานะต่อไม่ได้</span></div>';
-    return;
+/* ══════════ หัวบิล: ตอนนี้เกิดอะไร · ต้องทำอะไร · ปุ่มเดียว (19 ธ.ค. 2026 — "คนทำงานไม่รู้จะไปต่อยังไง") ══════════
+   ★ กติกา: ปุ่มหลักมีได้ปุ่มเดียว · ของที่ยังทำไม่ได้ไม่โชว์ (บิลร่าง/ถูกปฏิเสธ ไม่มีปุ่มรับเงิน) · ที่เหลืออยู่ใน "อื่นๆ"
+   ★ แหล่งความจริงเดียวของ "ต้องทำต่อ" — อย่าเขียนชุดที่สองในแท็บไหนอีก */
+const SOD_STEPS = ['draft', 'confirmed', 'accepted', 'ready_to_ship', 'delivering', 'completed'];
+function sodNowState(r){
+  const o = r.order, st = o.status === 'pending_delivery' ? 'confirmed' : o.status;
+  const sales = canEdit('sales'), acc = canEdit('accounting');
+  const can = code => (o.nextStatuses || []).some(n => n.code === code);
+  const go = (label, code) => sales && can(code) ? { label, js: "setSaleOrderStatus('" + code + "')" } : null;
+  const plan = SOD_PLAN && SOD_PLAN.success !== false && SOD_PLAN.applicable !== false ? SOD_PLAN : null;
+  const file = SOD_FILE && SOD_FILE.order && String(SOD_FILE.order.id) === String(o.id) ? SOD_FILE : null;
+  const paid = o.paidAmount || 0, total = o.total || 0;
+  const owe = file && file.money.hasInvoices ? file.money.outstanding : Math.max(0, total - paid);
+  const money = o.paymentStatus === 'paid' ? 'เก็บเงินครบแล้ว' : paid > 0 ? 'รับเงินแล้ว ฿' + baht(paid) + ' จาก ฿' + baht(total) : 'ยอด ฿' + baht(total) + ' ยังไม่ได้รับเงิน';
+  const mustReturn = paid > 0 ? 'มีเงินบันทึกไว้ ฿' + baht(paid) + ' — ต้องคืนร้านแล้วยกเลิกการรับชำระ' : '';
+
+  if (st === 'cancelled') return { tone: 'off', title: 'บิลนี้ถูกยกเลิกแล้ว', sub: mustReturn || 'ไม่ต้องทำอะไรต่อ' };
+  if (st === 'rejected') {
+    const log = (r.statusLog || []).filter(h => h.to === 'rejected').pop();
+    return { tone: 'bad', title: 'ศูนย์ปฏิเสธบิลนี้ — ยังไม่ได้ขาย',
+      sub: [log && log.note ? 'เหตุผล: ' + log.note : '', 'ส่งกลับไปแก้แล้วยืนยันใหม่ หรือยกเลิกบิล', mustReturn].filter(Boolean).join(' · '),
+      primary: go('ส่งกลับไปแก้ไข', 'draft') };
   }
-  // แถบขั้นตอนตามสายงาน 1 ต.ค. 2026 · บิลเก่าที่ยังเป็น pending_delivery ถือว่าอยู่ขั้น "ยืนยันแล้ว"
-  const steps = ['draft','confirmed','accepted','ready_to_ship','delivering','completed'];
-  const at = steps.indexOf(o.status === 'pending_delivery' ? 'confirmed' : o.status);
-  const stepBar = steps.map((st, i) =>
-    '<span class="pill '+(i <= at ? 'ok' : '')+'" style="'+(i > at ? 'opacity:.45' : '')+'">'+(i+1)+'. '+SO_LABELS[st]+'</span>').join(' <span class="unit">→</span> ');
-  /* ปุ่มขั้นถัดไปมีแค่ "ไปข้างหน้า" (+ ปฏิเสธการขาย) — ขั้นที่ย้อนกลับได้ (กดผิด) ไม่โชว์เป็นปุ่มหลัก เพราะอ่านแล้วเหมือนขั้นปัจจุบันซ้ำ
-     (เช่นใบที่บันทึกรับงานแล้ว เคยมีปุ่ม "ยืนยันแล้ว → รอแอดมินกดรับงาน" โผล่ข้างๆ) · ย้อนขั้นอยู่ที่ปุ่มเล็ก "↩ ย้อนขั้น" ปุ่มเดียว ถามยืนยันก่อน */
-  const idxOf = c => steps.indexOf(c === 'pending_delivery' ? 'confirmed' : c);
-  const all = o.nextStatuses || [];
-  const isBack = n => at >= 0 && idxOf(n.code) >= 0 && idxOf(n.code) < at;
-  const fwd = all.filter(n => !isBack(n)), back = all.filter(isBack);
-  const nextBtns = fwd.map(n =>
-    '<button class="btn btn-sm '+(n.code === 'rejected' ? '' : 'btn-primary')+'" onclick="setSaleOrderStatus(\''+n.code+'\')">'+esc(n.label)+'</button>').join(' ') +
-    (back.length ? ' <button class="btn btn-sm btn-ghost" title="กดผิดขั้น — ย้อนกลับไปขั้น: '+esc(back[0].label)+'" onclick="askSaleOrderBack(\''+back[0].code+'\',\''+esc(back[0].label)+'\')">↩ ย้อนขั้น</button>' : '');
-  const outstanding = Math.max(0, (o.total || 0) - (o.paidAmount || 0));
-  /* ★ บิลที่ตั้งหนี้แล้ว เงินต้องเป็นใบรับเงิน (backend กั้นการแก้ตัวเลขตรงๆ) */
-  const payBtns = o.arInvoiceId
-    ? (o.paymentStatus !== 'paid' && canEdit('accounting') ? '<button class="btn btn-sm btn-primary" onclick="openBillReceive()">รับชำระ…</button> ' : '') +
-      '<button class="btn btn-sm" onclick="sodTab(\'file\')">ดูใบรับเงิน / ยกเลิก</button>'
-    : o.paymentStatus === 'paid'
-    ? '<button class="btn btn-sm" onclick="setSaleOrderPayment(0)">ยกเลิกการรับชำระ</button>'
-    : '<button class="btn btn-sm btn-primary" onclick="setSaleOrderPaidFull()">รับชำระครบ ฿'+baht(outstanding)+'</button> ' +
-      '<button class="btn btn-sm" onclick="askSaleOrderPartial()">รับชำระบางส่วน…</button>';
-  /* สองคอลัมน์ยืดเท่ากัน แล้วดันแถวปุ่มลงล่างสุดของทั้งสองฝั่ง (margin-top:auto) — ปุ่มส่งของกับปุ่มรับเงินอยู่ระนาบเดียวกันเสมอ
-     ไม่ว่าแถบขั้นตอนฝั่งซ้ายจะตกบรรทัดกี่แถว */
-  const col = 'display:flex;flex-direction:column;min-height:100%';
-  const btnRow = 'margin-top:auto;padding-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center';
-  /* ★ ปุ่มคู่มืออยู่แถวบนสุดของการ์ดสถานะ ชิดขอบขวา (เจ้าของระบบสั่ง 8 ต.ค. 2026)
-     วางเต็มความกว้างการ์ด ไม่ใช่ในคอลัมน์ซ้าย — ไม่งั้น "ชิดขวา" จะไปอยู่กลางการ์ดพอดี
-     เปิดแท็บใหม่ด้วย target=_blank ไม่ใช่ window.open() ในโค้ด — ลิงก์ที่ผู้ใช้กดเองไม่โดนบล็อกป๊อปอัพ */
-  const guideRow = '<div style="display:flex;align-items:center;margin-bottom:10px">' +
-    '<a class="btn btn-ghost btn-sm" style="margin-left:auto;text-decoration:none" ' +
-    'href="sales-doc-guide.html" target="_blank" rel="noopener" ' +
-    'title="เอกสารแต่ละใบออกตอนไหน เลขมาจากไหน — เปิดแท็บใหม่">📄 คำอธิบายเอกสารการขาย</a></div>';
-  box.innerHTML = '<div class="form-card">' + guideRow + '<div class="form-grid g2" style="align-items:stretch">' +
-    '<div style="'+col+'"><div class="unit">สถานะการส่งของ</div><div style="margin:6px 0 10px">'+stepBar+'</div>' +
-      (o.deliveredAt ? '<div class="unit">ส่งของเมื่อ '+esc(o.deliveredAt)+'</div>' : '') +
-      /* ★ บิลที่แยกส่งหลายครั้ง: สถานะนี้คำนวณจากแต่ละครั้ง เลื่อนที่นี่ไม่ได้ — บอกทางไปให้ ไม่ใช่ปล่อยให้หาปุ่มไม่เจอ */
-      (o.shipRoundNo && ['accepted','ready_to_ship','delivering','completed'].indexOf(o.status) !== -1
-        ? '<div class="form-hint" style="margin:6px 0 0">บิลนี้แยกส่ง <b>' + (o.shipRoundsTotal || '') + ' ครั้ง</b>' + (o.shipRoundsTotal ? ' (ส่งแล้ว ' + (o.shipRoundsDone || 0) + ')' : '') +
-          ' — สถานะนี้คำนวณจากแต่ละครั้ง · เลื่อนสถานะที่แท็บ <a href="#" onclick="sodTab(\'ship\');return false">การจัดส่ง</a> (ครั้งไหนก่อนก็ได้)</div>' : '') +
-      '<div style="'+btnRow+'">'+nextBtns+'</div></div>' +
-    '<div style="'+col+'"><div class="unit">สถานะการเงิน</div><div style="margin:6px 0 10px">'+soPayPill(o.paymentStatus) +
-      ' <span class="mono-data">รับแล้ว ฿'+baht(o.paidAmount)+' / ฿'+baht(o.total)+'</span></div>' +
-      (o.paidAt ? '<div class="unit">รับเงินเมื่อ '+esc(o.paidAt)+'</div>' : '') +
-      '<div style="'+btnRow+'">'+payBtns+'</div></div>' +
-    '</div></div>';
+  if (st === 'draft') return { tone: 'wait', title: 'ใบร่าง — ยังไม่ได้ส่งให้ศูนย์',
+    sub: ['พนักงานขายต้องยืนยันก่อน', 'ยังไม่นับเป็นยอดขาย', mustReturn].filter(Boolean).join(' · '), primary: go('ยืนยันแทนพนักงาน', 'confirmed') };
+
+  /* ยอดเงินสองฝั่งไม่ตรง/รับเกิน สำคัญกว่าขั้นอื่น — ปล่อยไว้ยอดค้างผิดทุกหน้า */
+  if (file && file.problems && file.problems.some(p => p.kind !== 'noinvoice'))
+    return { tone: 'warn', title: 'ยอดเงินของบิลนี้ไม่ตรงกัน', sub: file.problems[0].text, primary: { label: 'ดูและแก้', js: "sodTab('file')" } };
+
+  const short = plan && plan.shortLines ? plan.shortLines : 0;
+  if (st === 'confirmed') return { tone: 'do', title: 'รอศูนย์รับงาน',
+    sub: [short ? '⚠ ของในคลังไม่พอ ' + short + ' รายการ' : 'ตรวจรายการแล้วกดรับงาน', money].join(' · '), primary: go('รับงาน', 'accepted') };
+
+  if (o.shipRoundNo && ['accepted', 'ready_to_ship', 'delivering'].indexOf(st) !== -1) {
+    const rounds = plan && plan.hasRounds ? plan.rounds.filter(x => x.status !== 'cancelled') : null;
+    if (!rounds) return { tone: 'wait', title: 'บิลนี้แยกส่งหลายครั้ง',
+      sub: 'ส่งแล้ว ' + (o.shipRoundsDone || 0) + ' จาก ' + (o.shipRoundsTotal || '-') + ' ครั้ง · ' + money, primary: { label: 'ดูครั้งส่ง', js: "sodTab('ship')" } };
+    const first = s => rounds.filter(x => x.status === s)[0];
+    const pick = first('delivering') || first('ready') || first('open');
+    const done = rounds.filter(x => x.status === 'shipped').length;
+    const others = rounds.filter(x => x !== pick && x.status !== 'shipped').map(x => 'ครั้งที่ ' + x.roundNo + ' ' + DR_SHORT[x.status]);
+    const sub = ['ส่งแล้ว ' + done + ' จาก ' + rounds.length + ' ครั้ง'].concat(others, [money]).join(' · ');
+    if (pick) {
+      const step = { delivering: ['กำลังไปส่ง', 'shipped', 'ร้านได้รับครั้งที่ N แล้ว'], ready: ['จัดของแล้ว รอออกรถ', 'delivering', 'ครั้งที่ N ออกรถแล้ว'], open: ['รอจัดของ', 'ready', 'ครั้งที่ N จัดเสร็จ พร้อมส่ง'] }[pick.status];
+      const ok = sales && plan.canAct !== false && (pick.nextStatuses || []).some(n => n.code === step[1]);
+      return { tone: 'do', title: 'ครั้งที่ ' + pick.roundNo + ' ' + step[0], sub,
+        primary: ok ? { label: step[2].replace('N', pick.roundNo), js: 'sodRoundAdvance(' + pick.id + ",'" + step[1] + "')" } : null };
+    }
+    return { tone: 'warn', title: 'ยังมีของที่ไม่ได้จัดเข้าครั้งส่ง', sub, primary: plan.canAddRound ? { label: 'เพิ่มครั้งส่ง', js: 'openSodRound(null)' } : null };
+  }
+
+  if (st === 'accepted') {
+    if (short && plan.canAddRound) return { tone: 'warn', title: 'ของในคลังไม่พอส่ง ' + short + ' รายการ',
+      sub: 'ส่งเท่าที่มีก่อน หรือรอของเข้าคลัง · ' + money, primary: { label: 'แบ่งส่งเท่าที่มี', js: 'openSodRound(null)' } };
+    return { tone: 'do', title: 'รับงานแล้ว — รอจัดของ', sub: 'พิมพ์ใบจัดของ จัดเสร็จแล้วกดปุ่ม · ' + money, primary: go('จัดของเสร็จ พร้อมส่ง', 'ready_to_ship') };
+  }
+  if (st === 'ready_to_ship') return { tone: 'do', title: 'จัดของแล้ว — รอออกรถ', sub: money, primary: go('ของออกรถแล้ว', 'delivering') };
+  if (st === 'delivering') return { tone: 'do', title: 'กำลังไปส่ง', sub: money, primary: go('ร้านได้รับของแล้ว', 'completed') };
+
+  /* ส่งของจบแล้ว เหลือเรื่องเงิน */
+  if (o.paymentStatus === 'paid') return { tone: 'done', title: 'จบแล้ว — ส่งของและเก็บเงินครบ', sub: 'ไม่ต้องทำอะไรต่อ · เอกสารทั้งหมดดูที่แท็บผังเอกสาร' };
+  if (o.arInvoiceId) return { tone: 'do', title: 'ส่งของแล้ว — รอเก็บเงิน ฿' + baht(owe), sub: 'ฝ่ายบัญชีบันทึกรับชำระ ระบบออกใบรับเงินให้',
+    primary: acc ? { label: 'รับชำระเงิน', js: 'openBillReceive()' } : null };
+  return { tone: 'do', title: 'ส่งของแล้ว — รอเก็บเงิน ฿' + baht(owe), sub: 'กดเมื่อได้รับเงินจริงแล้ว', primary: sales ? { label: 'รับเงินครบแล้ว', js: 'sodConfirmPaid()' } : null };
+}
+/* ของที่นานๆ ใช้ที — เฉพาะที่ทำได้จริง ณ ตอนนี้ */
+function sodNowMore(r, primary){
+  const o = r.order, st = o.status === 'pending_delivery' ? 'confirmed' : o.status;
+  const sales = canEdit('sales'), acc = canEdit('accounting');
+  const items = [], add = (label, js) => { if (!primary || primary.js !== js) items.push('<button type="button" onclick="this.closest(\'details\').open=false;' + js + '">' + label + '</button>'); };
+  const noteRow = text => items.push('<div class="sod-more-note">' + text + '</div>');
+  if (o.canEditLines) add('✎ แก้ไขรายการสินค้า', 'openSodEdit()');
+  if (o.canChangeCustomer) add('เปลี่ยนร้านค้า', 'openSodChangeCustomer()');
+  if (sales && (o.nextStatuses || []).some(n => n.code === 'rejected')) add('ปฏิเสธการขาย', 'sodConfirmReject()');
+  const at = SOD_STEPS.indexOf(st);
+  const back = (o.nextStatuses || []).filter(n => { const i = SOD_STEPS.indexOf(n.code); return at >= 0 && i >= 0 && i < at; })[0];
+  if (sales && back) add('↩ กดผิด ย้อนไป "' + esc(back.label) + '"', "askSaleOrderBack('" + back.code + "','" + esc(back.label) + "')");
+  const moneyOk = ['draft', 'rejected', 'cancelled'].indexOf(st) === -1, paid = o.paidAmount || 0;
+  if (o.arInvoiceId) {
+    if (moneyOk && o.paymentStatus !== 'paid' && acc) add('รับชำระเงิน', 'openBillReceive()');
+    add('ดูใบรับเงิน / ยกเลิกการรับ', "sodTab('file')");
+  } else {
+    if (sales && paid > 0) add('ยกเลิกการรับชำระ', 'setSaleOrderPayment(0)');
+    if (sales && moneyOk && o.paymentStatus !== 'paid') { add('รับเงินครบแล้ว', 'sodConfirmPaid()'); add('รับเงินบางส่วน…', 'askSaleOrderPartial()'); }
+  }
+  if (st !== 'cancelled') {
+    if (o.arInvoiceId) noteRow('ตั้งหนี้แล้ว ยกเลิกบิลไม่ได้ — ลดยอดที่เมนู งานขาย → ใบลดหนี้');
+    else if (sales) add('ยกเลิกบิลนี้', 'cancelSaleOrderUI()');
+  }
+  add('คู่มือการยกเลิก', "openHelpArticle('sales-cancel')");
+  items.push('<a href="sales-doc-guide.html" target="_blank" rel="noopener">คำอธิบายเอกสารการขาย</a>');
+  return '<details class="sod-more"><summary class="btn btn-sm">อื่นๆ ▾</summary><div class="sod-more-list">' + items.join('') + '</div></details>';
+}
+function renderSaleOrderStatusCard(r){
+  const box = document.getElementById('sod-status-card');
+  if (!box || !r || !r.order) return;
+  const s = sodNowState(r);
+  const wasOpen = !!box.querySelector('details.sod-more[open]');   // วาดซ้ำตอนข้อมูลชุดถัดไปมาถึง ไม่หุบเมนูที่กำลังเปิด
+  box.innerHTML = '<div class="sod-now tone-' + s.tone + '"><div class="sod-now-txt"><div class="sod-now-title">' + esc(s.title) + '</div>' +
+    '<div class="sod-now-sub">' + esc(s.sub || '') + '</div></div><div class="sod-now-act">' +
+    (s.primary ? '<button class="btn btn-primary" onclick="' + s.primary.js + '">' + esc(s.primary.label) + '</button>' : '') +
+    sodNowMore(r, s.primary) + '</div></div>';
+  if (wasOpen) box.querySelector('details.sod-more').open = true;
+}
+/* ข้อมูลชุดที่มาทีหลัง (ครั้งส่ง/ผังเอกสาร) ทำให้คำตอบ "ต้องทำอะไร" แม่นขึ้น — วาดแถบใหม่ เฉพาะเมื่อเป็นบิลใบเดียวกัน */
+function sodRefreshNow(){
+  if (SOD_DATA && SOD_DATA.order && String(SOD_DATA.order.id) === String(currentSaleOrderId)) renderSaleOrderStatusCard(SOD_DATA);
+}
+document.addEventListener('click', e => {
+  document.querySelectorAll('details.sod-more[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
+});
+function sodConfirmPaid(){
+  const o = SOD_DATA.order;
+  if (confirm('บันทึกว่าได้รับเงินของบิล ' + o.code + ' ครบ ฿' + baht(o.total) + ' แล้ว?')) setSaleOrderPaidFull();
+}
+function sodConfirmReject(){
+  const why = prompt('ปฏิเสธบิลนี้ — พนักงานขายต้องแก้แล้วส่งใหม่\n\nเหตุผล (พนักงานจะได้รู้ว่าต้องแก้อะไร):', '');
+  if (why === null) return;
+  applySaleOrderStatus({ status: 'rejected', note: why.trim() });
 }
 function askSaleOrderBack(code, label){
   if (confirm('ย้อนใบนี้กลับไปขั้น "' + label + '" ?\n(ใช้เมื่อกดผิดขั้น — ถ้าย้อนจากขั้นที่ตัด/จองสต็อกไปแล้ว ระบบคืน/ปลดยอดให้เอง)')) setSaleOrderStatus(code);

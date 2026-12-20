@@ -473,6 +473,14 @@ function updateSalesOrderStatus(session, payload) {
       return { success: false, needReceipt: true,
         message: 'บิลนี้ตั้งหนี้แล้ว — บันทึกรับเงินด้วยปุ่ม "รับชำระ" (ออกใบรับเงินและลงบัญชีให้) · บันทึกผิดให้ยกเลิกใบรับเงินที่ผังเอกสาร' };
     }
+    /* ★ บิลร่าง/ถูกปฏิเสธ/ยกเลิก ยังไม่ใช่การขาย รับเงินเพิ่มไม่ได้ (19 ธ.ค. 2026 — เดิมกดได้จริง) · ลด/ยกเลิกการรับยังทำได้ไว้แก้ของที่บันทึกผิด */
+    if (wantsMoney && [SO_DRAFT, SO_REJECTED, SO_CANCELLED].indexOf(toStatus) !== -1) {
+      var asked = payload.paymentStatus ? String(payload.paymentStatus).toLowerCase() : '';
+      var newPaid = asked === PAY_PAID ? total : asked === PAY_UNPAID ? 0 : parseFloat(String(payload.paidAmount || 0).replace(/,/g, '')) || 0;
+      if (newPaid > (parseFloat(order.paid_amount) || 0) + 0.009) {
+        return { success: false, message: 'บิลขั้น "' + SO_STATUS_LABELS[toStatus] + '" รับเงินไม่ได้ — ยังไม่ใช่การขาย' };
+      }
+    }
     if (payload.paidAmount !== undefined && payload.paidAmount !== null && String(payload.paidAmount) !== '') {
       var paid = parseFloat(String(payload.paidAmount).replace(/,/g, ''));
       if (isNaN(paid) || paid < 0) return { success: false, message: 'ยอดที่รับชำระต้องเป็นตัวเลขไม่ติดลบ' };

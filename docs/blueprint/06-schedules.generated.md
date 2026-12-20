@@ -12,8 +12,8 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 69 ไฟล์ `.gs` | 22,730 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 14,567 |
+| Backend (Apps Script) | 69 ไฟล์ `.gs` | 22,711 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 14,599 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 4,261 |
 | ตารางข้อมูล | 78 ชีตกลาง + 16 ชีตต่อตัวแทน |  |
 | Action | 21 มือถือ + 245 แอดมิน |  |
@@ -58,7 +58,7 @@
 | `31_sales_rollup.gs` | 108 | สรุปยอดขายรายวัน (rollup) |
 | `32_admin_bootstrap.gs` | 37 | เปิดแอปแอดมินด้วยคำขอเดียว |
 | `33_customers.gs` | 309 | ทะเบียนลูกค้า (customer master) |
-| `34_sales_status.gs` | 1,005 | สถานะบิลขาย |
+| `34_sales_status.gs` | 1,013 | สถานะบิลขาย |
 | `35_idempotency.gs` | 84 | กันบันทึกซ้ำ (idempotency) |
 | `36_price_rules.gs` | 451 | สิทธิ์เข้าถึงชุดราคา (price list eligibility) |
 | `37_customer_bulk.gs` | 129 | จัดกลุ่มลูกค้าเป็นชุด (bulk assign) |
@@ -91,7 +91,7 @@
 | `64_shop_locations.gs` | 153 | พิกัดร้านค้า (16 ธ.ค. 2026 — ใช้กับ "ร้านใกล้ฉัน" ในแอปมือถือ) |
 | `65_ship_split.gs` | 546 | ที่อยู่ส่งของ (ship-to) + แผนแยกส่ง (split ship) — 16 ธ.ค. 2026 |
 | `66_bill_money.gs` | 239 | เงินของบิลขาย = ชุดเดียว (19 ธ.ค. 2026 — เจ้าของระบบ: "ระบบขาดตอนเป็นต |
-| `67_bill_file.gs` | 179 | oid && _normBook(r.tenant_id) |
+| `67_bill_file.gs` | 152 | oid && _normBook(r.tenant_id) |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -652,7 +652,7 @@
 | `.dev/test-pricelist-parser.js` | หน่วย (ไม่ยิงเน็ต) | 16 |
 | `.dev/test-pricing-engine.js` | หน่วย (ไม่ยิงเน็ต) | 415 |
 | `.dev/test-product-categories.js` | หน่วย (ไม่ยิงเน็ต) | 77 |
-| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,194 |
+| `.dev/test-purchasing-accounting.js` | หน่วย (ไม่ยิงเน็ต) | 2,203 |
 | `.dev/test-record-sale.js` | หน่วย (ไม่ยิงเน็ต) | 471 |
 | `.dev/test-roles.js` | หน่วย (ไม่ยิงเน็ต) | 239 |
 | `.dev/test-sale-by-label.js` | หน่วย (ไม่ยิงเน็ต) | 76 |
