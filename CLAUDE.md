@@ -4073,6 +4073,17 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
 - `checkUser` เขียน `last_login` ไม่เกิน 10 นาทีครั้ง (เดิมเขียนลงชีตทุกคำขอของแอปมือถือ)
 - **⚠ ต้อง Deploy backend** ถึงจะได้ใบที่ดึงรอไว้ · backend เก่า: เปิดซ้ำเร็ว แต่เปิดครั้งแรกยังรอ
 
+## Backup ฐานข้อมูล + นำข้อมูลจริงมา UAT (20 ธ.ค. 2026)
+
+> `backend/68_backup.gs` · คู่มือ [`docs/backup-and-import.md`](docs/backup-and-import.md) · เทสต์ `node .dev/test-backup.js`
+
+- prod: `backupDatabase` → `backups/prod/<เวอร์ชัน>/` · UAT: `previewImportBackup` → `importBackupToUat` → `rollbackBackupImport`
+- **รันจาก editor เท่านั้น ห้ามใส่ใน router** · ข้อยกเว้นเดียวของกติกา "ข้อมูลไม่ข้าม env": UAT อ่านจากชุด backup (ไม่แตะไฟล์ใช้งานจริงของ prod)
+- **★★★ ฐานข้อมูลอ้างไฟล์ด้วย `tenants.sheet_file_id` ที่เดียว** — คัดลอกฐานข้อมูลเมื่อไหร่ต้องชี้ใหม่ครบทุกแถว
+  **เพิ่มตาราง/คอลัมน์ที่เก็บรหัสไฟล์ Sheet อีกที่ ต้องมาแก้ `_bkCopySet` ด้วย**
+- สลับด้วย `CENTRAL_SHEET_FILEID` เป็นขั้นสุดท้าย · ชุดเดิมไม่ถูกแตะ จึงย้อนกลับได้
+- UAT ที่ถือข้อมูลจริง (`UAT_REAL_DATA`) `_saPush` ไม่ส่งหาคนรายบุคคลนอกรายชื่อผู้ทดสอบ — **เพิ่มทางส่งข้อความใหม่ต้องเรียก `uatBlocksLinePush` ด้วย**
+
 ## Environment gotchas
 
 - Windows + Git Bash: `.gs`/`.js`/`.html` files are CRLF. Prefer the `Edit`/`Write` tools over shell

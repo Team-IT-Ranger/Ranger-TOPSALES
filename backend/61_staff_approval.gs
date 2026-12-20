@@ -340,6 +340,11 @@ function decideStaffApproval(ctx, payload) {
  * ★ บอทต้อง **อยู่ในกลุ่มนั้น** ถึงจะส่งเข้ากลุ่มได้ · DM ได้เฉพาะคนที่เพิ่มเพื่อนกับบอทไว้
  */
 function _saPush(to, messages) {
+  // UAT ที่ใช้สำเนาข้อมูลจริง (68_backup.gs) ห้ามทักพนักงาน/ลูกค้าจริงรายบุคคล
+  if (typeof uatBlocksLinePush === 'function' && uatBlocksLinePush(to)) {
+    Logger.log('staff approval push: ข้าม ' + to + ' — UAT ใช้ข้อมูลจริงอยู่ ส่งได้เฉพาะกลุ่มและผู้ทดสอบ');
+    return { ok: false, reason: 'uat_real_data' };
+  }
   var token = PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_ACCESS_TOKEN');
   if (!token) { Logger.log('staff approval push: ยังไม่ได้ตั้ง LINE_CHANNEL_ACCESS_TOKEN'); return { ok: false, reason: 'no_token' }; }
   try {
