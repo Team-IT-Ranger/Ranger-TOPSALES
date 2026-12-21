@@ -424,8 +424,10 @@
   .cu-bd{ display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
   .cu-bd:empty{ display:none; }
   .cu-sub{ margin-top:4px; font-size:12.5px; color:var(--ink-soft); line-height:1.45; overflow-wrap:anywhere; }
-  .cu-act{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
-  .cu-act .btn{ flex:1 1 auto; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+  /* แถวปุ่มเป็นกริด 4 ช่องเท่ากันเสมอ (ขาย · โทร · แผนที่/นำทาง · พิกัด) — ปุ่มที่ใช้ไม่ได้ยังอยู่ที่เดิมแต่เป็นสีจาง กดไม่ได้ ขนาดปุ่ม "ขาย" จึงเท่ากันทุกร้าน */
+  .cu-act{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:10px; }
+  .cu-act .btn{ display:inline-flex; align-items:center; justify-content:center; min-width:0; padding:0 4px; white-space:nowrap; text-decoration:none; }
+  .cu-act .btn:disabled{ background:var(--surface-2); color:var(--ink-faint); border-style:dashed; opacity:.75; }
   .cu-more{ text-align:center; font-size:12.5px; color:var(--ink-soft); padding:8px 0; }
   /* แถบชื่อลูกค้าที่เลือก — ลอยใต้แถบหัวเมื่อเลื่อนกล่อง "ลูกค้าที่เลือก" พ้นจอ (ดู IntersectionObserver ท้ายส่วนขาย)
      ★ position:fixed ไม่ใช่ sticky — โผล่/หายแล้วไม่ดันเนื้อหาที่กำลังเลื่อนอ่านอยู่ · z-index ต่ำกว่าแถบหัว (20) เพื่อไม่บังเมนูผู้ใช้ที่ห้อยลงมา */
@@ -4298,7 +4300,7 @@ function renderNear(){
       '<div class="cu-sub">' + esc(c.address || '-') + '</div>' + (last ? '<div class="cu-sub">' + esc(last) + '</div>' : '') +
       '<div class="cu-act"><button type="button" class="btn btn-sm" onclick="navShop(' + id + ')">นำทาง</button>' +
       '<button type="button" class="btn btn-sm btn-primary" onclick="sellToShop(' + id + ')">ขาย</button>' +
-      (c.phone ? '<a class="btn btn-sm" href="' + phoneHref(c.phone) + '">โทร</a>' : '') +
+      (c.phone ? '<a class="btn btn-sm" href="' + phoneHref(c.phone) + '">โทร</a>' : '<button type="button" class="btn btn-sm" disabled aria-label="โทร — ร้านนี้ไม่มีเบอร์">โทร</button>') +
       '<button type="button" class="btn btn-sm" onclick="saveShopGps(' + id + ', this)">แก้พิกัด</button></div></div>';
   }).join('') : '<div class="empty">ไม่มีร้านที่ตรงเงื่อนไข — ลองลดจำนวนวัน หรือเลือก "ทุกร้าน"</div>';
 }
@@ -4345,8 +4347,8 @@ function renderCustomers(){
           '<div class="cu-sub">' + esc(c.address || '-') + '</div>' +
           (last || c.phone ? '<div class="cu-sub">' + (c.phone ? esc(c.phone) : '') + (c.phone && last ? ' · ' : '') + esc(last) + '</div>' : '') +
           '<div class="cu-act"><button type="button" class="btn btn-primary btn-sm" onclick="sellToShop(' + id + ')">ขาย</button>' +
-          (c.phone ? '<a class="btn btn-sm" href="' + phoneHref(c.phone) + '">โทร</a>' : '') +
-          (c.lat ? '<a class="btn btn-sm" href="https://maps.google.com/?q=' + encodeURIComponent(c.lat + ',' + c.lng) + '" target="_blank" rel="noopener">' + MAP_ICON + 'แผนที่</a>' : '') +
+          (c.phone ? '<a class="btn btn-sm" href="' + phoneHref(c.phone) + '">โทร</a>' : '<button type="button" class="btn btn-sm" disabled aria-label="โทร — ร้านนี้ไม่มีเบอร์">โทร</button>') +
+          (c.lat ? '<a class="btn btn-sm" href="https://maps.google.com/?q=' + encodeURIComponent(c.lat + ',' + c.lng) + '" target="_blank" rel="noopener">' + MAP_ICON + 'แผนที่</a>' : '<button type="button" class="btn btn-sm" disabled aria-label="แผนที่ — ร้านนี้ยังไม่มีพิกัด">' + MAP_ICON + 'แผนที่</button>') +
           '<button type="button" class="btn btn-sm" onclick="saveShopGps(' + id + ', this)">' + (c.lat ? 'แก้พิกัด' : 'บันทึกพิกัด') + '</button></div></div>';
       }).join('') + (list.length > CUST_LIST_MAX ? '<div class="cu-more">แสดง ' + CUST_LIST_MAX + ' จาก ' + list.length + ' ร้าน — พิมพ์ค้นหาเพื่อหาร้านอื่น</div>' : '')
     : '<div class="empty">' + (DATA.customers.length ? 'ไม่พบลูกค้า' : 'ยังไม่มีลูกค้า — กด + เพิ่ม หรือ Sync ที่หน้าแรก') + '</div>';
