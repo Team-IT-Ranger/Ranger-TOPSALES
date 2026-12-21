@@ -413,6 +413,20 @@
   .sd-actions .lq{ margin-top:6px; }
   .sd-danger{ margin-top:10px; padding-top:12px; border-top:1px solid var(--border); }
   .sd-danger .btn{ color:var(--red); border-color:#F0C9C9; background:var(--surface); }
+  /* ══════ แท็บลูกค้า + ร้านใกล้ฉัน (UX รอบที่ 4) — การ์ดร้านโครงเดียวกันทั้งสองหน้า: ชื่อ+รหัส · ป้ายสถานะสี · ที่อยู่ · ซื้อล่าสุด · แถวปุ่ม 44px ══════ */
+  #tab-cust .btn, #tab-near .btn, #tab-cust .btn-sm, #tab-near .btn-sm{ min-height:44px; }
+  #near-days button{ min-height:44px; }
+  #c-q{ min-height:44px; }
+  #c-q + .btn{ flex:none; white-space:nowrap; }
+  .cu-h{ display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  .cu-nm{ min-width:0; font-size:15.5px; font-weight:700; line-height:1.35; overflow-wrap:anywhere; }
+  .cu-code{ flex:none; font-size:12px; color:var(--ink-soft); padding-top:2px; }
+  .cu-bd{ display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .cu-bd:empty{ display:none; }
+  .cu-sub{ margin-top:4px; font-size:12.5px; color:var(--ink-soft); line-height:1.45; overflow-wrap:anywhere; }
+  .cu-act{ display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .cu-act .btn{ flex:1 1 auto; display:inline-flex; align-items:center; justify-content:center; text-decoration:none; }
+  .cu-more{ text-align:center; font-size:12.5px; color:var(--ink-soft); padding:8px 0; }
   /* แถบชื่อลูกค้าที่เลือก — ลอยใต้แถบหัวเมื่อเลื่อนกล่อง "ลูกค้าที่เลือก" พ้นจอ (ดู IntersectionObserver ท้ายส่วนขาย)
      ★ position:fixed ไม่ใช่ sticky — โผล่/หายแล้วไม่ดันเนื้อหาที่กำลังเลื่อนอ่านอยู่ · z-index ต่ำกว่าแถบหัว (20) เพื่อไม่บังเมนูผู้ใช้ที่ห้อยลงมา */
   .cust-sticky{ display:none; position:fixed; left:50%; transform:translateX(-50%); width:calc(100% - 20px); max-width:540px; z-index:19;
@@ -1071,7 +1085,7 @@
   <section class="screen" id="tab-cust">
     <!-- ผลการพิจารณาคำขอที่เซลส์ยังไม่ได้รับทราบ — ขึ้นบนสุดเพราะเป็นข่าวที่เขารอ (ยังไม่ push เข้า LINE) -->
     <div id="c-alerts" class="stack" style="margin-bottom:12px"></div>
-    <div style="display:flex;gap:8px;margin-bottom:12px"><input class="inp" id="c-q" placeholder="ค้นหาลูกค้า..." oninput="renderCustomers()"><button class="btn btn-primary" onclick="toggleAddCust(true)">+ ขอเปิดร้าน</button></div>
+    <div style="display:flex;gap:8px;margin-bottom:12px"><input class="inp" id="c-q" placeholder="ค้นหาชื่อ / รหัส / เบอร์ลูกค้า..." oninput="renderCustomers()" autocomplete="off"><button class="btn btn-primary" onclick="toggleAddCust(true)">+ ขอเปิดร้าน</button></div>
     <div class="card stack hidden" id="c-add" style="margin-bottom:12px">
       <h3>ขอเปิดร้านใหม่</h3>
       <div class="muted" style="margin-top:-4px">ขายเงินสดได้ทันทีหลังส่ง · ขายเครดิตได้เมื่อแอดมินอนุมัติ (จะแจ้งกลับมาที่หน้าลูกค้า)</div>
@@ -4278,16 +4292,14 @@ function renderNear(){
   info.textContent = coverage + ' · ตรงเงื่อนไข ' + match.length + ' ร้าน' + (match.length > 30 ? ' (แสดง 30 ร้านที่ใกล้ที่สุด)' : '') +
     (hasDate && NEAR.days ? ' · ไม่ได้ซื้ออย่างน้อย ' + NEAR.days + ' วัน' : '');
   box.innerHTML = match.length ? match.slice(0, 30).map(x => {
-    const c = x.c, n = daysSince(c.lastSaleAt), id = Number(c.id);
-    const last = !hasDate ? '' : ' · ' + (n === null ? 'ยังไม่มีประวัติซื้อในระบบ' : n <= 0 ? 'ซื้อวันนี้' : 'ซื้อล่าสุด ' + n + ' วันก่อน');
-    return '<div class="prod"><div style="display:flex;justify-content:space-between;gap:8px"><div class="nm" style="min-width:0">' + esc(c.name) + '</div><b style="flex:none">' + distText(x.m) + '</b></div>' +
-      '<div class="sub">' + esc(c.address || '-') + last + '</div>' +
-      (Number(c.debt) > 0 ? '<div class="sub" style="color:#8C2F2F">ค้างชำระ ฿' + baht(c.debt) + '</div>' : '') +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">' +
-      '<button type="button" class="btn btn-sm" onclick="navShop(' + id + ')">นำทาง</button>' +
+    const c = x.c, id = Number(c.id), last = hasDate ? lastBuyText(c) : '';
+    return '<div class="prod cu"><div class="cu-h"><div class="cu-nm">' + esc(c.name) + '</div><span class="pill info lg" style="flex:none">' + distText(x.m) + '</span></div>' +
+      '<div class="cu-bd">' + custBadges(c) + '</div>' +
+      '<div class="cu-sub">' + esc(c.address || '-') + '</div>' + (last ? '<div class="cu-sub">' + esc(last) + '</div>' : '') +
+      '<div class="cu-act"><button type="button" class="btn btn-sm" onclick="navShop(' + id + ')">นำทาง</button>' +
       '<button type="button" class="btn btn-sm btn-primary" onclick="sellToShop(' + id + ')">ขาย</button>' +
-      (c.phone ? '<a class="btn btn-sm" href="tel:' + esc(String(c.phone).replace(/[^0-9+]/g, '')) + '">โทร</a>' : '') +
-      '<span style="flex:1"></span><button type="button" class="btn btn-sm" onclick="saveShopGps(' + id + ', this)">แก้พิกัด</button></div></div>';
+      (c.phone ? '<a class="btn btn-sm" href="' + phoneHref(c.phone) + '">โทร</a>' : '') +
+      '<button type="button" class="btn btn-sm" onclick="saveShopGps(' + id + ', this)">แก้พิกัด</button></div></div>';
   }).join('') : '<div class="empty">ไม่มีร้านที่ตรงเงื่อนไข — ลองลดจำนวนวัน หรือเลือก "ทุกร้าน"</div>';
 }
 function navShop(cid){ const c = DATA.customers.find(x => Number(x.id) === cid); if (c) gmNav(c.lat, c.lng); }
@@ -4301,13 +4313,42 @@ function sellToShop(cid){
 
 /* ══════════════ ลูกค้า ══════════════ */
 let CUST_GPS = { lat: '', lng: '' };
+/* ป้ายสถานะของร้าน — อ่านจากข้อมูลเดิมใน DATA.customers (ไม่คำนวณหนี้/วงเงินเอง ตัวเลขมาจากเซิร์ฟเวอร์เหมือนแถบหนี้ในหน้าขาย)
+   ใช้ร่วมกันทั้งแท็บลูกค้าและหน้าร้านใกล้ฉัน */
+function custBadges(c){
+  const debt = Number(c.debt) || 0, overdue = Number(c.debtOverdue) || 0, limit = Number(c.creditLimit) || 0, out = [];
+  if (c.provisional) out.push('<span class="pill warn">🆕 ร้านใหม่ รอแอดมินอนุมัติ</span>');
+  if (c.creditBlocked) out.push('<span class="pill bad">ระงับเครดิต</span>');
+  if (overdue > 0) out.push('<span class="pill bad">เลยกำหนด ฿' + baht(overdue) + '</span>');
+  else if (debt > 0) out.push('<span class="pill warn">ค้างชำระ ฿' + baht(debt) + '</span>');
+  if (limit && debt > limit) out.push('<span class="pill bad">เกินวงเงิน</span>');
+  if (!c.lat) out.push('<span class="pill">ยังไม่มีพิกัด</span>');
+  return out.join('');
+}
+function lastBuyText(c){
+  if (c.lastSaleAt === undefined) return '';   // หลังบ้านรุ่นเก่าไม่ส่งวันที่มา
+  const n = daysSince(c.lastSaleAt);
+  return n === null ? 'ยังไม่มีประวัติซื้อในระบบ' : n <= 0 ? 'ซื้อวันนี้' : 'ซื้อล่าสุด ' + n + ' วันก่อน';
+}
+const MAP_ICON = '<svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s4.4-4 4.4-7a4.4 4.4 0 0 0-8.8 0c0 3 4.4 7 4.4 7z"/><circle cx="8" cy="6.9" r="1.5"/></svg>';
+const phoneHref = p => 'tel:' + esc(String(p).replace(/[^0-9+]/g, ''));
+const CUST_LIST_MAX = 60;
 function renderCustomers(){
   const q = $('c-q').value.trim().toLowerCase();
-  const list = DATA.customers.filter(c => !q || String(c.name).toLowerCase().includes(q) || String(c.phone || '').includes(q));
-  $('c-list').innerHTML = list.length ? list.map(c => '<div class="prod"><div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><div class="nm">'+esc(c.name)+'</div><div class="sub">'+esc(c.phone || '-')+' · '+esc(c.address || '-')+'</div></div>' +
-    '<div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;flex:none">' +
-    (c.lat ? '<a class="btn btn-sm" href="https://maps.google.com/?q='+encodeURIComponent(c.lat+','+c.lng)+'" target="_blank" rel="noopener"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14s4.4-4 4.4-7a4.4 4.4 0 0 0-8.8 0c0 3 4.4 7 4.4 7z"/><circle cx="8" cy="6.9" r="1.5"/></svg>แผนที่</a>' : '') +
-    '<button type="button" class="btn btn-sm" onclick="saveShopGps('+Number(c.id)+', this)">' + (c.lat ? 'แก้พิกัด' : 'บันทึกพิกัด') + '</button></div></div></div>').join('')
+  const list = DATA.customers.filter(c => !q || String(c.name).toLowerCase().includes(q) || String(c.code || '').toLowerCase().includes(q) || String(c.phone || '').includes(q));
+  /* ★ วาดไม่เกิน 60 ร้านต่อครั้ง (เดิมวาดทั้งทะเบียน ~2,000 ร้านทุกครั้งที่พิมพ์) — ค้นหาแล้วเจอร้านที่ต้องการเหมือนเดิม */
+  $('c-list').innerHTML = list.length
+    ? list.slice(0, CUST_LIST_MAX).map(c => {
+        const id = Number(c.id), last = lastBuyText(c);
+        return '<div class="prod cu"><div class="cu-h"><div class="cu-nm">' + esc(c.name) + '</div>' + (c.code ? '<span class="mono cu-code">' + esc(c.code) + '</span>' : '') + '</div>' +
+          '<div class="cu-bd">' + custBadges(c) + '</div>' +
+          '<div class="cu-sub">' + esc(c.address || '-') + '</div>' +
+          (last || c.phone ? '<div class="cu-sub">' + (c.phone ? esc(c.phone) : '') + (c.phone && last ? ' · ' : '') + esc(last) + '</div>' : '') +
+          '<div class="cu-act"><button type="button" class="btn btn-primary btn-sm" onclick="sellToShop(' + id + ')">ขาย</button>' +
+          (c.phone ? '<a class="btn btn-sm" href="' + phoneHref(c.phone) + '">โทร</a>' : '') +
+          (c.lat ? '<a class="btn btn-sm" href="https://maps.google.com/?q=' + encodeURIComponent(c.lat + ',' + c.lng) + '" target="_blank" rel="noopener">' + MAP_ICON + 'แผนที่</a>' : '') +
+          '<button type="button" class="btn btn-sm" onclick="saveShopGps(' + id + ', this)">' + (c.lat ? 'แก้พิกัด' : 'บันทึกพิกัด') + '</button></div></div>';
+      }).join('') + (list.length > CUST_LIST_MAX ? '<div class="cu-more">แสดง ' + CUST_LIST_MAX + ' จาก ' + list.length + ' ร้าน — พิมพ์ค้นหาเพื่อหาร้านอื่น</div>' : '')
     : '<div class="empty">' + (DATA.customers.length ? 'ไม่พบลูกค้า' : 'ยังไม่มีลูกค้า — กด + เพิ่ม หรือ Sync ที่หน้าแรก') + '</div>';
 }
 function toggleAddCust(on){
