@@ -13,7 +13,10 @@
 <link rel="preconnect" href="https://static.line-scdn.net">
 <link rel="preload" href="https://static.line-scdn.net/liff/edge/2/sdk.js" as="script">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<!-- ★ ฟอนต์โหลดแบบไม่ขวางการวาดหน้า (ปรับความเร็วเปิดแอป 21 ธ.ค. 2026): media=print แล้วสลับเป็น all ตอนโหลดเสร็จ — หน้าแรกขึ้นด้วยฟอนต์ระบบก่อน
+     (display=swap อยู่ใน URL แล้ว) · ไม่มี JS ก็ยังได้ฟอนต์ผ่าน noscript -->
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet"></noscript>
 <!--
   แอปมือถือพนักงานขาย (LINE LIFF) — ต่อยอดจาก _legacy-standalone-liff-app/ ให้เข้ากับ backend ใหม่
   - เรียก backend ผ่าน doPost กลุ่ม Mobile: { action, lineUserId, idToken, payload } (ACTION_MAP ใน backend/05_router.gs)
@@ -1268,6 +1271,13 @@ function netBusy(delta){
 }
 
 async function _apiSend(action, payload, timeoutMs = 45000, retriedAuth = false){
+  /* token หมดอายุแล้ว (หรือเหลือไม่ถึง 20 วินาที) → ต่ออายุก่อนยิง เพราะคำขอนี้ backend จะปฏิเสธแน่ — ประหยัดคำขอที่ล้ม ~2 วิ
+     และตะกร้าถูกเก็บไว้ก่อนพาไปล็อกอิน (ดู reloginNow) · ตัวกันวนปล่อยให้ยิงต่อถ้าเพิ่งล็อกอินไปเมื่อกี้ */
+  if (IN_LIFF && ID_TOKEN && !retriedAuth) {
+    const left = tokenSecondsLeft();
+    if (left !== null && left < 20 && await refreshIdToken()) { /* ได้ token ใหม่แล้ว ยิงต่อ */ }
+    else if (left !== null && left < 20 && RELOGIN) return { success: false, needLogin: true, message: 'กำลังต่ออายุการเข้าสู่ระบบ LINE…' };
+  }
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs);
   let out;
   netBusy(1);
@@ -1282,15 +1292,60 @@ async function _apiSend(action, payload, timeoutMs = 45000, retriedAuth = false)
   return out;
 }
 
+/* ══════════════ ต่ออายุการล็อกอิน LINE (ID token อายุ ~1 ชม.) ══════════════
+   ★ LIFF ไม่มีการต่ออายุเงียบๆ — ต้อง logout+login ซึ่งเป็นการเปลี่ยนหน้าทั้งหน้า จึงต้องทำ "ให้น้อยครั้งที่สุดและไม่เสียงาน":
+     1) ดูอายุ token จากตัว token เอง (exp) ก่อนเข้าแอป/ก่อนยิงคำขอ — ไม่ต้องเสียคำขอที่ล้มเหลวแล้วค่อยรู้
+     2) มีทางเข้าเดียว (reloginNow): เรียกซ้อนจากหลายคำขอพร้อมกันได้ แต่พาไปล็อกอินครั้งเดียว
+     3) กันวน: เพิ่งล็อกอินใหม่ไปภายใน 30 วินาทีแต่ token ยังใช้ไม่ได้ (นาฬิกาเครื่องเพี้ยน/ไม่มี scope openid) จะไม่พาไปอีก
+     4) เก็บตะกร้าที่กรอกค้างไว้ก่อนไป แล้วกู้คืนตอนกลับมา (saveCartDraft/restoreCartDraft)
+   ★ ความปลอดภัยไม่เปลี่ยน: backend ยังตรวจ ID token กับ LINE ทุกคำขอ · token ไม่ถูกเก็บลงเครื่อง (เก็บแค่ตะกร้าที่ยังไม่ส่ง) */
+let RELOGIN = false;
+function tokenSecondsLeft(){
+  try { const d = liff.getDecodedIDToken(); return d && d.exp ? d.exp - Math.floor(Date.now() / 1000) : null; } catch (e) { return null; }
+}
+function saveCartDraft(){
+  try {
+    if (!CART.length || EDIT_ORDER_CODE) return;   // ใบที่กำลังแก้ทับของเดิม ไม่เก็บ — กู้แล้วจะเผลอทับผิดใบ
+    lsSet('cart_draft', { uid: ME.lineUserId, t: Date.now(), cart: CART, cust: $('s-cust').value, pay: PAY, office: OFFICE, deliv: ($('s-deliv') || {}).value || '' });
+  } catch (e) {}
+}
+function restoreCartDraft(){
+  const d = lsGet('cart_draft', null); if (!d) return;
+  if (!DATA.products.length) return;   // ยังไม่มีทะเบียนสินค้าในเครื่อง (เปิดครั้งแรก) — เก็บร่างไว้ก่อน ไม่ทิ้ง
+  lsSet('cart_draft', null);   // ใช้ครั้งเดียว
+  if (d.uid !== ME.lineUserId || Date.now() - d.t > 30 * 60 * 1000 || !Array.isArray(d.cart)) return;
+  CART = d.cart.filter(c => prodById(c.productId));   // สินค้าที่หายไปจากทะเบียนแล้วตัดทิ้ง
+  if (!CART.length) return;
+  gotoTab('sell');
+  $('s-cust-q').value = ''; renderCustSelect();
+  if ([...$('s-cust').options].some(o => o.value === String(d.cust))) $('s-cust').value = String(d.cust);
+  setPay(d.pay || 'cash'); setFulfil(d.office ? 'office' : 'immediate');
+  const dv = $('s-deliv'); if (dv && d.deliv) dv.value = d.deliv;
+  renderProducts(); cartChanged();
+  toast('กู้ตะกร้าที่ค้างไว้คืนแล้ว — ตรวจรายการแล้วกดบันทึกอีกครั้ง', 'ok');
+}
+/* พาไปล็อกอิน LINE ใหม่ — คืน true = เริ่มพาไปแล้ว (ผู้เรียกหยุดทำงานต่อได้) · false = ไม่พา (มีตัวอื่นกำลังพาอยู่/เพิ่งพาไป) */
+function reloginNow(loginOnly){
+  if (RELOGIN) return true;   // มีตัวอื่นกำลังพาไปอยู่แล้ว — ไม่สั่งซ้ำ
+  let last = 0; try { last = Number(sessionStorage.getItem('relogin_at') || 0); } catch (e) {}
+  if (Date.now() - last < 30000) return false;
+  try { sessionStorage.setItem('relogin_at', String(Date.now())); } catch (e) {}
+  RELOGIN = true;
+  saveCartDraft();
+  try {
+    setLoad('กำลังต่ออายุการเข้าสู่ระบบ LINE...');
+    if (!loginOnly) liff.logout();
+    liff.login({ redirectUri: location.href });
+  } catch (e) { RELOGIN = false; return false; }
+  return true;
+}
 // ขอ ID token ใหม่จาก LIFF — ได้ token ใหม่ = true · ต้องล็อกอิน LINE ใหม่ = พาไปหน้าล็อกอินแล้วคืน false
 async function refreshIdToken(){
   if (!IN_LIFF || !window.liff) return false;
   try {
     const fresh = liff.getIDToken();
     if (fresh && fresh !== ID_TOKEN) { ID_TOKEN = fresh; return true; }
-    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return false; }
-    liff.logout();                                   // token หมดอายุจริง — ให้ LINE ออกใบใหม่
-    liff.login({ redirectUri: location.href });
+    reloginNow(!liff.isLoggedIn());
   } catch (e) { /* อยู่นอก LIFF หรือ SDK มีปัญหา — ปล่อยให้ผู้เรียกแจ้งผู้ใช้เอง */ }
   return false;
 }
@@ -1638,16 +1693,29 @@ async function boot(){
       if (!CFG.LIFF_ID) return setLoad('ยังไม่ได้ตั้งค่า LIFF ID ของสภาพแวดล้อม ' + String(ENV).toUpperCase() + ' (frontend-mobile/config.js)', false);
       setLoad('เชื่อมต่อ LINE...');
       await loadLiffSdk();
-      await liff.init({ liffId: CFG.LIFF_ID });
+      /* ★ ความเร็วเปิดแอป: liff.init (ยิงเน็ต) เริ่มทันทีและวิ่งไปพร้อมกับหน้า "เปิดแอปขายแบบไหน?" — เดิมรอ init จบก่อนค่อยถาม
+         เวลาที่ผู้ใช้ใช้เลือกจึงบังเวลา init · UA ของ LINE ระบุได้ก่อน init (LINE_UA) · ถ้า UA ไม่บอกแต่ SDK บอกว่าอยู่ในแอป LINE ค่อยถามหลัง init */
+      const initP = liff.init({ liffId: CFG.LIFF_ID });
+      initP.catch(() => {});   // กัน unhandled rejection ระหว่างรอผู้ใช้เลือก — ผลจริงถูกจับตอน await ด้านล่าง
+      let mode = null;
+      if (WANT_EXTERNAL && LINE_UA) { mode = await askOpenMode(); setLoad('เชื่อมต่อ LINE...'); }
+      await initP;
       if (WANT_EXTERNAL && liff.isInClient()) {   // เปิดในแอป LINE → ถามครั้งแรก/ตามที่ผู้ใช้เลือกไว้ แล้วส่งต่อไปเบราว์เซอร์ภายนอกถ้าเลือก (ดูคอมเมนต์ด้านบน)
-        const mode = await askOpenMode();
+        if (mode === null) mode = await askOpenMode();
         if (mode === 'external' && handoffExternal()) return;
         setLoad('เชื่อมต่อ LINE...');
       }
       if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
       IN_LIFF = true;
       ID_TOKEN = liff.getIDToken() || '';
-      if (!ID_TOKEN) { liff.logout(); liff.login({ redirectUri: location.href }); return; }   // ล็อกอินค้างจากรุ่นก่อนที่ยังไม่มี openid
+      if (!ID_TOKEN) {   // ล็อกอินค้างจากรุ่นก่อนที่ยังไม่มี openid
+        if (reloginNow()) return;
+        return setLoad('เข้าสู่ระบบ LINE ไม่สำเร็จ — ตรวจว่า LIFF เปิดสิทธิ์ openid แล้วลองใหม่', false, '<button class="btn btn-primary" onclick="location.reload()">ลองใหม่</button>');
+      }
+      /* ★ token หมดอายุแล้ว/ใกล้หมด → ต่ออายุตอนนี้ ขณะที่ยังอยู่หน้า "กำลังเชื่อมต่อ" ไม่ต้องเข้าแอปไปก่อนแล้วโดนเด้งกลางทาง
+         (ของเดิม: เข้าหน้าแรก → คำขอแรกถูกปฏิเสธ → เด้งไปล็อกอินทั้งหน้า) */
+      const left = tokenSecondsLeft();
+      if (left !== null && left < 90 && reloginNow()) return;
       /* ★ อ่านตัวตนจาก ID token ที่ถอดแล้ว (ทันที ไม่ต้องยิงเน็ต) แทน liff.getProfile() ที่เป็นคำขอไป LINE อีกรอบ
          — token ได้มาแล้วด้านบน และ backend ยึด `sub` ของ token นี้เป็นตัวตนจริงอยู่แล้ว · ไม่มีข้อมูลใน token ค่อยถอยไปใช้ getProfile */
       let dec = null; try { dec = liff.getDecodedIDToken(); } catch (e) {}
@@ -1712,6 +1780,8 @@ async function boot(){
       if (cached && cached.lineUserId === ME.lineUserId) { Object.assign(ME, cached); return enterApp(); }
       return setLoad('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้: ' + e.message, false, '<button class="btn btn-primary" onclick="boot()">ลองใหม่</button>');
     }
+    // กำลังพาไปล็อกอินใหม่ (หรือเพิ่งพาไปแล้วยังไม่ผ่าน) — ห้ามอ่านเป็น "ไม่มีบัญชี" ไม่งั้นกะพริบหน้าสมัครพนักงาน
+    if (st && st.needLogin) return setLoad('กำลังเข้าสู่ระบบ LINE… (ถ้าไม่ไปต่อ กดลองใหม่)', true, '<button class="btn btn-primary" onclick="location.reload()">ลองใหม่</button>');
     /* ★ ผู้อำนวยการ/ผู้อนุมัติที่ไม่ใช่พนักงานขาย (ไม่มีบัญชีแอปขาย) ต้องเข้าเมนูของตัวเองได้ — เดิมเจอแต่หน้าสมัครพนักงาน
        ถามเฉพาะคนที่ยังไม่ใช่พนักงานอนุมัติแล้ว: พนักงานปกติไม่จ่ายคำขอเพิ่ม (ของเขารู้จาก bootstrap อยู่แล้ว) */
     if (!st || !st.exists || String(st.status) !== 'Yes' || st.expired) {
@@ -1733,6 +1803,7 @@ async function boot(){
 async function verifyUserInBackground(){
   let st;
   try { st = await api('checkUser', { lineUid: ME.lineUserId }, 30000); } catch (e) { return; }
+  if (st && st.needLogin) return;   // กำลังต่ออายุล็อกอิน — ห้ามล้างข้อมูลสิทธิ์ที่จำไว้/พาไปหน้าสมัคร
   if (!st || !st.exists) { lsSet('me', null); return showRegister(); }
   if (String(st.status) === 'Rejected') { lsSet('me', null); return showPending('คำขอใช้งานไม่ได้รับอนุมัติ — สอบถามผู้อนุมัติของสังกัดคุณ (แจ้ง LINE User ID ด้านล่างได้)', 'ไม่ได้รับอนุมัติ'); }
   if (String(st.status) !== 'Yes') { lsSet('me', null); return showPending('บัญชีรอแอดมินอนุมัติ (สถานะ: ' + (st.status || '-') + ')'); }
@@ -1793,6 +1864,7 @@ function enterApp(){
   hcRestore(); hcPaint();   // กราฟจากครั้งก่อนขึ้นทันที แล้ว loadDashboard ค่อยอัปเดตทับ
   paintBlitzCards();
   gotoTab('home');
+  restoreCartDraft();   // กลับมาจากการต่ออายุล็อกอินกลางทาง → ตะกร้าที่ค้างอยู่กลับมา (ไม่มีก็ไม่ทำอะไร)
   /* ★ ไม่มีการ์ด "อนุมัติผู้ใช้งาน" บนหน้าแรกแล้ว (เจ้าของระบบสั่ง 28 พ.ย. 2026): ผู้อนุมัติที่ไม่ใช่ผู้อำนวยการ BLITZ ให้อนุมัติผ่านแอปแอดมิน
      ผู้อำนวยการอนุมัติจากเมนูผู้อำนวยการ · ลิงก์จากการ์ดในกลุ่ม LINE ยังเปิดหน้าอนุมัติได้เหมือนเดิม · จึงไม่ต้องถาม getApproverContext ตอนเปิดแอปอีก */
   if (navigator.onLine) refreshData(true);   // เปิดจาก cache ทันที แล้วค่อยดึงของใหม่เบื้องหลัง
