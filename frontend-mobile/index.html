@@ -398,6 +398,21 @@
   .cart-actions .btn{ flex:1; min-height:44px; }
   .cart-top{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
   .cart-top .btn{ min-height:44px; }
+  /* ══════ หน้ารายละเอียดบิล (UX รอบที่ 3) — หัวบิล: เลขที่ · สถานะเป็นป้ายสี · ลูกค้า · ยอดรวม ให้เห็นในแวบเดียว ══════ */
+  #tab-saledetail .btn-sm{ min-height:44px; }
+  .sd-hero{ background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--blue); border-radius:var(--r-card); box-shadow:var(--shadow-sm); padding:14px 16px; }
+  .sd-top{ display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+  .sd-code{ font-size:16px; color:var(--ink); overflow-wrap:anywhere; }
+  .sd-cust{ margin-top:8px; font-size:17px; font-weight:700; color:var(--ink); overflow-wrap:anywhere; }
+  .sd-total{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border); color:var(--ink-soft); font-size:13px; }
+  .sd-total .mono{ font-size:26px; font-weight:700; color:var(--blue); }
+  .sd-sec{ margin:14px 2px 6px; font-size:13px; font-weight:700; color:var(--ink-soft); }
+  .sd-info{ margin-top:12px; padding:10px 12px; border-radius:12px; font-size:13px; line-height:1.5; background:var(--surface-2); border:1px solid var(--border); color:var(--ink-soft); }
+  .sd-actions{ display:flex; flex-direction:column; gap:8px; margin-top:14px; }
+  .sd-actions .btn{ min-height:50px; font-size:15px; font-weight:700; }
+  .sd-actions .lq{ margin-top:6px; }
+  .sd-danger{ margin-top:10px; padding-top:12px; border-top:1px solid var(--border); }
+  .sd-danger .btn{ color:var(--red); border-color:#F0C9C9; background:var(--surface); }
   /* แถบชื่อลูกค้าที่เลือก — ลอยใต้แถบหัวเมื่อเลื่อนกล่อง "ลูกค้าที่เลือก" พ้นจอ (ดู IntersectionObserver ท้ายส่วนขาย)
      ★ position:fixed ไม่ใช่ sticky — โผล่/หายแล้วไม่ดันเนื้อหาที่กำลังเลื่อนอ่านอยู่ · z-index ต่ำกว่าแถบหัว (20) เพื่อไม่บังเมนูผู้ใช้ที่ห้อยลงมา */
   .cust-sticky{ display:none; position:fixed; left:50%; transform:translateX(-50%); width:calc(100% - 20px); max-width:540px; z-index:19;
@@ -3246,10 +3261,16 @@ function shipPlanCard(o){
 function renderSaleDetail(r){
   const o = r.order;
   const items = r.items.filter(it => !it.isFree), free = r.items.filter(it => it.isFree);
+  /* ★ UX รอบที่ 3 (21 ธ.ค. 2026): จัดวางใหม่ให้เข้าชุดกับหน้าตะกร้า (.ci / .sumbox) — ข้อความ ตัวเลข และเงื่อนไขการโชว์ปุ่มเหมือนเดิมทุกอย่าง
+     ปุ่มจัดลำดับ: ทำต่อ (ยืนยัน/แก้ไข) → ให้ลูกค้า (พิมพ์/ส่งรูป) → ยกเลิกไว้ท้ายสุดแยกโซน กันกดพลาด */
   $('sd-body').innerHTML =
-    '<div class="card stack">' +
-      '<div class="row"><b>' + esc(showCode(o.code)) + '</b><span class="note">' + esc(o.createdAt) + '</span></div>' +
-      (o.statusLabel ? '<div class="row"><span>สถานะ</span><b>' + esc(o.statusLabel) + '</b></div>' : '') +
+    '<div class="sd-hero">' +
+      '<div class="sd-top"><div><b class="sd-code">' + esc(showCode(o.code)) + '</b><div class="note">' + esc(o.createdAt) + '</div></div>' +
+        (o.statusLabel ? '<span class="pill lg ' + (SALE_PILL[String(o.status || '')] || '') + '">' + esc(o.statusLabel) + '</span>' : '') + '</div>' +
+      '<div class="sd-cust">' + esc(o.customer) + '</div>' +
+      '<div class="sd-total"><span>ราคารวมภาษีมูลค่าเพิ่ม</span><b class="mono">฿' + baht(o.total) + '</b></div>' +
+    '</div>' +
+    '<div class="card stack" style="margin-top:10px">' +
       /* ★ ใบที่ศูนย์แยกส่งหลายรอบ (ของไม่พอส่งทีเดียว) — ถ้าไม่บอก พนักงานจะเห็นสถานะเหมือนถอยกลับ
          ยอดบิลไม่เปลี่ยนเลย จึงบอกไว้ด้วยกันลูกค้าถามแล้วตอบไม่ได้ */
       (o.shipRoundsTotal > 1 ? '<div class="row"><span>การจัดส่ง</span><b style="color:#C2410C">แยกส่ง ' + o.shipRoundsTotal + ' ครั้ง · ส่งแล้ว ' + (o.shipRoundsDone || 0) + ' ครั้ง</b></div>' : '') +
@@ -3258,11 +3279,11 @@ function renderSaleDetail(r){
       (o.shipTo && o.shipTo.address
         ? '<div class="row"><span>ส่งที่</span><span style="text-align:right">' + esc((o.shipTo.name ? o.shipTo.name + ' — ' : '') + o.shipTo.address) + '</span></div>'
         : (o.customerAddress ? '<div class="row"><span>ที่อยู่จัดส่ง</span><span style="text-align:right">' + esc(o.customerAddress) + '</span></div>' : '')) +
-      '<div class="row"><span>ลูกค้า</span><span>' + esc(o.customer) + '</span></div>' +
       (o.customerPhone ? '<div class="row"><span>โทร</span><span>' + esc(o.customerPhone) + '</span></div>' : '') +
-      '<div class="row"><span>ชำระเงิน</span><span>' + (o.paymentMethod === 'cash' ? 'เงินสด' : 'เครดิต') + '</span></div>' +
+      '<div class="row"><span>ชำระเงิน</span><span class="pill lg ' + (o.paymentMethod === 'cash' ? 'good' : 'info') + '">' + (o.paymentMethod === 'cash' ? 'เงินสด' : 'เครดิต') + '</span></div>' +
     '</div>' + shipPlanCard(o) +
-    '<div class="card stack" style="margin-top:10px">' +
+    '<div class="sd-sec">รายการสินค้า</div>' +
+    '<div class="card stack">' +
       // ★ 2026-09-30 (2) "ราคาก่อนภาษีเป็นตัวตั้งต้น" — มีราคาตั้ง (listBreakdown) โชว์ไม่รวมภาษีก่อน แล้วค่อยราคารวมภาษี
       items.map(it => { const lb = it.listBreakdown; var detail;
         if (lb) {
@@ -3275,35 +3296,37 @@ function renderSaleDetail(r){
             (it.unitDiscount ? ' (ลด ฿' + baht(it.unitDiscount) + '/หน่วย)' : '') +
             (it.lineDiscount ? '<br>รวมก่อนลด ฿' + baht(it.lineTotal) + ' − ส่วนลด ฿' + baht(it.lineDiscount) : '');
         }
-        return '<div class="row"><span>' + pcode(it.code) + esc(it.name) + '<br><span class="note">' + detail + '</span></span><span class="mono">฿' + baht(it.lineTotal) + '</span></div>'; }).join('') +
-      free.map(it => '<div class="row" style="background:#EAF6EE;border-radius:8px"><span>🎁 ' + pcode(it.code) + esc(it.name) + '<br><span class="note">' + it.qty + ' ' + esc(unitLabelForItem(it)) + ' ฟรี</span></span><span class="mono">ฟรี</span></div>').join('') +
+        return '<div class="ci"><div class="ci-main"><div class="ci-nm">' + pcode(it.code) + esc(it.name) + '</div><div class="ci-d">' + detail + '</div></div><div class="ci-amt"><b class="mono">฿' + baht(it.lineTotal) + '</b></div></div>'; }).join('') +
+      free.map(it => '<div class="ci gift" style="cursor:default"><div class="ci-main"><div class="ci-nm">🎁 ' + pcode(it.code) + esc(it.name) + '</div><div class="ci-d">' + it.qty + ' ' + esc(unitLabelForItem(it)) + ' ฟรี</div></div><span class="mono">ฟรี</span></div>').join('') +
     '</div>' +
-    '<div class="card stack" style="margin-top:10px">' +
-      '<div class="row"><span>ราคารวมหลังหักส่วนลดสินค้า (ไม่รวมภาษี)</span><span class="mono">฿' + baht(o.subtotalAfterProductDiscountExVat) + '</span></div>' +
-      (o.billDiscountExVat ? '<div class="row"><span>ส่วนลดท้ายบิล (ไม่รวมภาษี)</span><span class="mono">-฿' + baht(o.billDiscountExVat) + '</span></div>' : '') +
+    '<div class="sumbox">' +
+      '<div class="sumrow"><span>ราคารวมหลังหักส่วนลดสินค้า (ไม่รวมภาษี)</span><span class="mono">฿' + baht(o.subtotalAfterProductDiscountExVat) + '</span></div>' +
+      (o.billDiscountExVat ? '<div class="sumrow disc"><span>ส่วนลดท้ายบิล (ไม่รวมภาษี)</span><span class="mono">-฿' + baht(o.billDiscountExVat) + '</span></div>' : '') +
       (o.applyVat
         ? (o.vatMixed
-            ? '<div class="row"><span>มูลค่าที่ยกเว้นภาษี</span><span class="mono">฿' + baht(o.exemptAmount) + '</span></div>' +
-              '<div class="row"><span>มูลค่าที่เสียภาษี</span><span class="mono">฿' + baht(o.taxableExVat) + '</span></div>'
-            : '<div class="row"><span>ราคาสุทธิหักส่วนลดท้ายบิล (ไม่รวมภาษี)</span><span class="mono">฿' + baht(o.subtotalExVat) + '</span></div>') +
-          '<div class="row"><span>ภาษีมูลค่าเพิ่ม ' + Math.round((o.vatRate != null ? o.vatRate : 0.07) * 100) + '%</span><span class="mono">฿' + baht(o.vatAmount) + '</span></div>'
+            ? '<div class="sumrow"><span>มูลค่าที่ยกเว้นภาษี</span><span class="mono">฿' + baht(o.exemptAmount) + '</span></div>' +
+              '<div class="sumrow"><span>มูลค่าที่เสียภาษี</span><span class="mono">฿' + baht(o.taxableExVat) + '</span></div>'
+            : '<div class="sumrow"><span>ราคาสุทธิหักส่วนลดท้ายบิล (ไม่รวมภาษี)</span><span class="mono">฿' + baht(o.subtotalExVat) + '</span></div>') +
+          '<div class="sumrow"><span>ภาษีมูลค่าเพิ่ม ' + Math.round((o.vatRate != null ? o.vatRate : 0.07) * 100) + '%</span><span class="mono">฿' + baht(o.vatAmount) + '</span></div>'
         : '') +
-      '<div class="row"><b>ราคารวมภาษีมูลค่าเพิ่ม</b><span class="mono"><b>฿' + baht(o.total) + '</b></span></div>' +
+      '<div class="sumrow grand"><b>ราคารวมภาษีมูลค่าเพิ่ม</b><span class="mono">฿' + baht(o.total) + '</span></div>' +
     '</div>' +
+    (o.centerEditedAt ? '<div class="hs-alert no-print" style="margin:12px 0 0"><span>⚠️ ศูนย์แก้ไขรายการในใบนี้แล้ว (' + esc(o.centerEditedAt) + (o.centerEditedBy ? ' โดย ' + esc(o.centerEditedBy) : '') + ') — ตรวจรายการ/ยอดล่าสุดกับลูกค้าก่อนส่งของ</span></div>' : '') +
     /* ปุ่มยืนยัน/ยกเลิก — โชว์ตามสิทธิ์ที่ backend คำนวณมาให้ (canConfirm/canCancel)
        ร่าง = ยืนยันได้+ยกเลิกได้ · ยืนยันแล้ว = ยกเลิกได้ · บันทึกรับงานแล้ว = ไม่มีปุ่ม ต้องแจ้งศูนย์ */
-    (o.canConfirm ? '<button class="btn btn-primary btn-block no-print" style="margin-top:12px" onclick="confirmThisSale(\'' + esc(o.code) + '\')">✓ ยืนยันใบสั่งขาย — ส่งให้ศูนย์รับงาน</button>' : '') +
-    (o.canConfirm ? '<button class="btn btn-block no-print" style="margin-top:8px" onclick="editThisDraft(\'' + esc(o.code) + '\')">✎ แก้ไขรายการ</button>' : '') +
-    (o.canCancel ? '<button class="btn btn-block no-print" style="margin-top:8px" onclick="cancelThisSale(\'' + esc(o.code) + '\')">ยกเลิกใบสั่งขายนี้</button>' : '') +
-    (o.centerEditedAt ? '<div class="note" style="margin-top:12px;border-left:4px solid var(--amber,#d99a00)">⚠️ ศูนย์แก้ไขรายการในใบนี้แล้ว (' + esc(o.centerEditedAt) + (o.centerEditedBy ? ' โดย ' + esc(o.centerEditedBy) : '') + ') — ตรวจรายการ/ยอดล่าสุดกับลูกค้าก่อนส่งของ</div>' : '') +
-    (!o.canConfirm && !o.canCancel && o.status && o.status !== 'completed' && o.fulfillmentType !== 'immediate'
-      ? '<div class="note no-print" style="margin-top:12px">บันทึกรับงานแล้ว — แก้ไขหรือยกเลิกเองไม่ได้ กรุณาแจ้งศูนย์</div>' : '') +
-    /* ★ ปุ่มพิมพ์ให้ลูกค้า — เฉพาะใบที่ยืนยันแล้ว (เจ้าของระบบสั่ง 1 ต.ค. 2026)
-       ใบร่างยังแก้ได้และศูนย์ยังไม่เห็น ยื่นให้ลูกค้าไปคือให้หลักฐานที่ยังเปลี่ยนได้ ซึ่งแย่กว่าไม่ให้เลย */
-    (o.status === 'draft'
-      ? '<div class="note no-print" style="margin-top:12px">ยืนยันใบสั่งขายก่อน จึงจะพิมพ์ให้ลูกค้าเก็บไว้เป็นหลักฐานได้</div>'
-      : '<button class="btn btn-block no-print" style="margin-top:12px" onclick="salePrint()">🖨️ พิมพ์ใบสั่งขายให้ลูกค้า / บันทึกเป็น PDF</button>' +
-        '<button type="button" class="btn btn-block lq lq-line lq-big no-print" style="margin-top:18px" onclick="saleShareImage(this)"><svg class="lq-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5L21 3z"/></svg>ส่งรูปใบสั่งขายให้ร้านค้า</button>');
+    '<div class="sd-actions no-print">' +
+      (o.canConfirm ? '<button class="btn btn-primary btn-block" onclick="confirmThisSale(\'' + esc(o.code) + '\')">✓ ยืนยันใบสั่งขาย — ส่งให้ศูนย์รับงาน</button>' : '') +
+      (o.canConfirm ? '<button class="btn btn-block" onclick="editThisDraft(\'' + esc(o.code) + '\')">✎ แก้ไขรายการ</button>' : '') +
+      /* ★ ปุ่มพิมพ์ให้ลูกค้า — เฉพาะใบที่ยืนยันแล้ว (เจ้าของระบบสั่ง 1 ต.ค. 2026)
+         ใบร่างยังแก้ได้และศูนย์ยังไม่เห็น ยื่นให้ลูกค้าไปคือให้หลักฐานที่ยังเปลี่ยนได้ ซึ่งแย่กว่าไม่ให้เลย */
+      (o.status === 'draft'
+        ? '<div class="sd-info" style="margin-top:4px">ยืนยันใบสั่งขายก่อน จึงจะพิมพ์ให้ลูกค้าเก็บไว้เป็นหลักฐานได้</div>'
+        : '<button class="btn btn-block" onclick="salePrint()">🖨️ พิมพ์ใบสั่งขายให้ลูกค้า / บันทึกเป็น PDF</button>' +
+          '<button type="button" class="btn btn-block lq lq-line lq-big" onclick="saleShareImage(this)"><svg class="lq-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10 14"/><path d="M21 3 14.5 21l-4.5-7-7-4.5L21 3z"/></svg>ส่งรูปใบสั่งขายให้ร้านค้า</button>') +
+      (!o.canConfirm && !o.canCancel && o.status && o.status !== 'completed' && o.fulfillmentType !== 'immediate'
+        ? '<div class="sd-info">บันทึกรับงานแล้ว — แก้ไขหรือยกเลิกเองไม่ได้ กรุณาแจ้งศูนย์</div>' : '') +
+      (o.canCancel ? '<div class="sd-danger"><button class="btn btn-block" onclick="cancelThisSale(\'' + esc(o.code) + '\')">ยกเลิกใบสั่งขายนี้</button></div>' : '') +
+    '</div>';
   /* ฉบับพิมพ์/PDF (ซ่อนบนจอ) — สร้างหลังจอวาดเสร็จและฟอนต์พร้อม จะได้ไม่ขวางการเปิดใบ (salePrint สร้างซ้ำก่อนพิมพ์อยู่แล้ว) */
   $('sd-print').innerHTML = '';
   if (o.status !== 'draft') (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => setTimeout(() => { if (LAST_SALE_DETAIL === r) $('sd-print').innerHTML = saleDocPages(r); }, 30));
