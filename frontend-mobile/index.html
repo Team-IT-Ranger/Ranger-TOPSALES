@@ -25,9 +25,9 @@
 <style>
   :root{
     /* พาเลตต์เดียวกับแอดมิน (light/minimal 2026-09-23) — เปิดสองแอปสลับกันแล้วต้องรู้สึกว่าเป็นระบบเดียวกัน */
-    --ground:#F6F8FC; --surface:#fff; --surface-2:#F1F5FA;
-    --ink:#0F1B2D; --ink-soft:#5B6B84; --ink-faint:#94A2B8; --border:#E4E9F1;
-    --blue:#2B63D9; --blue-soft:#DEE9FD; --blue-pale:#F1F6FE;
+    --ground:#F3F7FD; --surface:#fff; --surface-2:#F1F5FA;
+    --ink:#172B4D; --ink-soft:#5B6B84; --ink-faint:#94A2B8; --border:#E4E9F1;
+    --blue:#2463C9; --blue-soft:#DEE9FD; --blue-pale:#F1F6FE;
     --green:#1F8A5F; --green-soft:#DFF3E9; --red:#C4443C; --red-soft:#FDE7E5; --orange:#B4741A; --orange-soft:#FCEEDA;
     --shadow-sm:0 1px 2px rgba(15,27,45,.05); --shadow-md:0 14px 34px -18px rgba(15,27,45,.4);
     --r-card:14px; --r-ctl:10px; --file-line:#CFD8E6;
@@ -114,7 +114,9 @@
   .pwa-qr{ width:240px; max-width:80%; image-rendering:pixelated; }
   .pwa-link{ font-size:12px; overflow-wrap:anywhere; user-select:all; }
   .pwa-poster{ display:block; margin:0 auto; max-width:90%; max-height:52vh; border:1px solid var(--border); border-radius:10px; -webkit-touch-callout:default; }
-  .net{ font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--green-soft); color:var(--green); }
+  .net{ font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--green-soft); color:var(--green); display:inline-flex; align-items:center; gap:5px; }
+  .net::before{ content:''; width:6px; height:6px; border-radius:50%; background:currentColor; flex:none; }
+  .net-q{ font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px; background:var(--orange-soft); color:var(--orange); white-space:nowrap; }
   .net.off{ background:var(--orange-soft); color:var(--orange); }
   .net-busy{ display:inline-flex; align-items:center; flex:0 0 auto; }
   .screen{ display:none; padding:14px 16px; }
@@ -131,7 +133,7 @@
   .tabs button .ic{ font-size:19px; line-height:1; }
   .tabs button.on{ color:#fff; background:var(--blue); font-weight:700; box-shadow:0 4px 10px -4px rgba(43,99,217,.7); }
 
-  .kpis{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+  .kpis{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:12px; }
   .kpi{ background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px; }
   .kpi .v{ font-family:'IBM Plex Mono'; font-size:18px; font-weight:600; }
   .kpi .l{ font-size:11px; color:var(--ink-soft); }
@@ -203,8 +205,8 @@
   .check{ display:flex; align-items:center; gap:8px; font-size:13.5px; }
 
   .prod{ background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px; }
-  .prod .nm{ font-weight:600; font-size:14px; }
-  .prod .sub{ font-size:12px; color:var(--ink-soft); }
+  .prod .nm{ font-weight:600; font-size:15px; line-height:1.35; }
+  .prod .sub{ font-size:12.5px; color:var(--ink-soft); margin-top:3px; }
   .prod .ctl{ display:flex; align-items:center; gap:8px; margin-top:8px; }
   .prod select{ flex:1; min-width:0; padding:7px 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); font-size:13px; }
   .step{ display:flex; align-items:center; gap:6px; }
@@ -212,17 +214,21 @@
   .step button.plus{ background:var(--blue); border-color:var(--blue); color:#fff; }
   .step input{ width:48px; text-align:center; padding:8px 2px; border:1px solid var(--border); border-radius:8px; font-weight:700; }
   /* ★ ช่องจำนวนแยกตามหน่วย ลัง · แพ็ค · ชิ้น ในการ์ดเดียว (เจ้าของระบบสั่ง 28 พ.ย. 2026 — เหมือนฟอร์มเบิกของ)
-     ขาย "5 ลัง 3 แพ็ค 2 ชิ้น" ได้ในการ์ดเดียว ไม่ต้องสลับหน่วยไปมา · หน่วยที่ไม่มีของสินค้านั้นไม่โผล่ */
-  .prod .units{ display:grid; grid-template-columns:repeat(auto-fit,minmax(92px,1fr)); gap:8px; margin-top:8px; }
-  .uf{ display:flex; flex-direction:column; gap:4px; min-width:0; }
-  .uf .ul{ font-size:11.5px; font-weight:600; color:var(--ink-soft); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .uf input{ width:100%; box-sizing:border-box; text-align:center; padding:8px 2px; border:1px solid var(--border); border-radius:var(--r-ctl,8px); font-weight:700; font-size:16px; }
-  .uf input:focus{ outline:none; border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-pale); }
-  .uf input.has{ border-color:var(--blue); background:var(--blue-pale); }
-  .uf .ub{ display:flex; gap:4px; }
-  /* ★ ปุ่ม −/+ เล็กลง 1 ใน 3 (34→22px) และ + เป็นสีฟ้าซีด — ไม่ให้แย่งความเด่นจากแท็บเมนูล่างที่ active (เจ้าของระบบสั่ง 28 พ.ย. 2026) */
-  .uf .ub button{ flex:1; height:22px; line-height:1; padding:0; border-radius:var(--r-ctl,8px); border:1px solid var(--border); background:var(--surface-2); font-size:14px; font-weight:700; color:var(--ink-soft); }
-  .uf .ub button.plus{ background:var(--blue-pale); border-color:var(--blue-soft); color:var(--blue); }
+     ขาย "5 ลัง 3 แพ็ค 2 ชิ้น" ได้ในการ์ดเดียว ไม่ต้องสลับหน่วยไปมา · หน่วยที่ไม่มีของสินค้านั้นไม่โผล่
+     ★ 21 ธ.ค. 2026 (UX รอบที่ 1): เปลี่ยนเป็น "หนึ่งหน่วยหนึ่งแถว" ชื่อหน่วยซ้าย · [−] จำนวน [+] ขวา — ปุ่มสูง/กว้าง ≥44px ตามมาตรฐานนิ้วแตะ
+       (ของเดิมปุ่มสูง 22px ซึ่งเล็กกว่านิ้ว · ย้อนมติ 28 พ.ย. ที่สั่งให้เล็ก ตามคำสั่งใหม่ของเจ้าของระบบ) */
+  .prod .units{ display:flex; flex-direction:column; gap:8px; margin-top:10px; }
+  .uf{ display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0; }
+  .uf .ul{ flex:1; min-width:0; font-size:14.5px; font-weight:600; color:var(--ink); line-height:1.3; overflow-wrap:anywhere; }
+  .uf .ul small{ display:block; font-size:11.5px; font-weight:400; color:var(--ink-soft); }
+  .stp{ display:flex; align-items:center; gap:6px; flex:none; }
+  .stp button{ width:44px; height:44px; flex:none; padding:0; line-height:1; border-radius:var(--r-ctl,10px); border:1px solid var(--border); background:var(--surface-2); color:var(--ink); font-size:24px; font-weight:700; }
+  .stp button.plus{ background:var(--blue-pale); border-color:#B7CBF3; color:var(--blue); }
+  .stp button:active{ transform:scale(.94); background:var(--blue-soft); }
+  .stp input{ width:60px; height:44px; box-sizing:border-box; text-align:center; padding:0 2px; border:1px solid var(--border); border-radius:var(--r-ctl,10px); font-size:19px; font-weight:700; color:var(--ink); background:var(--surface); -moz-appearance:textfield; }
+  .stp input::-webkit-outer-spin-button,.stp input::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
+  .stp input:focus{ outline:none; border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-pale); }
+  .stp input.has{ border-color:var(--blue); background:var(--blue-pale); color:var(--blue); }
   /* ★ บรรทัดราคาขาย/ส่วนลดใต้ช่องจำนวน (เจ้าของระบบสั่ง 28 พ.ย. 2026 — ไว้ตรวจความถูกต้องของราคาที่ระบบคิดให้) ว่าง = ซ่อน */
   .pq{ margin-top:8px; padding-top:6px; border-top:1px dashed var(--border); font-size:12px; color:var(--ink-soft); }
   .pq:empty{ display:none; }
@@ -231,8 +237,6 @@
   .pq .d{ color:var(--green); font-weight:600; }
   .pq .w{ color:var(--ink-faint); }
   .uf.off{ opacity:.45; }                      /* ช่อง "ชิ้น" ที่ขายไม่ได้ (ไม่ใช่หน่วยรถ / ชำระเครดิต) — เซิร์ฟเวอร์ปฏิเสธ แต่ไม่ซ่อนเพื่อให้รู้ว่ามีหน่วยนี้ */
-  body.density-compact .uf input{ padding:6px 2px; }
-  body.density-compact .uf .ub button{ height:20px; font-size:13px; }
   .low{ color:var(--red); font-weight:700; }
   .ok{ color:var(--green); font-weight:700; }
 
@@ -308,6 +312,97 @@
   body.density-compact .kpi .v{ font-size:16px; }
   body.density-compact .inp{ padding:8px 10px; font-size:14px; }
   body.density-compact h2{ font-size:16px; margin:2px 0 10px; }
+  /* ══════════ ปรับ UX/UI รอบที่ 1 (21 ธ.ค. 2026) — หน้าแรก · เลือกลูกค้า · การ์ดสินค้า · ตะกร้า ══════════
+     ★ ปรับเฉพาะหน้าตา/การจัดวาง — ไม่แตะการคิดราคา/ภาษี/ส่วนลด/ของแถม/คิวออฟไลน์ (ทุกตัวเลขยังมาจาก quoteSale/recordSale เดิม)
+     ★ สีหลักมาจากตัวแปรใน :root (น้ำเงิน #2463C9 · กรมท่า #172B4D · พื้น #F3F7FD) */
+  .pill.info{ background:var(--blue-soft); color:var(--blue); }
+  .pill.dot::before{ content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; margin-right:6px; vertical-align:1px; }
+  .pill.lg{ font-size:12.5px; padding:4px 11px; }
+  /* การ์ดเริ่มขาย (หน้าแรก) — อยู่ใต้ส่วน BLITZ/กราฟ ไม่เบียดความสูงของสามส่วนนั้น */
+  .home-start{ background:var(--surface); border:1px solid var(--border); border-radius:var(--r-card); box-shadow:var(--shadow-sm); padding:14px; margin-bottom:12px; }
+  .hs-hello b{ display:block; font-size:16px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hs-hello .muted{ display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hs-chips{ display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 12px; }
+  .hs-alert{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; padding:10px 12px; border-radius:12px; font-size:13px; line-height:1.5; background:var(--orange-soft); color:#7A4E10; border:1px solid #F0D9B0; }
+  .hs-alert.bad{ background:var(--red-soft); color:#8C2F2F; border-color:#F0C9C9; }
+  .hs-alert .btn{ flex:none; min-height:44px; }
+  .hs-go{ display:flex; align-items:center; justify-content:center; gap:10px; width:100%; min-height:56px; border:0; border-radius:14px; background:var(--blue); color:#fff; font-size:17px; font-weight:700; box-shadow:0 10px 18px -10px rgba(36,99,201,.85); }
+  .hs-go svg{ width:22px; height:22px; flex:none; }
+  .hs-go:active{ transform:translateY(1px) scale(.985); box-shadow:inset 0 2px 6px rgba(15,27,45,.25); }
+  /* KPI: ยอดขายเป็นตัวเด่น (เต็มแถว) · บิล/เยี่ยมร้านเป็นตัวรอง */
+  .kpi.hero{ order:-1; grid-column:1 / -1; display:flex; flex-direction:column; padding:14px 16px; border-left:4px solid var(--blue); }
+  .kpi.hero .l{ order:-1; font-size:13px; font-weight:600; color:var(--ink-soft); }
+  .kpi.hero .v, body.density-compact .kpi.hero .v{ font-size:30px; line-height:1.15; color:var(--ink); margin-top:2px; }
+  .kpi.hero .sub{ font-size:12.5px; color:var(--ink-soft); margin-top:2px; }
+  .kpi.hero .sub:empty{ display:none; }
+  /* บิลล่าสุด: ลูกค้าเป็นหัวแถว · สถานะเป็นป้ายสีตามความหมาย · แตะทั้งแถว (สูง ≥56px) */
+  .row.rs{ min-height:56px; align-items:center; padding:8px 0; }
+  .rs-l{ min-width:0; flex:1; }
+  .rs-l .rs-c{ display:block; font-size:14.5px; overflow-wrap:anywhere; }
+  .rs-r{ flex:none; text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:4px; }
+  .rs-r .mono{ font-size:14.5px; }
+  .rs-warn{ display:block; margin-top:2px; font-size:12px; font-weight:700; color:#B45309; }
+  /* เลือกลูกค้า: ผลค้นหาเป็นรายการให้แตะเลือกเอง — ไม่เลือกร้านแรกให้ */
+  .cust-res{ margin-top:8px; border:1px solid var(--border); border-radius:12px; background:var(--surface); overflow:hidden; box-shadow:var(--shadow-sm); }
+  .cust-res button{ display:flex; width:100%; align-items:center; justify-content:space-between; gap:10px; min-height:52px; padding:8px 12px; border:0; border-top:1px solid var(--border); background:var(--surface); text-align:left; color:var(--ink); }
+  .cust-res button:first-child{ border-top:0; }
+  .cust-res button:active{ background:var(--blue-pale); }
+  .cust-res .cr-nm{ min-width:0; }
+  .cust-res .cr-nm b{ display:block; font-size:14.5px; overflow-wrap:anywhere; }
+  .cust-res .cr-nm span{ font-size:12px; color:var(--ink-soft); }
+  .cust-res .cr-tag{ flex:none; font-size:12px; font-weight:700; color:var(--blue); }
+  .cust-res .cr-tag.hot{ color:var(--red); }
+  .cust-res .cr-note{ padding:9px 12px; font-size:12.5px; color:var(--ink-soft); background:var(--surface-2); border-top:1px solid var(--border); }
+  .cust-res .cr-note:first-child{ border-top:0; }
+  .cust-pick{ margin-top:8px; padding:10px 12px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2); }
+  .cust-pick.has{ border-color:#B7CBF3; background:var(--blue-pale); }
+  .cust-pick .cp-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:32px; }
+  .cust-pick .cp-lbl{ font-size:12px; font-weight:700; color:var(--ink-soft); }
+  .cust-pick .cp-clear{ min-height:44px; }
+  .cust-pick select.inp{ min-height:46px; margin-top:4px; font-size:15.5px; font-weight:700; color:var(--ink); }
+  /* แถบตะกร้าลอย: ยอดสุทธิเป็นตัวเอก · ป้ายสถานะคิดราคา/ของแถม/ส่วนลด/บิลรอส่ง · ปุ่มบันทึก ≥50px */
+  .cartbar .inner{ padding:12px 14px; }
+  .cartbar .sum{ align-items:flex-end; cursor:pointer; }
+  .cartbar #cb-count{ display:inline; font-size:12.5px; font-weight:600; color:var(--ink-soft); opacity:1; }
+  .cartbar .cb-lbl{ display:inline; font-size:12px; font-weight:700; color:var(--blue); margin-left:8px; }
+  .cartbar .tot{ font-size:26px; font-weight:700; line-height:1.15; color:var(--ink); margin-top:2px; }
+  .cartbar .cb-go{ flex:none; font-size:13px; font-weight:700; color:var(--blue); padding:8px 0 4px 10px; }
+  /* ป้ายสถานะแถวเดียว เลื่อนข้างได้ — ไม่ตกบรรทัดจนแถบตะกร้าสูงบังรายการสินค้า */
+  .cb-chips{ display:flex; flex-wrap:nowrap; gap:6px; margin-top:8px; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .cb-chips::-webkit-scrollbar{ display:none; }
+  .cb-chips .pill{ flex:none; white-space:nowrap; }
+  .cb-chips:empty{ display:none; }
+  #cb-save{ min-height:50px; font-size:16px; font-weight:700; border-radius:12px; margin-top:10px; }
+  /* รายละเอียดตะกร้า: รายการ · ของแถม · ส่วนลด · สรุปยอด */
+  .ci{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; border-top:1px solid var(--border); }
+  .ci:first-child{ border-top:0; }
+  .ci-main{ min-width:0; flex:1; }
+  .ci-nm{ font-size:14.5px; font-weight:600; line-height:1.35; overflow-wrap:anywhere; }
+  .ci-d{ font-size:12.5px; color:var(--ink-soft); line-height:1.5; margin-top:2px; }
+  .ci-amt{ flex:none; display:flex; align-items:center; gap:6px; }
+  .ci-amt b{ font-size:15px; }
+  .ci-x{ width:44px; height:44px; flex:none; border:1px solid var(--border); border-radius:var(--r-ctl,10px); background:var(--surface-2); color:var(--ink-soft); font-size:16px; }
+  .ci-x:active{ background:var(--red-soft); color:var(--red); }
+  .ci.gift{ background:#EAF6EE; border-radius:10px; padding:10px; margin:4px 0; border-top:0; cursor:pointer; }
+  .ci.gift input{ width:22px; height:22px; margin-right:8px; vertical-align:-5px; }
+  .ci.rule{ padding:8px 0; }
+  .sumbox{ margin-top:12px; padding:12px 14px; background:var(--surface); border:1px solid var(--border); border-radius:var(--r-card); box-shadow:var(--shadow-sm); }
+  .sumrow{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:5px 0; font-size:13.5px; color:var(--ink-soft); }
+  .sumrow .mono{ color:var(--ink); }
+  .sumrow.disc .mono{ color:var(--green); }
+  .sumrow.grand{ margin-top:6px; padding-top:10px; border-top:2px solid var(--blue-soft); font-size:15px; color:var(--ink); }
+  .sumrow.grand .mono{ font-size:22px; font-weight:700; color:var(--blue); }
+  .cart-actions{ display:flex; gap:8px; margin-top:12px; }
+  .cart-actions .btn{ flex:1; min-height:44px; }
+  .cart-top{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .cart-top .btn{ min-height:44px; }
+  /* ปุ่มควบคุมหลักของแท็บขายทั้งหมดต้องกดโดนด้วยนิ้ว ≥44px (สลับชำระเงิน/ส่งของ · แท็บ เพิ่มสินค้า/ตะกร้า · เปิดร้านใหม่ · บันทึกพิกัด)
+     ★ ย้อนค่าเดิม 36px ของ .segtog (มติ 8 ต.ค.) เฉพาะในแท็บขาย — เมนูผู้ใช้ที่ใช้ .segtog เหมือนกันยังเป็นขนาดเดิม */
+  #tab-sell .segtog button{ min-height:44px; }
+  #tab-sell .btn-newshop, #s-cust-pin .btn{ min-height:44px; }
+  #tab-sell .filetabs button{ min-height:44px; }
+  #tab-sell .filetabs button.on{ min-height:48px; }
+
   /* ★ ใบสั่งขายสำหรับร้านค้า (saleDocHtml) — ใช้ทั้งรูปที่ส่งและฉบับพิมพ์ · คลาสของตัวเองทั้งหมด (.sdoc*) โหมดกระชับ/ธีมของแอปจึงไม่กระทบ
      ★ html2canvas ไม่รองรับ filter/conic-gradient — ใช้เฉพาะสีพื้น เส้นขอบ และ linear-gradient */
   .sdoc{ background:#fff; color:#17233B; font-size:13px; line-height:1.55; display:flex; flex-direction:column; }
@@ -777,6 +872,7 @@
       <!-- ★ วงแหวนเล็กข้างป้ายออนไลน์ = กำลังคุยกับเซิร์ฟเวอร์อยู่ (ทำหน้าที่เดียวกับป้าย "กำลังอัปเดต…" ของแอปแอดมิน)
          ★★ ไม่ใช้ tnkNetBusy ที่ลอยมุมขวาล่าง เพราะมุมนั้นมีแถบแท็บล่างกับแถบตะกร้าลอยอยู่แล้ว มันจะทับกัน -->
         <span class="net-busy hidden" id="net-busy" data-tnk-spin="18" aria-hidden="true"></span>
+        <span class="net-q hidden" id="net-q"></span>
         <span class="net" id="net">ออนไลน์</span>
       </div>
     </div>
@@ -793,26 +889,32 @@
     </div>
     <!-- กราฟรายทีม: ทุกคนเห็น (ไม่ต้องเป็นผู้อำนวยการ) · อ่านจากตารางสรุป blitz_chart ที่ backend เตรียมไว้ทุก 5 นาที -->
     <div class="bz-paper hidden" id="home-chart"></div>
+    <!-- ★ UX รอบที่ 1 (21 ธ.ค. 2026): การ์ดเริ่มขาย — ทางลัดไปแท็บขาย + สถานะเครื่อง (ออนไลน์/บิลรอส่ง/Sync) · อยู่ใต้ส่วน BLITZ ไม่เบียดความสูงเดิม -->
+    <div class="home-start" id="home-start">
+      <div class="hs-hello"><b id="hs-name">-</b><span class="muted" id="hs-sub"></span></div>
+      <div class="hs-chips" id="hs-chips"></div>
+      <div class="hs-alert hidden" id="hs-alert"></div>
+      <button type="button" class="hs-go" id="hs-go" onclick="tabNav('sell')"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6.4" cy="12.8" r="1.1"/><circle cx="11.6" cy="12.8" r="1.1"/><path d="M1.8 2.6h2.1l1.7 7.6h7l1.4-5.4H4.4"/></svg>เริ่มขายสินค้า</button>
+    </div>
     <h2>ใบสั่งขายวันนี้</h2>
     <div class="kpis">
       <div class="kpi"><div class="v" id="k-bills">-</div><div class="l">บิล</div></div>
       <!-- ★★★ เขียนให้ชัดว่าเป็น "ยอดขายก่อนภาษี" (เจ้าของระบบสั่ง 24 ต.ค. 2026) — เป้าการขายวัดด้วยยอดนี้
            ★ ตัวเลขเปล่าๆ ที่ไม่บอกว่ารวมภาษีหรือยัง คือต้นเหตุที่เซลส์เอาไปเทียบกับยอดบนใบกำกับ
              แล้วคิดว่าระบบคิดเงินผิด · ยอดที่เก็บเงินมาจริงบอกไว้ใต้การ์ด -->
-      <div class="kpi"><div class="v" id="k-rev">-</div><div class="l">ยอดใบสั่งขายวันนี้ ก่อนภาษี (บาท)</div></div>
+      <div class="kpi hero"><div class="v" id="k-rev">-</div><div class="l">ยอดใบสั่งขายวันนี้ ก่อนภาษี (บาท)</div><div class="sub" id="k-rev-incl"></div></div>
       <div class="kpi"><div class="v" id="k-visits">-</div><div class="l">เยี่ยมร้าน</div></div>
     </div>
-    <div class="muted" id="k-rev-incl" style="margin:-4px 0 10px;font-size:12px"></div>
     <!-- ★ 2026-09-30 เจ้าของระบบสั่ง: "บิลที่บันทึกแล้วไปดูที่ไหน ในแอพไม่มีให้ดูเลย" — getRecentSales มีอยู่แล้ว
          ใน backend (06_bootstrap.gs) แต่ไม่เคยถูกเรียกจากหน้าจอไหนของแอปมือถือเลยสักที่ ต่อเข้ากับที่นี่ -->
     <div class="card" style="margin-bottom:12px"><h3>บิลล่าสุดของฉัน</h3><div id="h-recent"><div class="empty">-</div></div></div>
     <div class="card" style="margin-bottom:12px"><h3>ขายดีวันนี้</h3><div id="h-top"><div class="empty">-</div></div></div>
     <div class="card" style="margin-bottom:12px">
-      <h3>ข้อมูลในเครื่อง</h3>
+      <h3>ข้อมูลในเครื่อง · การซิงก์</h3>
       <div class="row"><span>Sync ล่าสุด</span><span id="h-sync">-</span></div>
       <div class="row"><span>บิลรอส่ง (ออฟไลน์)</span><span id="h-queue">0</span></div>
       <div id="h-queue-list"></div>
-      <button class="btn btn-primary btn-block" id="sync-btn" style="margin-top:10px" onclick="syncNow()"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.7"/><path d="M13.4 2.9v3.3H10.1"/></svg>Sync ข้อมูล</button>
+      <button class="btn btn-primary btn-block" id="sync-btn" style="margin-top:10px;min-height:48px" onclick="syncNow()"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.7"/><path d="M13.4 2.9v3.3H10.1"/></svg>Sync ข้อมูล</button>
     </div>
   </section>
 
@@ -831,11 +933,16 @@
     <div class="stack" style="margin-bottom:12px">
       <div class="field">
         <div class="field-row"><label for="s-cust-q">ลูกค้า</label>
-          <input class="inp" id="s-cust-q" placeholder="ค้นหาชื่อร้าน..." oninput="renderCustSelect()">
+          <input class="inp" id="s-cust-q" placeholder="ค้นหาชื่อร้าน / รหัส / เบอร์..." oninput="renderCustSelect()" autocomplete="off">
           <!-- ★ เปิดร้านใหม่ได้จากหน้าขายเลย ไม่ต้องสลับไปแท็บลูกค้า (27 พ.ย. 2026) — ใช้ฟอร์มตัวเดียวกับแท็บลูกค้า
                ย้ายมาแสดงในหน้าต่างล่างชั่วคราว (openNewShopFromSell) ไม่ได้ทำฟอร์มชุดที่สอง -->
           <button type="button" class="btn btn-sm btn-primary btn-newshop" onclick="openNewShopFromSell()">+ เปิดร้านใหม่</button></div>
-        <select class="inp" id="s-cust" onchange="cartChanged()"></select>
+        <!-- ★ UX รอบที่ 1: ผลค้นหาเป็นรายการให้แตะเลือกเอง (ไม่เลือกร้านแรกให้) · ช่องเลือกเดิม (#s-cust) ยังเป็นตัวถือค่า โค้ดอื่นอ่าน/ตั้งค่าได้เหมือนเดิม -->
+        <div class="cust-res hidden" id="s-cust-res"></div>
+        <div class="cust-pick" id="s-cust-pick">
+          <div class="cp-head"><span class="cp-lbl">ลูกค้าที่เลือก</span><button type="button" class="btn btn-sm cp-clear hidden" id="s-cust-clear" onclick="pickCust(0)">ใช้ลูกค้าทั่วไป</button></div>
+          <select class="inp" id="s-cust" onchange="cartChanged()" aria-label="ลูกค้าที่เลือก"></select>
+        </div>
         <!-- ★ หนี้ค้างของร้าน — ต้องเห็น "ตอนยืนอยู่หน้าร้าน" ไม่ใช่ตอนกลับถึงศูนย์
              ตัวเลขมากับ bootstrap (06_bootstrap.gs) จึงไม่ต้องยิงคำขอเพิ่มตอนเลือกร้าน -->
         <div id="s-cust-debt" class="cust-debt" style="display:none"></div>
@@ -888,7 +995,7 @@
       </div>
       <div class="stack hidden" id="sell-cart"></div>
     </div>
-    <div style="height:120px"></div>
+    <div style="height:190px"></div>
   </section>
 
   <!-- สต็อก -->
@@ -987,11 +1094,12 @@
   <!-- แถบตะกร้า (เฉพาะหน้าขาย) -->
   <div class="cartbar hidden" id="cartbar"><div class="inner">
     <div class="sum" onclick="setSellMode('cart')">
-      <div><div class="note" id="cb-count">0 รายการ</div><div class="tot" id="cb-total">฿0.00</div></div>
-      <div class="note" id="cb-src" style="text-align:right;max-width:55%"></div>
+      <div><div class="note" id="cb-count">0 รายการ</div><div class="cb-lbl" id="cb-lbl">ยอดสุทธิ</div><div class="tot" id="cb-total">฿0.00</div></div>
+      <div class="cb-go" aria-hidden="true">ดูตะกร้า ›</div>
     </div>
+    <div class="cb-chips" id="cb-src"></div>
     <div id="cb-err"></div>
-    <button class="btn btn-green btn-block" id="cb-save" style="margin-top:8px" onclick="submitSale()"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.6 6.4 11.8l6.4-7"/></svg>บันทึกการขาย</button>
+    <button class="btn btn-green btn-block" id="cb-save" onclick="submitSale()"><svg class="mi" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.6 6.4 11.8l6.4-7"/></svg>บันทึกการขาย</button>
   </div></div>
 
 </div>
@@ -1175,7 +1283,13 @@ async function gpsForSale(){
   return g && Date.now() - g.at < GPS_USABLE_MS ? g : blank;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && typeof ME !== 'undefined' && ME && TAB === 'sell') warmGPS(); });
-function updateNet(){ const n = $('net'); if (!n) return; n.textContent = navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์'; n.classList.toggle('off', !navigator.onLine); }
+function updateNet(){ const n = $('net'); if (!n) return; n.textContent = navigator.onLine ? 'ออนไลน์' : 'ออฟไลน์'; n.classList.toggle('off', !navigator.onLine); paintQueueBadge(); try { if (TAB === 'home' && ME && ME.lineUserId) paintHomeStatus(); } catch (e) {} }
+/* ป้าย "รอส่ง N" ในแถบหัว — เห็นได้จากทุกแท็บว่ามีบิลค้างในเครื่อง (อ่านคิวอย่างเดียว ไม่แก้คิว) · ตอนบูตที่ ME ยังไม่พร้อมจะข้ามไปเงียบๆ */
+function paintQueueBadge(){
+  const b = $('net-q'); if (!b) return;
+  let n = 0; try { n = (ME && ME.lineUserId) ? loadQueue().length : 0; } catch (e) { n = 0; }
+  b.textContent = n ? 'รอส่ง ' + n : ''; b.classList.toggle('hidden', !n);
+}
 
 /* ไอคอนเล็กในปุ่ม (ชุดเดียวกับไอคอนแท็บด้านล่าง) — เลี่ยง emoji เพราะหน้าตาต่างกันทุกเครื่อง */
 const MI = {
@@ -2818,28 +2932,64 @@ async function loadDashboard(){
    เลขจริงออกให้ตอนกดยืนยันเท่านั้น (ดู confirmSalesOrder) */
 const isDraftCode = c => String(c || '').indexOf('DRAFT-') === 0;
 const showCode = c => isDraftCode(c) ? '(ยังไม่ออกเลขที่)' : String(c || '');
+/* สีป้ายสถานะบิล — แปลงรหัสสถานะเป็นสีเพื่อให้กวาดตาแยกได้ (ป้ายคำมาจาก backend statusLabel เหมือนเดิม ไม่ตั้งชุดคำแปลที่สอง)
+   ร่าง = เหลือง (ยังไม่ถึงศูนย์) · เดินงานอยู่ = ฟ้า · จัดส่งสำเร็จ = เขียว · ปฏิเสธ/ยกเลิก = แดง */
+const SALE_PILL = { draft: 'warn', confirmed: 'info', pending_delivery: 'info', accepted: 'info', ready_to_ship: 'info', delivering: 'info', completed: 'good', rejected: 'bad', cancelled: 'bad' };
 function renderRecentSales(){
   const box = $('h-recent'); if (!box) return;
   // แตะแถวเพื่อดูรายละเอียด/พิมพ์ซ้ำ (2026-09-30) — ออฟไลน์เปิดดูไม่ได้ เพราะยังไม่ได้แคชรายละเอียดบิลไว้ในเครื่อง
   box.innerHTML = RECENT_SALES.length
     /* โชว์สถานะบิลด้วย (เจ้าของระบบสั่ง 1 ต.ค. 2026) — ใบที่ยังเป็น "ร่าง" ต้องสะดุดตา
-       เพราะยังไม่ถูกส่งให้ศูนย์ ถ้าปล่อยค้างไว้คือยังไม่มีใครเห็นใบนั้นเลย
-       ป้ายมาจาก backend (statusLabel) ไม่ตั้งชุดคำแปลที่สองในหน้าจอ */
-    ? RECENT_SALES.map(o => '<div class="row" onclick="openSaleDetail(\'' + esc(o.code) + '\')" style="cursor:pointer">' +
-        '<span>' + esc(o.time) + ' · ' + esc(o.customer) + '<br><span class="note">' + esc(showCode(o.code)) + ' · ' + (o.payment === 'cash' ? 'เงินสด' : 'เครดิต') +
-        (o.statusLabel ? ' · <b' + (o.status === 'draft' ? ' style="color:#C2410C"' : '') + '>' + esc(o.statusLabel) + '</b>' : '') +
+       เพราะยังไม่ถูกส่งให้ศูนย์ ถ้าปล่อยค้างไว้คือยังไม่มีใครเห็นใบนั้นเลย */
+    ? RECENT_SALES.map(o => '<div class="row rs" role="button" onclick="openSaleDetail(\'' + esc(o.code) + '\')" style="cursor:pointer">' +
+        '<div class="rs-l"><b class="rs-c">' + esc(o.customer) + '</b>' +
+        '<span class="note">' + esc(o.time) + ' · ' + esc(showCode(o.code)) + ' · ' + (o.payment === 'cash' ? 'เงินสด' : 'เครดิต') + '</span>' +
         /* ★ ใบที่ศูนย์แก้รายการแล้ว ต้องสะดุดตาตั้งแต่ในรายการ — เซลส์อาจถือใบที่พิมพ์ไปแล้วซึ่งไม่ตรงกับของจริง */
-        (o.centerEditedAt ? '<br><b style="color:#B45309">⚠️ ศูนย์แก้ไขรายการแล้ว — ตรวจก่อนส่งของ</b>' : '') + '</span></span>' +
-        '<span class="mono">฿' + baht(o.total) + '</span></div>').join('')
+        (o.centerEditedAt ? '<span class="rs-warn">⚠️ ศูนย์แก้ไขรายการแล้ว — ตรวจก่อนส่งของ</span>' : '') + '</div>' +
+        '<div class="rs-r"><b class="mono">฿' + baht(o.total) + '</b>' +
+        (o.statusLabel ? '<span class="pill ' + (SALE_PILL[String(o.status || '')] || '') + '">' + esc(o.statusLabel) + '</span>' : '') + '</div></div>').join('')
     : '<div class="empty">ยังไม่มีรายการขาย</div>';
 }
+/* การ์ด "เริ่มขาย" บนหน้าแรก — ชื่อผู้ใช้ + บทบาท · สถานะออนไลน์ · บิลรอส่ง · Sync ล่าสุด · แถบเตือนเมื่อมีบิลค้าง/ออฟไลน์
+   ★ อ่านจากคิว/แคชในเครื่องอย่างเดียว — ไม่ยิงคำขอ ไม่แก้คิว · ปุ่ม "ส่งตอนนี้" เรียก syncNow() ตัวเดิม (ส่งคิวด้วยตรรกะเดิมทุกอย่าง) */
+function paintHomeStatus(){
+  const chips = $('hs-chips'); if (!chips) return;
+  const online = navigator.onLine;
+  let q = []; try { q = loadQueue(); } catch (e) {}
+  const bad = q.filter(x => x.lastError).length;
+  const c = lsGet('boot_' + ME.lineUserId, null);
+  let syncTxt = 'ยังไม่เคย Sync';
+  if (c && c.ts) {
+    const d = new Date(c.ts);
+    syncTxt = 'Sync ' + (ymd(d) === ymd(new Date()) ? d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.' : d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }));
+  }
+  $('hs-name').textContent = 'สวัสดี ' + (ME.name || '');
+  const sub = $('me-sub'); $('hs-sub').textContent = sub && sub.textContent !== '-' ? sub.textContent : '';
+  chips.innerHTML =
+    '<span class="pill dot lg ' + (online ? 'good' : 'warn') + '">' + (online ? 'ออนไลน์' : 'ออฟไลน์') + '</span>' +
+    (q.length ? '<span class="pill lg warn">บิลรอส่ง ' + q.length + '</span>' : '<span class="pill lg good">ไม่มีบิลค้างส่ง</span>') +
+    (bad ? '<span class="pill lg bad">ส่งไม่ผ่าน ' + bad + '</span>' : '') +
+    '<span class="pill lg info">' + esc(syncTxt) + '</span>';
+  const al = $('hs-alert');
+  if (q.length) {
+    al.className = 'hs-alert' + (bad ? ' bad' : '');
+    al.innerHTML = '<span>มี <b>' + q.length + ' บิล</b> ยังไม่ได้ส่งขึ้นระบบ' + (bad ? ' · ' + bad + ' บิลส่งไม่ผ่าน (ดูรายละเอียดด้านล่าง)' : '') + (online ? '' : ' · ต้องมีสัญญาณก่อนจึงส่งได้') + '</span>' +
+      '<button type="button" class="btn btn-primary btn-sm" onclick="hsSync(this)"' + (online ? '' : ' disabled') + '>ส่งตอนนี้</button>';
+  } else if (!online) {
+    al.className = 'hs-alert';
+    al.innerHTML = '<span>ออฟไลน์ — ยังขายต่อได้ บิลจะเก็บไว้ในเครื่องก่อน แล้วส่งเมื่อมีสัญญาณ</span>';
+  } else { al.className = 'hs-alert hidden'; al.innerHTML = ''; }
+  paintQueueBadge();
+}
+async function hsSync(btn){ if (btn && btn.disabled) return; pressBusy(btn, true); try { await syncNow(); } finally { pressBusy(btn, false); } }
 function renderHome(){
   const c = lsGet('boot_' + ME.lineUserId, null);
   $('h-sync').textContent = c ? new Date(c.ts).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : 'ยังไม่เคย';
   RECENT_SALES = lsGet('recent_' + ME.lineUserId, RECENT_SALES);
   renderRecentSales();
   const q = loadQueue();
-  $('h-queue').innerHTML = q.length ? '<span class="pill warn">' + q.length + ' บิล</span>' : '0';
+  $('h-queue').innerHTML = q.length ? '<span class="pill warn">' + q.length + ' บิล</span>' : '<span class="pill good">ไม่มี</span>';
+  paintHomeStatus();
   $('h-queue-list').innerHTML = q.map((s, i) => '<div class="row"><span class="muted">' + esc(new Date(s.savedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })) + ' · ' + esc(custName(s.customerId)) + ' · ' + s.items.length + ' รายการ' +
     (s.lastError ? '<br><span class="pill bad">ส่งไม่ผ่าน</span> ' + esc(s.lastError) : '') + '</span>' +
     (s.lastError ? '<button class="btn btn-sm" onclick="dropQueued(' + i + ')">ลบ</button>' : '') + '</div>').join('');
@@ -3266,6 +3416,7 @@ const isCaseCode = c => /^(CT|CASE)$/i.test(String(c || ''));
    ★ ตัวเลขนี้เก่าได้ถึง 10 นาที (อายุแคช bootstrap) จึงใช้ "เพื่อให้เห็น" เท่านั้น
      การกั้นจริงคิดใหม่ทุกครั้งที่กดบันทึกฝั่งเซิร์ฟเวอร์ (creditSaleGate) ไม่ได้เชื่อตัวเลขนี้ */
 function renderCustDebt(){
+  renderCustSelected();
   renderShopPin('s-cust', 's-cust-pin');
   const box = $('s-cust-debt'); if (!box) return;
   const id = Number($('s-cust').value) || 0;
@@ -3291,14 +3442,53 @@ function renderCustDebt(){
   box.style.display = '';
 }
 
+/* ★ UX รอบที่ 1 (21 ธ.ค. 2026): พิมพ์ค้นหา "ไม่เลือกร้านให้เอง" อีกต่อไป
+   เดิมพิมพ์แล้วร้านที่เลือกอยู่ไม่ตรงคำค้น ระบบเลือกร้านแรกที่เจอให้เลย (แล้วคิดราคาใหม่) — พนักงานที่พิมพ์ค้างไว้แล้วกดบันทึก
+   จะได้บิลลงผิดร้านโดยไม่รู้ตัว · ตอนนี้ผลค้นหาเป็นรายการให้ "แตะเลือกเอง" (pickCust) และร้านที่เลือกอยู่ถูกเก็บไว้ในช่องเลือกเสมอ
+   แม้ไม่ตรงคำค้น · ตัวถือค่ายังเป็น #s-cust ตัวเดิม (quoteSale/recordSale/ที่อยู่ส่ง/หนี้ค้าง อ่านค่าจากมันเหมือนเดิมทุกจุด) */
+const CUST_RES_MAX = 10;
 function renderCustSelect(){
   const q = $('s-cust-q').value.trim().toLowerCase(), sel = $('s-cust'), cur = sel.value;
-  const list = DATA.customers.filter(c => !q || String(c.name).toLowerCase().includes(q));
-  sel.innerHTML = '<option value="0">ลูกค้าทั่วไป (ไม่ระบุร้าน)</option>' + list.map(c => '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
-  // พิมพ์ค้นหาแล้วร้านที่เลือกอยู่ไม่ตรงคำค้น → เลือกร้านแรกที่เจอให้เลย (ไม่งั้นค้างที่ "ลูกค้าทั่วไป")
-  if (q && list.length && !list.some(c => String(c.id) === cur)) { sel.value = String(list[0].id); cartChanged(); }
-  else if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  const hit = c => String(c.name).toLowerCase().includes(q) || String(c.code || '').toLowerCase().includes(q) || String(c.phone || '').includes(q);
+  const list = DATA.customers.filter(c => !q || hit(c));
+  // ร้านที่เลือกอยู่ แต่ไม่ตรงคำค้น → ยังต้องอยู่ในช่องเลือก (ไม่งั้นค่าที่เลือกไว้หายแล้วตกไป "ลูกค้าทั่วไป" เงียบๆ)
+  const keep = (q && cur && cur !== '0' && !list.some(c => String(c.id) === cur)) ? DATA.customers.find(c => String(c.id) === cur) : null;
+  sel.innerHTML = '<option value="0">ลูกค้าทั่วไป (ไม่ระบุร้าน)</option>' +
+    (keep ? '<option value="' + esc(keep.id) + '">' + esc(keep.name) + '</option>' : '') +
+    list.filter(c => !keep || String(c.id) !== String(keep.id)).map(c => '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  renderCustResults(q, list, cur);
   renderCustDebt();
+}
+/* ผลค้นหา: แสดงเมื่อมีคำค้นเท่านั้น · แตะแถว = เลือกร้านนั้นอย่างชัดเจน */
+function renderCustResults(q, list, cur){
+  const box = $('s-cust-res'); if (!box) return;
+  if (!q) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  const rows = list.slice(0, CUST_RES_MAX).map(c => {
+    const sub = [c.code, c.phone, (c.address || '').slice(0, 40)].filter(Boolean).join(' · ');
+    const hot = (Number(c.debtOverdue) || 0) > 0, debt = Number(c.debt) || 0;
+    return '<button type="button" onclick="pickCust(\'' + esc(c.id) + '\')"><span class="cr-nm"><b>' + esc(c.name) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</span>' +
+      (String(c.id) === cur ? '<span class="cr-tag">✓ เลือกอยู่</span>' : (debt ? '<span class="cr-tag' + (hot ? ' hot' : '') + '">ค้าง ฿' + baht(debt) + '</span>' : '')) + '</button>';
+  }).join('');
+  box.innerHTML = list.length
+    ? rows + (list.length > CUST_RES_MAX ? '<div class="cr-note">แสดง ' + CUST_RES_MAX + ' จาก ' + list.length + ' ร้าน — พิมพ์เพิ่มเพื่อกรองให้แคบลง</div>' : '') +
+      '<div class="cr-note">ยังไม่ได้เลือกร้านจนกว่าจะแตะรายการด้านบน · ร้านที่เลือกไว้เดิมยังอยู่</div>'
+    : '<div class="cr-note">ไม่พบร้านที่ตรงกับ "' + esc($('s-cust-q').value.trim()) + '" — เลือก "ลูกค้าทั่วไป" หรือกด + เปิดร้านใหม่</div>';
+  box.classList.remove('hidden');
+}
+/* เลือกร้านจากผลค้นหา (หรือ 0 = ลูกค้าทั่วไป) — เส้นทางเดียวกับ onchange ของช่องเลือก: ตั้งค่าแล้วเรียก cartChanged() */
+function pickCust(id){
+  $('s-cust-q').value = '';
+  renderCustSelect();
+  $('s-cust').value = String(id);
+  cartChanged();
+}
+/* กรอบ "ลูกค้าที่เลือก" — เน้นสีเมื่อเลือกร้านจริง · ปุ่มกลับไปลูกค้าทั่วไปโผล่เฉพาะตอนนั้น */
+function renderCustSelected(){
+  const sel = $('s-cust'), box = $('s-cust-pick'); if (!sel || !box) return;
+  const has = !!(Number(sel.value) || 0);
+  box.classList.toggle('has', has);
+  $('s-cust-clear').classList.toggle('hidden', !has);
 }
 /* ★ 1 ต.ค. 2026 เจ้าของระบบสั่ง: เลือกจ่ายแบบ "เครดิต" เมื่อไหร่ ให้ติ๊ก "ส่งจากสำนักงาน" อัตโนมัติ
    เดิมติ๊กให้เฉพาะบทบาทเครดิตเซลส์ตอนเปิดแอป — หน่วยรถที่เปลี่ยนมาเลือกเครดิตกลางคันจึงยังเป็นบิลขายจากรถ
@@ -3376,9 +3566,10 @@ function renderProducts(){
       '<div class="sub">'+prodSubHtml(p)+'</div>' +
       '<div class="units">' + unitsSorted(p).map(x => {
         const c = esc(x.unitCode), n = cartQty(p.id, x.unitCode);
-        return '<div class="uf'+(pieceOff(x) ? ' off' : '')+'" data-code="'+c+'"><div class="ul">'+esc(x.unitLabel)+(x.unitFactor > 1 ? ' ×'+esc(x.unitFactor) : '')+'</div>' +
-          '<input type="number" inputmode="numeric" min="0" class="'+(n ? 'has' : '')+'" data-code="'+c+'" value="'+(n || '')+'" placeholder="0" onchange="setQty(\''+pid+'\',\''+c+'\', this.value)">' +
-          '<div class="ub"><button onclick="bump(\''+pid+'\',\''+c+'\',-1)">−</button><button class="plus" onclick="bump(\''+pid+'\',\''+c+'\',1)">+</button></div></div>';
+        return '<div class="uf'+(pieceOff(x) ? ' off' : '')+'" data-code="'+c+'"><div class="ul">'+esc(x.unitLabel)+(x.unitFactor > 1 ? ' <small>1 หน่วย = '+esc(x.unitFactor)+' '+esc(p.unit)+'</small>' : '')+'</div>' +
+          '<div class="stp"><button type="button" aria-label="ลด" onclick="bump(\''+pid+'\',\''+c+'\',-1)">−</button>' +
+          '<input type="number" inputmode="numeric" min="0" class="'+(n ? 'has' : '')+'" data-code="'+c+'" value="'+(n || '')+'" placeholder="0" aria-label="จำนวน '+esc(x.unitLabel)+'" onchange="setQty(\''+pid+'\',\''+c+'\', this.value)">' +
+          '<button type="button" class="plus" aria-label="เพิ่ม" onclick="bump(\''+pid+'\',\''+c+'\',1)">+</button></div></div>';
       }).join('') + '</div><div class="pq">' + prodQuoteHtml(p) + '</div></div>';
   }).join('') + (list.length > 80 ? '<div class="empty">แสดง 80 รายการแรก — พิมพ์ค้นหาเพื่อหาตัวอื่น</div>' : '');
 }
@@ -3526,7 +3717,7 @@ function renderCartDetail(){
   const recalcBtn = '<button class="btn btn-sm" id="cart-recalc-btn" onclick="recalcPrice()"' + (navigator.onLine ? '' : ' disabled') + '>🧮 คำนวณราคา</button>' +
     (hasQuote ? ' <span class="note">คำนวณแล้ว — ' + (QUOTE.priceList ? 'ชุดราคา: ' + esc(QUOTE.priceList.name) : 'ตามเงื่อนไขส่งเสริมการขาย') + '</span>'
       : (QUOTE && !QUOTE.success ? '<span class="note pill bad">' + esc(QUOTE.offline ? 'ออฟไลน์ — คิดจริงตอนส่ง' : 'คิดราคาไม่ได้') + '</span>' : ''));
-  box.innerHTML = '<div style="margin-bottom:10px">' + recalcBtn + '</div>' +
+  box.innerHTML = '<div class="cart-top">' + recalcBtn + '</div>' +
     '<div class="card stack">' +
     CART.map(c => {
       const p = prodById(c.productId) || { name: '#' + c.productId }, u = p.id ? unitOf(p, c.unitCode) : { unitLabel: '', price: 0 };
@@ -3548,35 +3739,35 @@ function renderCartDetail(){
           (unitDisc ? ' (ลด ฿' + baht(unitDisc) + '/หน่วย)' : '') + (ql && ql.tierLabel ? ' · ' + esc(ql.tierLabel) : '') +
           (lineDisc ? '<br>รวมก่อนลด ฿' + baht(line) + ' − ส่วนลด ฿' + baht(lineDisc) : '');
       }
-      return '<div class="row"><span>' + pcode(p.code) + esc(p.name) + '<br><span class="note">' + detail + '</span></span>' +
-        '<span style="display:flex;align-items:center;gap:8px"><span class="mono">฿' + baht(line) + '</span>' +
-        '<button class="btn btn-sm" onclick="removeCartItem(\'' + esc(c.productId) + '\',\'' + esc(c.unitCode) + '\')">✕</button></span></div>';
+      return '<div class="ci"><div class="ci-main"><div class="ci-nm">' + pcode(p.code) + esc(p.name) + '</div><div class="ci-d">' + detail + '</div></div>' +
+        '<div class="ci-amt"><b class="mono">฿' + baht(line) + '</b>' +
+        '<button type="button" class="ci-x" aria-label="ลบรายการนี้" onclick="removeCartItem(\'' + esc(c.productId) + '\',\'' + esc(c.unitCode) + '\')">✕</button></div></div>';
     }).join('') +
     // ★ ของแถม — พื้นหลังต่างสีให้เห็นชัดว่าไม่ใช่รายการที่คิดเงิน แตะแถวเพื่อติ๊กออกถ้าของจริงไม่มีบนรถ/ลูกค้าไม่เอา
     freeGoods.map(f => {
       const p = prodById(f.productId) || { name: '#' + f.productId }, off = FREE_OFF.has(f.ruleId);
       const unitLabel = p.id ? unitOf(p, f.unitCode).unitLabel : f.unitCode;
-      return '<div class="row" style="background:#EAF6EE;border-radius:8px" onclick="toggleFreeGood(\'' + esc(f.ruleId) + '\')">' +
-        '<span><input type="checkbox" ' + (off ? '' : 'checked') + ' onclick="event.stopPropagation();toggleFreeGood(\'' + esc(f.ruleId) + '\')" style="margin-right:6px">' +
-        '🎁 ' + pcode(p.code) + esc(p.name) + '<br><span class="note">' + f.qty + ' ' + esc(unitLabel) + ' ฟรี · ' + esc(f.ruleName) + (off ? ' · <b>ไม่ให้ของแถมนี้</b>' : '') + '</span></span>' +
+      return '<div class="ci gift" onclick="toggleFreeGood(\'' + esc(f.ruleId) + '\')">' +
+        '<div class="ci-main"><div class="ci-nm"><input type="checkbox" ' + (off ? '' : 'checked') + ' onclick="event.stopPropagation();toggleFreeGood(\'' + esc(f.ruleId) + '\')">' +
+        '🎁 ' + pcode(p.code) + esc(p.name) + '</div><div class="ci-d">' + f.qty + ' ' + esc(unitLabel) + ' ฟรี · ' + esc(f.ruleName) + (off ? ' · <b>ไม่ให้ของแถมนี้</b>' : '') + '</div></div>' +
         '<span class="mono">' + (off ? '—' : 'ฟรี') + '</span></div>';
     }).join('') +
     // ★ ส่วนลด — แสดงทุกกฎที่โดนใช้ (ไม่ว่าจะมาจากชุดราคาหรือเส้นทางโปรโมชั่นเดิม) ไม่ใช่แค่ "ส่วนลดท้ายบิล" ตัวเดียว
-    rules.map(rl => '<div class="row"><span>' + esc(rl.ruleName) + '</span><span class="mono">-฿' + baht(rl.value) + '</span></div>').join('') +
+    rules.map(rl => '<div class="ci rule"><div class="ci-main"><div class="ci-nm" style="font-weight:600">' + esc(rl.ruleName) + '</div></div><span class="mono" style="color:var(--green)">-฿' + baht(rl.value) + '</span></div>').join('') +
     '</div>' +
     // ★ 2026-09-30 (2) สรุปบิลแบบ "ราคาก่อนภาษีเป็นตัวตั้งต้น" — ไม่รวมภาษีไปเรื่อยๆ ก่อน แล้วบวก VAT ทีเดียวตอนท้าย
-    (hasQuote ? '<div class="card stack" style="margin-top:10px">' +
-      '<div class="row"><span>ราคารวมหลังหักส่วนลดสินค้า (ไม่รวมภาษี)</span><span class="mono">฿' + baht(QUOTE.subtotalAfterProductDiscountExVat) + '</span></div>' +
-      (QUOTE.billDiscountExVat ? '<div class="row"><span>ส่วนลดท้ายบิล (ไม่รวมภาษี)</span><span class="mono">-฿' + baht(QUOTE.billDiscountExVat) + '</span></div>' : '') +
+    (hasQuote ? '<div class="sumbox">' +
+      '<div class="sumrow"><span>ราคารวมหลังหักส่วนลดสินค้า (ไม่รวมภาษี)</span><span class="mono">฿' + baht(QUOTE.subtotalAfterProductDiscountExVat) + '</span></div>' +
+      (QUOTE.billDiscountExVat ? '<div class="sumrow disc"><span>ส่วนลดท้ายบิล (ไม่รวมภาษี)</span><span class="mono">-฿' + baht(QUOTE.billDiscountExVat) + '</span></div>' : '') +
       (QUOTE.vatMixed
-        ? '<div class="row"><span>มูลค่าที่ยกเว้นภาษี</span><span class="mono">฿' + baht(QUOTE.exemptAmount) + '</span></div>' +
-          '<div class="row"><span>มูลค่าที่เสียภาษี</span><span class="mono">฿' + baht(QUOTE.taxableExVat) + '</span></div>'
-        : '<div class="row"><span>ราคาสุทธิหักส่วนลดท้ายบิล (ไม่รวมภาษี)</span><span class="mono">฿' + baht(QUOTE.subtotalExVat) + '</span></div>') +
-      (QUOTE.applyVat ? '<div class="row"><span>ภาษีมูลค่าเพิ่ม ' + Math.round((QUOTE.vatRate != null ? QUOTE.vatRate : 0.07) * 100) + '%</span><span class="mono">฿' + baht(QUOTE.vatAmount) + '</span></div>' : '') +
-      '<div class="row"><b>ราคารวมภาษีมูลค่าเพิ่ม</b><span class="mono"><b>฿' + baht(QUOTE.total) + '</b></span></div>' +
+        ? '<div class="sumrow"><span>มูลค่าที่ยกเว้นภาษี</span><span class="mono">฿' + baht(QUOTE.exemptAmount) + '</span></div>' +
+          '<div class="sumrow"><span>มูลค่าที่เสียภาษี</span><span class="mono">฿' + baht(QUOTE.taxableExVat) + '</span></div>'
+        : '<div class="sumrow"><span>ราคาสุทธิหักส่วนลดท้ายบิล (ไม่รวมภาษี)</span><span class="mono">฿' + baht(QUOTE.subtotalExVat) + '</span></div>') +
+      (QUOTE.applyVat ? '<div class="sumrow"><span>ภาษีมูลค่าเพิ่ม ' + Math.round((QUOTE.vatRate != null ? QUOTE.vatRate : 0.07) * 100) + '%</span><span class="mono">฿' + baht(QUOTE.vatAmount) + '</span></div>' : '') +
+      '<div class="sumrow grand"><b>ราคารวมภาษีมูลค่าเพิ่ม</b><span class="mono">฿' + baht(QUOTE.total) + '</span></div>' +
     '</div>' : '') +
-    '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-sm" onclick="clearCart()">ล้างตะกร้า</button>' +
-    '<button class="btn btn-sm" onclick="setSellMode(\'pick\')">+ เพิ่มสินค้าอีก</button></div>';
+    '<div class="cart-actions"><button class="btn" onclick="clearCart()">ล้างตะกร้า</button>' +
+    '<button class="btn" onclick="setSellMode(\'pick\')">+ เพิ่มสินค้าอีก</button></div>';
 }
 function renderCartBar(){
   renderEditBanner();
@@ -3586,14 +3777,24 @@ function renderCartBar(){
   if (CART.length) {
     const hasQuote = QUOTE && QUOTE.success && QUOTE.lines && QUOTE.lines.length;
     const freeGoods = (hasQuote && QUOTE.freeGoods) || [];
-    let total = estimate(), src, err = '';
-    if (hasQuote) { total = QUOTE.total; src = QUOTE.priceList ? ('ชุดราคา: ' + esc(QUOTE.priceList.name)) : 'ตามเงื่อนไขส่งเสริมการขาย'; }
-    else if (QUOTE && !QUOTE.success) { src = QUOTE.offline ? 'ประมาณการ (ออฟไลน์)' : 'คิดราคาไม่ได้'; if (!QUOTE.offline) err = QUOTE.message; }
-    else src = navigator.onLine ? 'กำลังคิดราคา...' : 'ประมาณการ (ออฟไลน์) — คิดจริงตอนส่ง';
-    if (freeGoods.length) src += ' · 🎁 มีของแถม ' + freeGoods.length + ' รายการ';
-    $('cb-count').textContent = CART.length + ' รายการ · แตะเพื่อดูตะกร้า';
+    let total = estimate(), err = '', lbl = 'ประมาณการ';
+    const chips = [];   // [สี, ข้อความ] — เนื้อหาเดิมทุกข้อความ แค่แยกเป็นป้ายสีให้กวาดตาอ่านได้ทันที
+    if (hasQuote) {
+      total = QUOTE.total; lbl = 'ยอดสุทธิ';
+      chips.push(['good', 'คิดราคาแล้ว']);
+      chips.push(['info', QUOTE.priceList ? ('ชุดราคา: ' + QUOTE.priceList.name) : 'ตามเงื่อนไขส่งเสริมการขาย']);
+    }
+    else if (QUOTE && !QUOTE.success) { if (QUOTE.offline) chips.push(['warn', 'ประมาณการ (ออฟไลน์)']); else { chips.push(['bad', 'คิดราคาไม่ได้']); err = QUOTE.message; } }
+    else chips.push(navigator.onLine ? ['info', 'กำลังคิดราคา...'] : ['warn', 'ประมาณการ (ออฟไลน์) — คิดจริงตอนส่ง']);
+    if (freeGoods.length) chips.push(['good', '🎁 มีของแถม ' + freeGoods.length + ' รายการ']);
+    const nRules = ((hasQuote && QUOTE.appliedRules) || []).length;
+    if (nRules) chips.push(['info', 'ส่วนลด ' + nRules + ' เงื่อนไข']);
+    let nq = 0; try { nq = loadQueue().length; } catch (e) {}
+    if (nq) chips.push(['warn', 'บิลรอส่ง ' + nq + ' บิล']);
+    $('cb-count').textContent = CART.length + ' รายการ';
+    $('cb-lbl').textContent = lbl;
     $('cb-total').textContent = '฿' + baht(total);
-    $('cb-src').innerHTML = src;
+    $('cb-src').innerHTML = chips.map(x => '<span class="pill lg ' + x[0] + '">' + esc(x[1]) + '</span>').join('');
     $('cb-err').innerHTML = err ? '<div class="err">' + esc(err) + '</div>' : '';
     const save = $('cb-save'); save.disabled = !!err;
     // ★ ป้ายปุ่มต้องบอกชัดว่ากำลังจะ "ทับใบเดิม" ไม่ใช่เปิดใบใหม่ (2 ต.ค. 2026)
@@ -3601,6 +3802,7 @@ function renderCartBar(){
       : (EDIT_ORDER_CODE ? MI.check + 'บันทึกการแก้ไข (ทับใบเดิม)' : MI.check + 'บันทึกการขาย');
   }
   renderSellMode();
+  paintQueueBadge();
 }
 function clearCart(){ if (!confirm('ล้างตะกร้าทั้งหมด?')) return; SPLIT = null; CART = []; FREE_OFF = new Set(); SELL_MODE = 'pick'; renderProducts(); cartChanged(); }
 async function submitSale(){
