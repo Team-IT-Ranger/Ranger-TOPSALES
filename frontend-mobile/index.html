@@ -215,20 +215,20 @@
   .step input{ width:48px; text-align:center; padding:8px 2px; border:1px solid var(--border); border-radius:8px; font-weight:700; }
   /* ★ ช่องจำนวนแยกตามหน่วย ลัง · แพ็ค · ชิ้น ในการ์ดเดียว (เจ้าของระบบสั่ง 28 พ.ย. 2026 — เหมือนฟอร์มเบิกของ)
      ขาย "5 ลัง 3 แพ็ค 2 ชิ้น" ได้ในการ์ดเดียว ไม่ต้องสลับหน่วยไปมา · หน่วยที่ไม่มีของสินค้านั้นไม่โผล่
-     ★ 21 ธ.ค. 2026 (UX รอบที่ 1): เปลี่ยนเป็น "หนึ่งหน่วยหนึ่งแถว" ชื่อหน่วยซ้าย · [−] จำนวน [+] ขวา — ปุ่มสูง/กว้าง ≥44px ตามมาตรฐานนิ้วแตะ
-       (ของเดิมปุ่มสูง 22px ซึ่งเล็กกว่านิ้ว · ย้อนมติ 28 พ.ย. ที่สั่งให้เล็ก ตามคำสั่งใหม่ของเจ้าของระบบ) */
-  .prod .units{ display:flex; flex-direction:column; gap:8px; margin-top:10px; }
-  .uf{ display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0; }
-  .uf .ul{ flex:1; min-width:0; font-size:14.5px; font-weight:600; color:var(--ink); line-height:1.3; overflow-wrap:anywhere; }
-  .uf .ul small{ display:block; font-size:11.5px; font-weight:400; color:var(--ink-soft); }
-  .stp{ display:flex; align-items:center; gap:6px; flex:none; }
-  .stp button{ width:44px; height:44px; flex:none; padding:0; line-height:1; border-radius:var(--r-ctl,10px); border:1px solid var(--border); background:var(--surface-2); color:var(--ink); font-size:24px; font-weight:700; }
-  .stp button.plus{ background:var(--blue-pale); border-color:#B7CBF3; color:var(--blue); }
-  .stp button:active{ transform:scale(.94); background:var(--blue-soft); }
-  .stp input{ width:60px; height:44px; box-sizing:border-box; text-align:center; padding:0 2px; border:1px solid var(--border); border-radius:var(--r-ctl,10px); font-size:19px; font-weight:700; color:var(--ink); background:var(--surface); -moz-appearance:textfield; }
-  .stp input::-webkit-outer-spin-button,.stp input::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
-  .stp input:focus{ outline:none; border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-pale); }
-  .stp input.has{ border-color:var(--blue); background:var(--blue-pale); color:var(--blue); }
+     ★ 21 ธ.ค. 2026 (UX รอบที่ 1–2): วางหน่วยเรียงแนวระนาบเดียวกันเหมือนเดิม (ชื่อหน่วย → ช่องจำนวน → ปุ่ม −/+) แต่ปุ่มสูง 44px และกว้าง ≥44px
+       (ของเดิมสูง 22px) · คอลัมน์ขั้นต่ำ 92px = ปุ่มสองปุ่ม 44+44 + ช่องไฟ 4 — จอ 360px พอดีสามคอลัมน์เมื่อลด padding ของการ์ด (ดูท้ายบล็อก UX รอบที่ 1)
+       จอที่แคบกว่านั้นตกบรรทัดเองแทนที่จะบีบปุ่มให้เล็กลง */
+  .prod .units{ display:grid; grid-template-columns:repeat(auto-fit,minmax(92px,1fr)); gap:4px; margin-top:10px; }
+  .uf{ display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .uf .ul{ font-size:12.5px; font-weight:600; color:var(--ink-soft); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .uf input{ width:100%; height:44px; box-sizing:border-box; text-align:center; padding:0 2px; border:1px solid var(--border); border-radius:var(--r-ctl,10px); font-size:19px; font-weight:700; color:var(--ink); background:var(--surface); -moz-appearance:textfield; }
+  .uf input::-webkit-outer-spin-button,.uf input::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
+  .uf input:focus{ outline:none; border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-pale); }
+  .uf input.has{ border-color:var(--blue); background:var(--blue-pale); color:var(--blue); }
+  .uf .ub{ display:flex; gap:4px; }
+  .uf .ub button{ flex:1; min-width:44px; height:44px; padding:0; line-height:1; border-radius:var(--r-ctl,10px); border:1px solid var(--border); background:var(--surface-2); color:var(--ink); font-size:24px; font-weight:700; }
+  .uf .ub button.plus{ background:var(--blue-pale); border-color:#B7CBF3; color:var(--blue); }
+  .uf .ub button:active{ transform:scale(.94); background:var(--blue-soft); }
   /* ★ บรรทัดราคาขาย/ส่วนลดใต้ช่องจำนวน (เจ้าของระบบสั่ง 28 พ.ย. 2026 — ไว้ตรวจความถูกต้องของราคาที่ระบบคิดให้) ว่าง = ซ่อน */
   .pq{ margin-top:8px; padding-top:6px; border-top:1px dashed var(--border); font-size:12px; color:var(--ink-soft); }
   .pq:empty{ display:none; }
@@ -396,11 +396,25 @@
   .cart-actions .btn{ flex:1; min-height:44px; }
   .cart-top{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
   .cart-top .btn{ min-height:44px; }
+  /* แถบชื่อลูกค้าที่เลือก — ลอยใต้แถบหัวเมื่อเลื่อนกล่อง "ลูกค้าที่เลือก" พ้นจอ (ดู IntersectionObserver ท้ายส่วนขาย)
+     ★ position:fixed ไม่ใช่ sticky — โผล่/หายแล้วไม่ดันเนื้อหาที่กำลังเลื่อนอ่านอยู่ · z-index ต่ำกว่าแถบหัว (20) เพื่อไม่บังเมนูผู้ใช้ที่ห้อยลงมา */
+  .cust-sticky{ display:none; position:fixed; left:50%; transform:translateX(-50%); width:calc(100% - 20px); max-width:540px; z-index:19;
+    align-items:center; gap:8px; min-height:44px; padding:6px 12px; text-align:left; color:var(--ink);
+    background:var(--surface); border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow-md); }
+  .cust-sticky.show{ display:flex; }
+  .cust-sticky.has{ border-color:#B7CBF3; background:var(--blue-pale); }
+  .cust-sticky .cs-ic{ flex:none; font-size:16px; }
+  .cust-sticky .cs-nm{ flex:1; min-width:0; font-size:14.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cust-sticky .cs-tag{ flex:none; }
+  .cust-sticky .cs-tag:empty{ display:none; }
+  .cust-sticky .cs-chg{ flex:none; font-size:12px; font-weight:700; color:var(--blue); }
   /* ปุ่มควบคุมหลักของแท็บขายทั้งหมดต้องกดโดนด้วยนิ้ว ≥44px (สลับชำระเงิน/ส่งของ · แท็บ เพิ่มสินค้า/ตะกร้า · เปิดร้านใหม่ · บันทึกพิกัด)
      ★ ย้อนค่าเดิม 36px ของ .segtog (มติ 8 ต.ค.) เฉพาะในแท็บขาย — เมนูผู้ใช้ที่ใช้ .segtog เหมือนกันยังเป็นขนาดเดิม */
   #tab-sell .segtog button{ min-height:44px; }
   #tab-sell .btn-newshop, #s-cust-pin .btn{ min-height:44px; }
   #tab-sell .filetabs button{ min-height:44px; }
+  #tab-sell .filepanel{ padding:8px; }
+  #tab-sell .prod{ padding:12px; }
   #tab-sell .filetabs button.on{ min-height:48px; }
 
   /* ★ ใบสั่งขายสำหรับร้านค้า (saleDocHtml) — ใช้ทั้งรูปที่ส่งและฉบับพิมพ์ · คลาสของตัวเองทั้งหมด (.sdoc*) โหมดกระชับ/ธีมของแอปจึงไม่กระทบ
@@ -920,6 +934,8 @@
 
   <!-- ขาย -->
   <section class="screen" id="tab-sell">
+    <!-- ★ แถบชื่อลูกค้าที่เลือก ลอยค้างด้านบนตอนเลื่อนลง — แตะ = เลื่อนกลับขึ้นไปเปลี่ยนร้าน (โผล่เมื่อกล่อง "ลูกค้าที่เลือก" พ้นจอเท่านั้น) -->
+    <button type="button" class="cust-sticky" id="s-cust-sticky" onclick="scrollTo({ top: 0, behavior: 'smooth' })" aria-label="ลูกค้าที่เลือก — แตะเพื่อกลับไปเปลี่ยนร้าน"><span class="cs-ic" aria-hidden="true">🏪</span><span class="cs-nm" id="s-cust-sticky-nm">ลูกค้าทั่วไป</span><span class="cs-tag" id="s-cust-sticky-tag"></span><span class="cs-chg">เปลี่ยน ▴</span></button>
     <div class="bz-banner hidden" id="sell-blitz-team"></div>
     <!-- ★ แถบบอกว่ากำลังแก้ใบไหนอยู่ + ทางออก (2 ต.ค. 2026 เจ้าของระบบแจ้ง)
          ไม่มีแถบนี้ เซลส์จะไม่รู้ว่าตะกร้าที่เห็นคือใบร่างเดิมที่ยกมา แล้วเผลอกดบันทึกทับใบนั้น
@@ -3489,7 +3505,26 @@ function renderCustSelected(){
   const has = !!(Number(sel.value) || 0);
   box.classList.toggle('has', has);
   $('s-cust-clear').classList.toggle('hidden', !has);
+  // แถบชื่อที่ลอยค้างตอนเลื่อนลง — ชื่อ + ป้ายเตือนสั้นๆ (ข้อมูลเดิมจาก DATA.customers ไม่คำนวณอะไรใหม่)
+  const id = Number(sel.value) || 0, c = id ? DATA.customers.find(x => Number(x.id) === id) : null;
+  $('s-cust-sticky-nm').textContent = id ? custName(id) : 'ลูกค้าทั่วไป (ไม่ระบุร้าน)';
+  $('s-cust-sticky').classList.toggle('has', has);
+  const hot = c && ((Number(c.debtOverdue) || 0) > 0 || (Number(c.creditLimit) > 0 && (Number(c.debt) || 0) > Number(c.creditLimit)));
+  $('s-cust-sticky-tag').innerHTML = hot ? '<span class="pill bad">หนี้เกิน/เลยกำหนด</span>' : (c && c.provisional ? '<span class="pill warn">ร้านใหม่</span>' : '');
 }
+/* โชว์แถบชื่อลูกค้าเมื่อกล่อง "ลูกค้าที่เลือก" เลื่อนพ้นขอบบนจอ (ใต้แถบหัวแอป) — ไม่โชว์ตอนอยู่ต้นหน้า เพราะกล่องจริงเห็นอยู่แล้ว
+   ★ ตัวสังเกตตั้งครั้งเดียวตอนโหลดสคริปต์ (ไม่มีตัวฟัง scroll ซ้ำ) · แท็บอื่นซ่อน #tab-sell อยู่ → กล่องไม่ตัดกับจอ แถบจึงไม่โผล่ */
+(function(){
+  const box = $('s-cust-pick'), bar = $('s-cust-sticky');
+  if (!box || !bar || !('IntersectionObserver' in window)) return;
+  const topEl = () => document.querySelector('#scr-app .top');
+  new IntersectionObserver(es => {
+    const e = es[es.length - 1];
+    const above = !e.isIntersecting && e.boundingClientRect.height > 0 && e.boundingClientRect.bottom < innerHeight / 2;
+    if (above) { const t = topEl(); bar.style.top = ((t ? t.getBoundingClientRect().bottom : 0) + 6) + 'px'; }
+    bar.classList.toggle('show', above);
+  }, { rootMargin: '-90px 0px 0px 0px', threshold: 0 }).observe(box);
+})();
 /* ★ 1 ต.ค. 2026 เจ้าของระบบสั่ง: เลือกจ่ายแบบ "เครดิต" เมื่อไหร่ ให้ติ๊ก "ส่งจากสำนักงาน" อัตโนมัติ
    เดิมติ๊กให้เฉพาะบทบาทเครดิตเซลส์ตอนเปิดแอป — หน่วยรถที่เปลี่ยนมาเลือกเครดิตกลางคันจึงยังเป็นบิลขายจากรถ
    คือตัดสต็อกบนรถทันทีทั้งที่ของยังไม่ได้ออกไป · ยังเอาติ๊กออกเองได้ถ้าตั้งใจส่งของจากรถจริงๆ */
@@ -3566,10 +3601,9 @@ function renderProducts(){
       '<div class="sub">'+prodSubHtml(p)+'</div>' +
       '<div class="units">' + unitsSorted(p).map(x => {
         const c = esc(x.unitCode), n = cartQty(p.id, x.unitCode);
-        return '<div class="uf'+(pieceOff(x) ? ' off' : '')+'" data-code="'+c+'"><div class="ul">'+esc(x.unitLabel)+(x.unitFactor > 1 ? ' <small>1 หน่วย = '+esc(x.unitFactor)+' '+esc(p.unit)+'</small>' : '')+'</div>' +
-          '<div class="stp"><button type="button" aria-label="ลด" onclick="bump(\''+pid+'\',\''+c+'\',-1)">−</button>' +
+        return '<div class="uf'+(pieceOff(x) ? ' off' : '')+'" data-code="'+c+'"><div class="ul">'+esc(x.unitLabel)+(x.unitFactor > 1 ? ' ×'+esc(x.unitFactor) : '')+'</div>' +
           '<input type="number" inputmode="numeric" min="0" class="'+(n ? 'has' : '')+'" data-code="'+c+'" value="'+(n || '')+'" placeholder="0" aria-label="จำนวน '+esc(x.unitLabel)+'" onchange="setQty(\''+pid+'\',\''+c+'\', this.value)">' +
-          '<button type="button" class="plus" aria-label="เพิ่ม" onclick="bump(\''+pid+'\',\''+c+'\',1)">+</button></div></div>';
+          '<div class="ub"><button type="button" aria-label="ลด" onclick="bump(\''+pid+'\',\''+c+'\',-1)">−</button><button type="button" class="plus" aria-label="เพิ่ม" onclick="bump(\''+pid+'\',\''+c+'\',1)">+</button></div></div>';
       }).join('') + '</div><div class="pq">' + prodQuoteHtml(p) + '</div></div>';
   }).join('') + (list.length > 80 ? '<div class="empty">แสดง 80 รายการแรก — พิมพ์ค้นหาเพื่อหาตัวอื่น</div>' : '');
 }
