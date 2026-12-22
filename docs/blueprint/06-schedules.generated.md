@@ -12,8 +12,8 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 71 ไฟล์ `.gs` | 23,587 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 15,338 |
+| Backend (Apps Script) | 71 ไฟล์ `.gs` | 23,635 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 15,352 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 4,635 |
 | ตารางข้อมูล | 79 ชีตกลาง + 16 ชีตต่อตัวแทน |  |
 | Action | 21 มือถือ + 246 แอดมิน |  |
@@ -30,7 +30,7 @@
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 266 | AUTH |
 | `05_router.gs` | 379 | ROUTER |
-| `06_bootstrap.gs` | 395 | BOOTSTRAP / DASHBOARD (Mobile App) |
+| `06_bootstrap.gs` | 406 | BOOTSTRAP / DASHBOARD (Mobile App) |
 | `07_sales.gs` | 451 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
 | `09_visits.gs` | 31 | VISITS (Mobile App) |
@@ -56,7 +56,7 @@
 | `29_admin_signup.gs` | 289 | ลงทะเบียนผู้ใช้ใหม่ + รออนุมัติ (Admin App) |
 | `30_admin_line_login.gs` | 110 | เข้าสู่ระบบแอปแอดมินด้วย LINE |
 | `31_sales_rollup.gs` | 108 | สรุปยอดขายรายวัน (rollup) |
-| `32_admin_bootstrap.gs` | 53 | เปิดแอปแอดมินด้วยคำขอเดียว |
+| `32_admin_bootstrap.gs` | 61 | เปิดแอปแอดมินด้วยคำขอเดียว |
 | `33_customers.gs` | 309 | ทะเบียนลูกค้า (customer master) |
 | `34_sales_status.gs` | 1,013 | สถานะบิลขาย |
 | `35_idempotency.gs` | 84 | กันบันทึกซ้ำ (idempotency) |
@@ -93,7 +93,7 @@
 | `66_bill_money.gs` | 239 | เงินของบิลขาย = ชุดเดียว (19 ธ.ค. 2026 — เจ้าของระบบ: "ระบบขาดตอนเป็นต |
 | `67_bill_file.gs` | 152 | oid && _normBook(r.tenant_id) |
 | `68_backup.gs` | 395 | BACKUP ฐานข้อมูลแยกเวอร์ชัน + นำเข้า UAT (20 ธ.ค. 2026) |
-| `69_admin_home.gs` | 391 | ภาพรวมหน้า Home (กราฟ/อันดับ/สถานะค้าง) — 22 ธ.ค. 2026 |
+| `69_admin_home.gs` | 420 | ภาพรวมหน้า Home (กราฟ/อันดับ/สถานะค้าง) — 22 ธ.ค. 2026 |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -628,7 +628,7 @@
 | สคริปต์ | ชนิด | บรรทัด |
 |---|---|---|
 | `.dev/test-address-refs.js` | หน่วย (ไม่ยิงเน็ต) | 148 |
-| `.dev/test-admin-home.js` | หน่วย (ไม่ยิงเน็ต) | 412 |
+| `.dev/test-admin-home.js` | หน่วย (ไม่ยิงเน็ต) | 505 |
 | `.dev/test-app-install.js` | หน่วย (ไม่ยิงเน็ต) | 50 |
 | `.dev/test-backup.js` | หน่วย (ไม่ยิงเน็ต) | 298 |
 | `.dev/test-barcode.js` | หน่วย (ไม่ยิงเน็ต) | 111 |

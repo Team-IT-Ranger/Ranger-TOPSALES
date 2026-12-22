@@ -35,16 +35,24 @@ function getAdminBootstrap(session, payload) {
   }
   lap('tenants');
 
-  // แดชบอร์ดของ scope ที่กำลังเปิดอยู่ (ฝั่งบริษัทอ่านยอดสรุปรายวัน ไม่เปิดไฟล์ตัวแทนแล้ว — ดู 31_sales_rollup.gs)
-  var dash = getAdminDashboard(session, payload);
+  /* ★ สรุปหน้า Home (กราฟ/อันดับ/โดนัท **และตัวเลข "วันนี้" ของแดชบอร์ดฝั่งตัวแทน**) มากับคำขอเดียวกัน — อ่านจากตารางสรุปอย่างเดียว ไม่คิดสด
+     ไม่มี/เก่า = ไม่ใส่ แล้วหน้าเว็บจะเรียก getAdminHomeInsights เองทีหลัง (ตัวนั้นคิดสดแล้วเขียนกลับตาราง) · อ่านก่อนแดชบอร์ดเพราะแดชบอร์ดอาจมากับสรุป */
+  var hi = null;
+  try { hi = getAdminHomeInsightsCached(session, payload); } catch (e) { Logger.log('getAdminBootstrap homeInsights: ' + e.message); }
+  lap('homeInsights');
+
+  /* ★★ แดชบอร์ดของ scope ที่กำลังเปิดอยู่ (22 ธ.ค. 2026 — วัดบน UAT: คิดสดฝั่งตัวแทน 3.0 วินาที จาก 3.04 วินาทีของ bootstrap ทั้งก้อน)
+     · ฝั่งตัวแทน: สรุปพกตัวเลข "วันนี้" มาให้ → ใช้เลย ไม่เปิดไฟล์ตัวแทน · **ยกเว้นคิวงานที่ต้องกด (คำขอเปิดร้าน/ใบรับของรอตรวจ) คิดสดเสมอ**
+       เพราะคนอนุมัติแล้วกลับมาหน้า Home ต้องเห็นคิวลดลงทันที ไม่ใช่ของ 10 นาทีก่อน (ตารางสองตัวนั้นอ่านจากชีตกลาง ไม่ต้องเปิดไฟล์ตัวแทน)
+     · สรุปไม่มี/เป็นรุ่นเก่าที่ไม่พกแดชบอร์ด/ฝั่งบริษัท (อ่าน sales_daily อยู่แล้ว ไม่ช้า) → คิดสดเหมือนเดิม */
+  var effTenant = null;
+  try { effTenant = _effectiveTenantId(session, payload); } catch (e) {}
+  var dash = _ahDashFromSummary(hi, effTenant);
+  if (dash) out.dashboardSource = 'summary';
+  if (!dash) { dash = getAdminDashboard(session, payload); out.dashboardSource = 'live'; }
   if (dash && dash.success) out.dashboard = dash;
   lap('dashboard');
-
-  /* ★ สรุปหน้า Home (กราฟ/อันดับ/โดนัท) มากับคำขอเดียวกัน — อ่านจากตารางสรุปอย่างเดียว **ไม่คิดสดเด็ดขาด** (bootstrap ต้องเร็วเสมอ)
-     ไม่มี/เก่า = ไม่ใส่ แล้วหน้าเว็บจะเรียก getAdminHomeInsights เองทีหลัง (ตัวนั้นคิดสดให้ได้) · พังต้องไม่ล้ม bootstrap */
-  try { var hi = getAdminHomeInsightsCached(session, payload); if (hi && hi.success) out.homeInsights = hi; }
-  catch (e) { Logger.log('getAdminBootstrap homeInsights: ' + e.message); }
-  lap('homeInsights');
+  if (hi && hi.success) { delete hi.dashboard; out.homeInsights = hi; }   // แดชบอร์ดอยู่ใน out.dashboard แล้ว — ไม่ส่งซ้ำสองที่
   T.total = Date.now() - tStart;
   out.timings = T;
 

@@ -398,13 +398,106 @@ ok('ก้อนผลลัพธ์เล็ก (' + sz + ' ไบต์ < 45,
     getAdminHomeInsightsCached: () => ({ success: true, fromSummary: true }) };
   vm.createContext(bctx);
   vm.runInContext(B('32_admin_bootstrap.gs'), bctx);
+  vm.runInContext(B('69_admin_home.gs'), bctx);      // _ahDashFromSummary อยู่ที่นี่ — bootstrap เรียกตอนรัน
+  bctx._effectiveTenantId = () => null;
+  bctx.getAdminHomeInsightsCached = () => ({ success: true, fromSummary: true });   // ★ ต้องตั้งหลังโหลดไฟล์ เพราะ 69 ประกาศตัวจริงทับ mock (บทเรียนเดิมของ test-owner-tenant)
   const bo = bctx.getAdminBootstrap({ role_code: 'super_admin' }, {});
+  eq('bootstrap: ไม่มีสรุป/ไม่ใช่ตัวแทน → แดชบอร์ดคิดสดเหมือนเดิม', bo.dashboardSource, 'live');
   eq('bootstrap: timings มีครบทุกส่วนและ total', Object.keys(bo.timings).sort(), ['company', 'dashboard', 'homeInsights', 'perms', 'tenants', 'total']);
   ok('bootstrap: ทุกค่าเป็นตัวเลข ms ไม่ติดลบ', Object.values(bo.timings).every(v => typeof v === 'number' && v >= 0));
   ok('bootstrap: พา homeInsights มาด้วย', bo.homeInsights && bo.homeInsights.fromSummary === true);
   bctx.getAdminHomeInsightsCached = () => { throw new Error('boom'); };
   const bo2 = bctx.getAdminBootstrap({ role_code: 'super_admin' }, {});
   ok('★ สรุปพังต้องไม่ล้ม bootstrap (ไม่มี homeInsights แต่ส่วนอื่นยังมา)', bo2.success && !bo2.homeInsights && !!bo2.dashboard && !!bo2.timings);
+}
+
+// ───────────── 9) แดชบอร์ดฝั่งตัวแทนอยู่ในสรุป (22 ธ.ค. 2026) ─────────────
+{
+  const today = '2026-12-22';
+  const tenantOrders = [
+    { record_id: 1, order_code: 'SO-1', customer_id: 7, total: '1070', exv: 1000, status: 'pending_delivery', created_at: today + ' 09:10:00', sale_by: 'U1' },
+    { record_id: 2, order_code: 'SO-2', customer_id: 8, total: '535', exv: 500, status: 'confirmed', created_at: today + ' 10:30:00', sale_by: 'U2' },
+    { record_id: 3, order_code: 'SO-3', customer_id: 7, total: '214', exv: 200, status: 'cancelled', created_at: today + ' 11:00:00', sale_by: 'U1' },   // ยกเลิก → ไม่นับ
+    { record_id: 4, order_code: 'SO-OLD', customer_id: 7, total: '999', exv: 900, status: 'confirmed', created_at: '2026-12-21 09:00:00', sale_by: 'U1' }  // เมื่อวาน → ไม่นับ
+  ];
+  let queueReads = 0, tenantReads = 0;
+  const dctx = { console, JSON, String, Number, Object, Array, Date, Math, parseFloat, parseInt, Logger: { log() {} },
+    Utilities: { formatDate: () => today }, Session: { getScriptTimeZone: () => 'Asia/Bangkok' },
+    _requirePermission: () => null, _effectiveTenantId: (sess) => sess.tenant || null,
+    tenantObjects: (t, name) => { tenantReads++; return name === 'sales_orders' ? tenantOrders : []; },
+    centralObjects: (name) => {
+      if (name === 'liff_users') return [{ tenant_id: 'BDC', status: 'Yes' }, { tenant_id: 'BDC', status: 'Yes' }, { tenant_id: 'BDC', status: 'No' }, { tenant_id: 'XX', status: 'Yes' }];
+      if (name === 'customers') return [{ record_id: 7, name: 'ร้านเอ' }, { record_id: 8, name: 'ร้านบี' }];
+      if (name === 'customer_requests') { queueReads++; return [{ tenant_id: 'BDC', status: 'pending' }, { tenant_id: 'BDC', status: 'approved' }, { tenant_id: 'XX', status: 'pending' }]; }
+      if (name === 'goods_receipts') { queueReads++; return [{ record_id: 5, status: 'pending_review', tenant_id: 'BDC' }]; }
+      if (name === 'gr_items') return [{ gr_id: 5 }, { gr_id: 5 }, { gr_id: 5 }];
+      return [];
+    },
+    saleCountsInDaily: st => st !== 'cancelled' && st !== 'draft' && st !== 'rejected', _dOnly: v => String(v).substr(0, 10),
+    safeDateStr: v => String(v), orderExVat: o => o.exv, _saleByLabel: v => 'คน ' + v, _round2: n => Math.round(n * 100) / 100,
+    isFlagOn: () => true, isNotOff: () => true, salesDailyMap: () => ({}) };
+  vm.createContext(dctx);
+  vm.runInContext(B('06_bootstrap.gs'), dctx);
+  const live = dctx.getAdminDashboard({ tenant: 'BDC' }, {});
+  eq('แดชบอร์ดตัวแทน (หลังแยกฟังก์ชัน): ยอดวันนี้/บิลเท่าเดิม ไม่นับบิลยกเลิก-เมื่อวาน', [live.scope, live.bills, live.revenue, live.revenueInclVat], ['tenant', 2, 1500, 1605]);
+  eq('แดชบอร์ดตัวแทน: SO รอจัดส่ง/พนักงาน/คิวงาน', [live.pendingDeliveryCount, live.pendingDeliveryValue, live.activeStaff, live.pendingStaff, live.pendingCustomerRequests, live.pendingGoodsReceipts.receipts, live.pendingGoodsReceipts.items], [1, 1000, 2, 1, 1, 1, 3]);
+  eq('แดชบอร์ดตัวแทน: รายการล่าสุดเรียงใหม่→เก่า มีชื่อร้าน/คนขาย', live.recentOrders.map(o => [o.code, o.customer, o.saleByName]), [['SO-2', 'ร้านบี', 'คน U2'], ['SO-1', 'ร้านเอ', 'คน U1']]);
+  eq('_adminDashboardTenant ให้ผลเดียวกับ getAdminDashboard ทุกฟิลด์ (ไม่ได้เปลี่ยนความหมายตอนแยก)', dctx._adminDashboardTenant('BDC', today), live);
+  queueReads = 0;
+  const qs = dctx._adminDashboardQueues('BDC');
+  eq('คิวงาน: อ่านจากชีตกลางสดเสมอ (ไม่ผ่านสรุป)', [qs.pendingCustomerRequests, qs.pendingGoodsReceipts.items, queueReads], [1, 3, 2]);
+
+  // bootstrap ตัวจริง + สรุปที่พกแดชบอร์ด
+  const stored = JSON.parse(JSON.stringify(live)); stored.pendingCustomerRequests = 99; stored.pendingGoodsReceipts = { receipts: 9, items: 9 };   // ค่าคิวในสรุปเก่าแล้ว — ต้องถูกทับด้วยของสด
+  let liveDashCalls = 0;
+  const mk = (hiFn, extra) => {
+    const c = Object.assign({}, dctx, { nowStr: () => 'x', getMyPermissions: () => ({ success: true, roleCode: 'tenant_admin', roleLabel: 'U', isSuperAdmin: false, permissions: {}, modules: [] }),
+      getCompanyProfile: () => ({ success: true, company: {}, canEdit: false }), listTenants: () => ({ success: true, data: [] }),
+      getAdminHomeInsightsCached: hiFn }, extra || {});
+    c.getAdminDashboard = () => { liveDashCalls++; return { success: true, scope: 'tenant', bills: -1 }; };
+    vm.createContext(c); vm.runInContext(B('32_admin_bootstrap.gs'), c); vm.runInContext(B('69_admin_home.gs'), c); c.getAdminHomeInsightsCached = hiFn; if (extra) Object.assign(c, extra); return c;   // ★ mock ตั้งหลังโหลด 69 เพราะ 69 ประกาศตัวจริงทับ
+  };
+  const summary = () => ({ success: true, scope: 'tenant', fromSummary: true, generatedAtStr: '2026-12-22 15:27:18', dashboard: JSON.parse(JSON.stringify(stored)), month: { total: 1 } });
+  let c1 = mk(summary); tenantReads = 0; liveDashCalls = 0;
+  const b1 = c1.getAdminBootstrap({ role_code: 'tenant_admin', tenant: 'BDC' }, {});
+  eq('★ ตัวแทนมีสรุปพกแดชบอร์ด: ไม่คิดสด ไม่เปิดไฟล์ตัวแทน', [b1.dashboardSource, liveDashCalls, tenantReads], ['summary', 0, 0]);
+  eq('ตัวเลขวันนี้มาจากสรุป + บอกเวลาสรุปและธง fromSummary', [b1.dashboard.bills, b1.dashboard.revenue, b1.dashboard.fromSummary, b1.dashboard.generatedAtStr], [2, 1500, true, '2026-12-22 15:27:18']);
+  eq('★ คิวงานต้องสด ไม่ใช่ค่าในสรุป (ค้าง 99/9 → ของจริง 1/3)', [b1.dashboard.pendingCustomerRequests, b1.dashboard.pendingGoodsReceipts.items], [1, 3]);
+  ok('แดชบอร์ดไม่ถูกส่งซ้ำใน homeInsights (ประหยัดขนาดคำตอบ)', b1.homeInsights && b1.homeInsights.dashboard === undefined && b1.homeInsights.month.total === 1);
+  let c2 = mk(() => ({ success: true, scope: 'tenant', fromSummary: true, month: {} })); liveDashCalls = 0;
+  const b2 = c2.getAdminBootstrap({ role_code: 'tenant_admin', tenant: 'BDC' }, {});
+  eq('★ สรุปรุ่นเก่าที่ไม่พกแดชบอร์ด (แถวก่อน Deploy) → คิดสดเหมือนเดิม ไม่ว่าง', [b2.dashboardSource, liveDashCalls, b2.dashboard && b2.dashboard.bills], ['live', 1, -1]);
+  let c3 = mk(() => null); liveDashCalls = 0;
+  eq('ไม่มีสรุปเลย → คิดสด', [c3.getAdminBootstrap({ role_code: 'tenant_admin', tenant: 'BDC' }, {}).dashboardSource, liveDashCalls], ['live', 1]);
+  let c4 = mk(() => ({ success: true, scope: 'owner', fromSummary: true, month: {}, dashboard: { success: true, bills: 5 } })); liveDashCalls = 0;
+  eq('★ ฝั่งบริษัท (ไม่ได้สวมสิทธิ์ตัวแทน) ไม่ใช้แดชบอร์ดในสรุป — คิดสดจาก sales_daily', [c4.getAdminBootstrap({ role_code: 'super_admin' }, {}).dashboardSource, liveDashCalls], ['live', 1]);
+  let c5 = mk(summary, { _adminDashboardQueues: () => { throw new Error('boom'); } }); liveDashCalls = 0;
+  const b5 = c5.getAdminBootstrap({ role_code: 'tenant_admin', tenant: 'BDC' }, {});
+  eq('อ่านคิวสดพัง → ถอยไปคิดแดชบอร์ดสดทั้งก้อน ไม่ล้ม bootstrap', [b5.success, b5.dashboardSource, liveDashCalls], [true, 'live', 1]);
+
+  // getAdminHomeInsights ที่หน้าเว็บเรียกเอง (ไม่ผ่าน bootstrap): สรุปที่อ่านมาต้องถูกทับคิวงานด้วยของสด เหมือนกัน
+  {
+    const ins = mk(summary), hitStored = () => Object.assign(summary(), { asOf: today });
+    ins._ahSummaryGet = () => hitStored(); ins._ahToday = () => today; ins._salesTenantId = () => 'BDC'; ins._effectiveTenantId = () => 'BDC';
+    let r = ins.getAdminHomeInsights({ tenant: 'BDC' }, {});
+    eq('★ getAdminHomeInsights ตอนสรุปถูกใช้: ได้แดชบอร์ดพร้อมคิวสด + ธง fromSummary', [r.dashboard && r.dashboard.bills, r.dashboard.pendingCustomerRequests, r.dashboard.pendingGoodsReceipts.items, r.dashboard.fromSummary], [2, 1, 3, true]);
+    ins._adminDashboardQueues = () => { throw new Error('boom'); };
+    r = ins.getAdminHomeInsights({ tenant: 'BDC' }, {});
+    ok('★ ทับคิวสดไม่ได้ → ไม่ส่งแดชบอร์ดไปเลย (หน้าเว็บคิดสดเอง ดีกว่าส่งคิวเก่า) แต่กราฟยังมา', r.success && r.dashboard === undefined && r.month.total === 1);
+  }
+
+  // _ahBuild พกแดชบอร์ดไปด้วย (ฝั่งตัวแทนเท่านั้น)
+  let called = [];
+  ctx._adminDashboardTenant = (t, d) => { called.push([t, d]); return { success: true, scope: 'tenant', bills: 2 }; };
+  const t1 = run('_ahBuild("tenant","BDC",_ahRanges("2026-12-22"),"2026-12-22")');
+  eq('_ahBuild ตัวแทน: พกแดชบอร์ดของ "วันนี้" ไปด้วย', [t1.dashboard && t1.dashboard.bills, called[0]], [2, ['BDC', '2026-12-22']]);
+  called = [];
+  const t2 = run('_ahBuild("owner","TNKI",_ahRanges("2026-12-22"),"2026-12-22")');
+  eq('_ahBuild ฝั่งบริษัท: ไม่คิดแดชบอร์ด (sales_daily อยู่แล้ว ไม่ช้า)', [t2.dashboard, called.length], [undefined, 0]);
+  ctx._adminDashboardTenant = () => { throw new Error('boom'); };
+  const t3 = run('_ahBuild("tenant","BDC",_ahRanges("2026-12-22"),"2026-12-22")');
+  ok('★ แดชบอร์ดพังต้องไม่ล้มกราฟ (success + warning)', t3.success && !t3.dashboard && t3.warnings.some(w => /แดชบอร์ด/.test(w)));
+  delete ctx._adminDashboardTenant;
 }
 
 console.log('\nผ่าน ' + pass + ' · ไม่ผ่าน ' + fail);

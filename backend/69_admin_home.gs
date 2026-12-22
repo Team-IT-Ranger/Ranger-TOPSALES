@@ -202,6 +202,15 @@ function _ahBuild(scope, salesTenant, R, today) {
   try { out.pending = _ahPending(tenantObjects(salesTenant, 'sales_orders')); }
   catch (e) { Logger.log('_ahBuild pending: ' + e.message); out.pending = null; out.warnings.push('อ่านสถานะใบสั่งขายค้างไม่สำเร็จ'); }
 
+  /* 2.5) ★ ตัวเลข "วันนี้" ของแดชบอร์ดฝั่งตัวแทน (ยอดใบสั่งขายวันนี้ · พนักงาน · SO รอจัดส่ง · รายการล่าสุด) — 22 ธ.ค. 2026
+     วัดบน UAT: getAdminDashboard ใช้ 3.0 วินาที จาก 3.04 วินาทีของ bootstrap ทั้งก้อน (เปิดไฟล์ตัวแทน + อ่าน sales_orders) → คิดไว้ล่วงหน้าที่นี่
+     · tenantObjects ถูกจำต่อคำขอ จึงไม่จ่ายค่าอ่านซ้ำกับข้อ 2 · พังแล้วหน้าเว็บ/bootstrap คิดสดเอง ไม่ล้มกราฟ
+     · ฝั่งบริษัท (owner) ไม่เก็บ: อ่านจาก sales_daily ชีตกลางอยู่แล้ว ไม่ได้ช้า */
+  if (scope === 'tenant' && typeof _adminDashboardTenant === 'function') {
+    try { out.dashboard = _adminDashboardTenant(String(salesTenant), today); }
+    catch (e) { Logger.log('_ahBuild dashboard: ' + e.message); out.warnings.push('คิดตัวเลขวันนี้ของแดชบอร์ดไม่สำเร็จ'); }
+  }
+
   // 3) ฝั่งบริษัท: ยอดใบสั่งขายรวมทุกตัวแทนจาก sales_daily (ชีตกลาง — ถูก ไม่เปิดไฟล์ตัวแทน)
   if (scope === 'owner') {
     try {
@@ -304,13 +313,33 @@ function getAdminHomeInsights(session, payload) {
   if (!salesTenant) return { success: false, message: 'กรุณาระบุตัวแทนจำหน่าย' };
 
   var today = _ahToday(), key = _ahScopeKey(scope, salesTenant);
-  if (!payload.refresh) { var hit = _ahSummaryGet(key, today); if (hit) return hit; }
+  if (!payload.refresh) {
+    var hit = _ahSummaryGet(key, today);
+    if (hit) {
+      /* ฝั่งตัวแทน: ทับคิวงานด้วยของสด (เหมือนตอนมากับ bootstrap) · ทับไม่สำเร็จ = ไม่ส่งแดชบอร์ดไปเลย ให้หน้าเว็บคิดสดเอง ดีกว่าส่งคิวที่เก่าไป */
+      if (hit.dashboard && !_ahDashFromSummary(hit, eff)) delete hit.dashboard;
+      return hit;
+    }
+  }
 
   var out = _ahBuild(scope, salesTenant, _ahRanges(today), today);
   if (!out.success) return out;
   try { _ahSummaryUpsert(key, out); } catch (e) { Logger.log('getAdminHomeInsights upsert: ' + e.message); }
   out.fromSummary = false;
   return out;
+}
+
+/** แดชบอร์ดฝั่งตัวแทนที่พกมากับสรุป + ทับ "คิวงานที่ต้องกด" ด้วยของสด · null = ใช้ไม่ได้ (ผู้เรียกคิดสดเอง)
+ * ★ ใช้ร่วมกันทั้งตอนมากับ bootstrap และตอนหน้าเว็บขอสรุปเอง — คิวงานต้องสดทั้งสองทาง: คนอนุมัติคำขอ/ตรวจรับของแล้วกลับมาหน้า Home ต้องเห็นคิวลดลงทันที
+ * (คำขอเปิดร้าน/ใบรับของรอตรวจอ่านจากชีตกลาง ไม่ต้องเปิดไฟล์ตัวแทน จึงสดได้โดยไม่ช้า) · เป็นการแก้อ็อบเจกต์ที่ส่งเข้ามา (สรุปที่อ่านมาเป็นสำเนาของคำขอนี้) */
+function _ahDashFromSummary(hi, effTenant) {
+  if (!effTenant || !hi || !hi.success || hi.scope !== 'tenant' || !hi.dashboard || !hi.dashboard.success) return null;
+  try {
+    var d = hi.dashboard, q = _adminDashboardQueues(String(effTenant));
+    d.pendingCustomerRequests = q.pendingCustomerRequests; d.pendingGoodsReceipts = q.pendingGoodsReceipts;
+    d.fromSummary = true; d.generatedAtStr = hi.generatedAtStr || '';
+    return d;
+  } catch (e) { Logger.log('_ahDashFromSummary: ' + e.message); return null; }
 }
 
 /** ให้ getAdminBootstrap เรียก — อ่านจากสรุปอย่างเดียว **ไม่คิดสดเด็ดขาด** (bootstrap ต้องเร็วเสมอ) · ไม่มีสิทธิ์/ไม่มีสรุป = null */

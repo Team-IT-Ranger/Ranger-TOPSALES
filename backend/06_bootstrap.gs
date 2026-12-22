@@ -184,49 +184,7 @@ function getAdminDashboard(session, payload) {
   var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   var effTenantId = _effectiveTenantId(session, payload || {});
 
-  if (effTenantId) {
-    // ฝั่งตัวแทนเปิดไฟล์ของตัวเองไฟล์เดียวอยู่แล้ว (ต้องใช้รายการบิลล่าสุดด้วย) จึงไม่ต้องพึ่ง rollup
-    /* ★ ใช้ saleCountsInDaily() ตัวเดียวกับยอดสรุปรายวัน (34_sales_status.gs) — ฝั่งตัวแทนอ่านบิลตรง
-       ส่วนฝั่งบริษัทอ่าน sales_daily สองทางนี้ต้องนิยาม "ยอดขาย" เหมือนกัน ไม่งั้นเลขไม่ตรงกันเอง
-       (ของเดิมกรองแค่ cancelled → ใบที่ศูนย์ปฏิเสธยังโผล่ในยอดขายวันนี้) */
-    var orders = tenantObjects(effTenantId, 'sales_orders')
-      .filter(function(o) { return _dOnly(o.created_at) === today && saleCountsInDaily(o.status); });
-    var pendingSO = orders.filter(function(o) { return o.status === 'pending_delivery'; });
-
-    var staff = centralObjects('liff_users').filter(function(u) { return String(u.tenant_id) === String(effTenantId); });
-    var custName = {};
-    centralObjects('customers').forEach(function(c) { custName[String(c.record_id)] = c.name; });
-
-    var recentOrders = orders
-      .sort(function(a, b) { return safeDateStr(b.created_at).localeCompare(safeDateStr(a.created_at)); })
-      .slice(0, 6)
-      .map(function(o) { return {
-        code: o.order_code, customer: custName[String(o.customer_id)] || 'ลูกค้าทั่วไป',
-        total: parseFloat(o.total) || 0, time: safeDateStr(o.created_at).substring(11, 16),
-        /* สถานะ + คนขาย (เจ้าของระบบขอ 17 ต.ค. 2026) — เห็นรายการล่าสุดแล้วต้องรู้ทันทีว่าใบอยู่ขั้นไหน
-           และใครขาย โดยไม่ต้องเปิดหน้าบิลขาย · ชื่อคนขายใช้ `_saleByLabel` ตัวเดียวกับรายงาน
-           (41_sales_reports.gs) จะได้ไม่มีชุดแปลงชื่อที่สอง */
-        status: String(o.status || '').toLowerCase(),
-        saleByName: _saleByLabel(o.sale_by)
-      }; });
-
-    return {
-      success: true, scope: 'tenant',
-      bills: orders.length,
-      /* ★★★ `revenue` = **ยอดขายก่อน VAT** (กติกาเจ้าของระบบ 24 ต.ค. 2026 — พนักงานขายดูเป้า
-         จากยอดไม่รวมภาษี) · ยอดที่ต้องไปเก็บเงินจริงคือ `revenueInclVat` ซึ่งเป็นเรื่องของ
-         รายงานการเก็บเงิน/ภาษี · ตัวแปลงเดียวคือ orderExVat (18_pricing_engine.gs) ห้ามหาร 1.07 เอง */
-      revenue: orders.reduce(function(s, o) { return s + orderExVat(o); }, 0),
-      revenueInclVat: orders.reduce(function(s, o) { return s + (parseFloat(o.total) || 0); }, 0),
-      activeStaff: staff.filter(function(u) { return String(u.status) === 'Yes'; }).length,
-      pendingStaff: staff.filter(function(u) { return String(u.status) !== 'Yes'; }).length,
-      pendingDeliveryCount: pendingSO.length,
-      pendingDeliveryValue: pendingSO.reduce(function(s, o) { return s + orderExVat(o); }, 0),
-      pendingCustomerRequests: _dashPendingCustomerRequests(effTenantId),
-      pendingGoodsReceipts: _dashPendingGoodsReceipts(effTenantId),
-      recentOrders: recentOrders
-    };
-  }
+  if (effTenantId) return _adminDashboardTenant(effTenantId, today);
 
   // ── owner_admin / super_admin: รวมทุกตัวแทนที่ active ──
   // อ่านจากยอดสรุปรายวัน (sales_daily) ชีตเดียว — เดิมเปิดไฟล์ของทุกตัวแทน ใช้เวลา 16–18 วิ (ดู 31_sales_rollup.gs)
@@ -251,6 +209,59 @@ function getAdminDashboard(session, payload) {
     pendingGoodsReceipts: _dashPendingGoodsReceipts(''),
     perTenant: perTenant
   };
+}
+
+/* ★ ตัวเลข "วันนี้" ของแดชบอร์ดฝั่งตัวแทน — แยกออกมาเป็นฟังก์ชันของตัวเอง (22 ธ.ค. 2026) เพื่อให้ trigger สรุปหน้า Home
+   (69_admin_home.gs `_ahBuild`) เรียกคิดไว้ล่วงหน้าได้ · ไม่ตรวจสิทธิ์ (ผู้เรียกตรวจแล้ว) ·
+   ส่วนที่หนักคือเปิดไฟล์ตัวแทน + อ่าน sales_orders ทั้งแท็บ ~3 วินาที (วัดบน UAT) จึงไม่ควรคิดสดตอนเปิดแอป */
+function _adminDashboardTenant(effTenantId, today) {
+  // ฝั่งตัวแทนเปิดไฟล์ของตัวเองไฟล์เดียวอยู่แล้ว (ต้องใช้รายการบิลล่าสุดด้วย) จึงไม่ต้องพึ่ง rollup
+  /* ★ ใช้ saleCountsInDaily() ตัวเดียวกับยอดสรุปรายวัน (34_sales_status.gs) — ฝั่งตัวแทนอ่านบิลตรง
+     ส่วนฝั่งบริษัทอ่าน sales_daily สองทางนี้ต้องนิยาม "ยอดขาย" เหมือนกัน ไม่งั้นเลขไม่ตรงกันเอง
+     (ของเดิมกรองแค่ cancelled → ใบที่ศูนย์ปฏิเสธยังโผล่ในยอดขายวันนี้) */
+  var orders = tenantObjects(effTenantId, 'sales_orders')
+    .filter(function(o) { return _dOnly(o.created_at) === today && saleCountsInDaily(o.status); });
+  var pendingSO = orders.filter(function(o) { return o.status === 'pending_delivery'; });
+
+  var staff = centralObjects('liff_users').filter(function(u) { return String(u.tenant_id) === String(effTenantId); });
+  var custName = {};
+  centralObjects('customers').forEach(function(c) { custName[String(c.record_id)] = c.name; });
+
+  var recentOrders = orders
+    .sort(function(a, b) { return safeDateStr(b.created_at).localeCompare(safeDateStr(a.created_at)); })
+    .slice(0, 6)
+    .map(function(o) { return {
+      code: o.order_code, customer: custName[String(o.customer_id)] || 'ลูกค้าทั่วไป',
+      total: parseFloat(o.total) || 0, time: safeDateStr(o.created_at).substring(11, 16),
+      /* สถานะ + คนขาย (เจ้าของระบบขอ 17 ต.ค. 2026) — เห็นรายการล่าสุดแล้วต้องรู้ทันทีว่าใบอยู่ขั้นไหน
+         และใครขาย โดยไม่ต้องเปิดหน้าบิลขาย · ชื่อคนขายใช้ `_saleByLabel` ตัวเดียวกับรายงาน
+         (41_sales_reports.gs) จะได้ไม่มีชุดแปลงชื่อที่สอง */
+      status: String(o.status || '').toLowerCase(),
+      saleByName: _saleByLabel(o.sale_by)
+    }; });
+
+  return {
+    success: true, scope: 'tenant',
+    bills: orders.length,
+    /* ★★★ `revenue` = **ยอดขายก่อน VAT** (กติกาเจ้าของระบบ 24 ต.ค. 2026 — พนักงานขายดูเป้า
+       จากยอดไม่รวมภาษี) · ยอดที่ต้องไปเก็บเงินจริงคือ `revenueInclVat` ซึ่งเป็นเรื่องของ
+       รายงานการเก็บเงิน/ภาษี · ตัวแปลงเดียวคือ orderExVat (18_pricing_engine.gs) ห้ามหาร 1.07 เอง */
+    revenue: orders.reduce(function(s, o) { return s + orderExVat(o); }, 0),
+    revenueInclVat: orders.reduce(function(s, o) { return s + (parseFloat(o.total) || 0); }, 0),
+    activeStaff: staff.filter(function(u) { return String(u.status) === 'Yes'; }).length,
+    pendingStaff: staff.filter(function(u) { return String(u.status) !== 'Yes'; }).length,
+    pendingDeliveryCount: pendingSO.length,
+    pendingDeliveryValue: pendingSO.reduce(function(s, o) { return s + orderExVat(o); }, 0),
+    pendingCustomerRequests: _dashPendingCustomerRequests(effTenantId),
+    pendingGoodsReceipts: _dashPendingGoodsReceipts(effTenantId),
+    recentOrders: recentOrders
+  };
+}
+
+/* ตัวเลข "คิวงานที่ต้องกด" — คิดสดเสมอแม้ตัวเลขที่เหลือมาจากสรุป: คนอนุมัติคำขอ/ตรวจรับของแล้วกลับมาหน้า Home
+   ต้องเห็นคิวลดลงทันที ไม่ใช่ค้างของ 10 นาทีก่อน · ตารางสองตัวนี้ไม่อยู่ใน SHEET_CACHE_TABLES (เป็นตารางเอกสาร) แต่ไม่ต้องเปิดไฟล์ตัวแทน */
+function _adminDashboardQueues(effTenantId) {
+  return { pendingCustomerRequests: _dashPendingCustomerRequests(effTenantId), pendingGoodsReceipts: _dashPendingGoodsReceipts(effTenantId) };
 }
 
 function getRecentSales(user, payload) {

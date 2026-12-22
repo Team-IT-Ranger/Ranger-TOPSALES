@@ -4292,11 +4292,14 @@ async function loadDashboard(){
      ไม่ได้มากับ bootstrap ถ้าวางไว้หลัง return มันจะไม่ถูกโหลดเลยตอนเปิดแอปครั้งแรก
      ★ ไม่ await — ปล่อยให้วิ่งขนานไปกับแดชบอร์ด (คำขอขนานราคาเท่าคำขอเดียว · CLAUDE.md ข้อ 7) */
   loadSoMonthCards();
-  loadHomeInsights();           // กราฟ/อันดับ/โดนัท — ยิงขนานกัน ราคาเท่าคำขอเดียว (ข้อ 7) · ไม่ await
+  const hiP = loadHomeInsights();   // กราฟ/อันดับ/โดนัท — ยิงขนานกัน ราคาเท่าคำขอเดียว (ข้อ 7) · ฝั่งตัวแทนสรุปพกแดชบอร์ดมาด้วย (ดูด้านล่าง) · ไม่ await
   if (BOOT_IN_FLIGHT || Date.now() - DASH_FRESH_TS < 30000) return;   // มากับ getAdminBootstrap อยู่แล้ว   // เพิ่งได้มากับ getAdminBootstrap ไม่ต้องยิงซ้ำ
   const snap = snapLoad();
   if (snap && snap.data && snap.data.dashboard) renderDashboard(snap.data.dashboard, true);
   else document.getElementById('dash-date').textContent = 'กำลังโหลด...';
+  /* ★ ฝั่งตัวแทน: ตัวเลขวันนี้มากับสรุปที่ loadHomeInsights ขอไว้แล้ว → รอผลนั้นแทนการยิง getAdminDashboard ซ้ำ (คิดสดต้องเปิดไฟล์ตัวแทน ~3 วินาที)
+     ได้แดชบอร์ดมา = loadHomeInsights วาดให้แล้ว จบ · ไม่ได้ (สรุปรุ่นเก่าไม่พก/ขอไม่สำเร็จ) ค่อยคิดสดเหมือนเดิม · ฝั่งบริษัทอ่าน sales_daily อยู่แล้ว ไม่ช้า → ยิงขนานเหมือนเดิม */
+  if (SCOPE === 'tenant') { try { if (await hiP) return; } catch (e) {} }
   const r = await callApi('getAdminDashboard', {});
   if (!r.success) { toast(r.message, true); return; }
   renderDashboard(r, false);
@@ -4314,7 +4317,10 @@ function paintDashShortcuts(){
 function renderDashboard(r, fromSnapshot){
   paintDashShortcuts();
   const tz =new Date().toLocaleDateString('th-TH', {year:'numeric', month:'long', day:'numeric'});
-  document.getElementById('dash-date').textContent = tz + (fromSnapshot ? ' · กำลังอัปเดต…' : '');
+  /* ★ ตัวเลขฝั่งตัวแทนมาจากสรุปที่ trigger คิดไว้ (ไม่ใช่คิดสด) → บอกเวลาไว้ข้างวันที่เสมอ ตัวเลขที่เก่าโดยไม่บอกคือตัวเลขที่ทำให้คนไม่เชื่อ
+     (คิวงานที่ต้องกดคิดสดเสมอ ไม่ตามสรุป) · ปุ่ม "ดึงข้อมูลล่าสุด" อยู่ใต้กราฟด้านล่าง */
+  document.getElementById('dash-date').textContent = tz + (fromSnapshot ? ' · กำลังอัปเดต…' :
+    (r.fromSummary && r.generatedAtStr ? ' · ตัวเลขสรุป ณ ' + String(r.generatedAtStr).substr(11, 5) : ''));
 
   if (r.scope === 'tenant'){
     document.getElementById('dash-kpis').innerHTML =
@@ -5577,9 +5583,17 @@ async function loadHomeInsights(force){
   if (key !== snapKey()) return;                                           // ระหว่างรอ ผู้ใช้สลับสมุดไปแล้ว
   if (!r || !r.success) { hvFail((r && r.message) || 'ไม่ได้รับคำตอบจากเซิร์ฟเวอร์'); return; }
   HOME_INS = r; HOME_INS_KEY = key; HOME_INS_STALE = false; HOME_INS_ERR = ''; HOME_INS_TS = Date.now();
+  /* ★ ฝั่งตัวแทน: สรุปพกตัวเลข "วันนี้" ของแดชบอร์ดมาด้วย → วาดแดชบอร์ดจากสรุปนี้เลย (ไม่ต้องยิง getAdminDashboard ที่ใช้ ~3 วินาที)
+     · เอาออกจากก้อนที่จำไว้ (HOME_INS) ไม่ให้ซ้ำสองที่ · คิวงานในก้อนนี้ backend ทับด้วยของสดให้แล้ว (ทับไม่ได้ = ไม่ส่งแดชบอร์ดมา → คิดสดเอง) */
+  const dash = r.dashboard; delete r.dashboard;
   renderHomeVisuals();
   if (!paintSoMonthCardsFromSummary()) paintMonthDeltas();
   listSnapSave('homeins', [r]);
+  if (dash && dash.success) {
+    renderDashboard(dash, false); DASH_FRESH_TS = Date.now();
+    const s2 = snapLoad(); if (s2 && s2.data) { s2.data.dashboard = dash; snapSave(s2.data); }
+  }
+  return dash || null;
 }
 function hvFail(msg){
   if (HOME_INS) { HOME_INS_STALE = true; HOME_INS_ERR = msg; renderHomeVisuals(); return; }   // มีของที่จำไว้ให้อ่านอยู่ → คงไว้ แต่บอกว่าอัปเดตไม่ได้
