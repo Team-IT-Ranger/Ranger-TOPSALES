@@ -32,5 +32,10 @@ function getAdminBootstrap(session, payload) {
   var dash = getAdminDashboard(session, payload);
   if (dash && dash.success) out.dashboard = dash;
 
+  /* ★ สรุปหน้า Home (กราฟ/อันดับ/โดนัท) มากับคำขอเดียวกัน — อ่านจากตารางสรุปอย่างเดียว **ไม่คิดสดเด็ดขาด** (bootstrap ต้องเร็วเสมอ)
+     ไม่มี/เก่า = ไม่ใส่ แล้วหน้าเว็บจะเรียก getAdminHomeInsights เองทีหลัง (ตัวนั้นคิดสดให้ได้) · พังต้องไม่ล้ม bootstrap */
+  try { var hi = getAdminHomeInsightsCached(session, payload); if (hi && hi.success) out.homeInsights = hi; }
+  catch (e) { Logger.log('getAdminBootstrap homeInsights: ' + e.message); }
+
   return out;
 }

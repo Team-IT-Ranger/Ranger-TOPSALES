@@ -12,10 +12,10 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 71 ไฟล์ `.gs` | 23,386 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 15,252 |
+| Backend (Apps Script) | 71 ไฟล์ `.gs` | 23,555 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 15,313 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 4,635 |
-| ตารางข้อมูล | 78 ชีตกลาง + 16 ชีตต่อตัวแทน |  |
+| ตารางข้อมูล | 79 ชีตกลาง + 16 ชีตต่อตัวแทน |  |
 | Action | 21 มือถือ + 246 แอดมิน |  |
 
 ## B. ไฟล์ backend — ผังพื้นแบบละเอียด
@@ -24,7 +24,7 @@
 
 | ไฟล์ | บรรทัด | หัวเรื่องในไฟล์ |
 |---|---|---|
-| `00_setup_sheets.gs` | 608 | SETUP: CENTRAL SHEET |
+| `00_setup_sheets.gs` | 609 | SETUP: CENTRAL SHEET |
 | `01_config.gs` | 26 | CONFIG |
 | `02_helpers.gs` | 553 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
@@ -56,7 +56,7 @@
 | `29_admin_signup.gs` | 289 | ลงทะเบียนผู้ใช้ใหม่ + รออนุมัติ (Admin App) |
 | `30_admin_line_login.gs` | 110 | เข้าสู่ระบบแอปแอดมินด้วย LINE |
 | `31_sales_rollup.gs` | 108 | สรุปยอดขายรายวัน (rollup) |
-| `32_admin_bootstrap.gs` | 37 | เปิดแอปแอดมินด้วยคำขอเดียว |
+| `32_admin_bootstrap.gs` | 42 | เปิดแอปแอดมินด้วยคำขอเดียว |
 | `33_customers.gs` | 309 | ทะเบียนลูกค้า (customer master) |
 | `34_sales_status.gs` | 1,013 | สถานะบิลขาย |
 | `35_idempotency.gs` | 84 | กันบันทึกซ้ำ (idempotency) |
@@ -93,7 +93,7 @@
 | `66_bill_money.gs` | 239 | เงินของบิลขาย = ชุดเดียว (19 ธ.ค. 2026 — เจ้าของระบบ: "ระบบขาดตอนเป็นต |
 | `67_bill_file.gs` | 152 | oid && _normBook(r.tenant_id) |
 | `68_backup.gs` | 395 | BACKUP ฐานข้อมูลแยกเวอร์ชัน + นำเข้า UAT (20 ธ.ค. 2026) |
-| `69_admin_home.gs` | 207 | ภาพรวมหน้า Home (กราฟ/อันดับ/สถานะค้าง) — 22 ธ.ค. 2026 |
+| `69_admin_home.gs` | 370 | ภาพรวมหน้า Home (กราฟ/อันดับ/สถานะค้าง) — 22 ธ.ค. 2026 |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -442,6 +442,7 @@
 | `goods_returns` | 18 |  | `record_id` `tenant_id` `return_no` `sales_order_id` `order_code` `customer_id` `return_date` `reason_code` `reason` `item_count` `amount` `restock_qty` `scrap_qty` `credit_note_id` `status` `note` `received_by` `created_at` |
 | `gr_items` | 10 |  | `record_id` `gr_id` `po_item_id` `product_id` `qty` `unit_code` `unit_factor` `base_qty` `unit_cost` `amount` |
 | `help_articles` | 10 | ✓ | `record_id` `code` `category` `title` `summary` `body` `sort_order` `is_active` `updated_at` `updated_by` |
+| `home_summary` | 6 | ✓ | `record_id` `scope_key` `updated_ms` `updated_at` `as_of` `payload` |
 | `liff_users` | 13 |  | `line_user_id` `display_name` `role` `tenant_id` `status` `last_login` `requested_at` `expires_at` `decided_by` `decided_by_name` `decided_at` `decision_note` `campaign` |
 | `package_tenants` | 6 | ✓ | `record_id` `package_type` `package_id` `tenant_id` `assigned_at` `assigned_by` |
 | `payment_types` | 4 | ✓ | `record_id` `code` `name` `is_active` |
@@ -627,7 +628,7 @@
 | สคริปต์ | ชนิด | บรรทัด |
 |---|---|---|
 | `.dev/test-address-refs.js` | หน่วย (ไม่ยิงเน็ต) | 148 |
-| `.dev/test-admin-home.js` | หน่วย (ไม่ยิงเน็ต) | 212 |
+| `.dev/test-admin-home.js` | หน่วย (ไม่ยิงเน็ต) | 338 |
 | `.dev/test-app-install.js` | หน่วย (ไม่ยิงเน็ต) | 50 |
 | `.dev/test-backup.js` | หน่วย (ไม่ยิงเน็ต) | 298 |
 | `.dev/test-barcode.js` | หน่วย (ไม่ยิงเน็ต) | 111 |

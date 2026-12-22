@@ -54,6 +54,7 @@ var CENTRAL_SHEETS = {
      แอปอ่านจากตารางนี้ตารางเดียว ไม่ไปเปิดไฟล์ตัวแทน/ไล่บิลเอง จึงเร็วเท่าอ่านชีตเล็กๆ */
   blitz_chart: ['record_id','campaign_id','campaign_name','tenant_id','running','start_date','end_date','team_id','code','name','shops','new_shops','visit_shops','sales','bills','updated_at'],
   blitz_dash: ['record_id','campaign_id','updated_at','payload'],   // แดชบอร์ด BLITZ เต็มรูป (JSON) 1 แถวต่อแคมเปญ — เตรียมไว้ทุก 5 นาทีพร้อมตาราง blitz_chart (62_blitz.gs)
+  home_summary: ['record_id','scope_key','updated_ms','updated_at','as_of','payload'],   // สรุปหน้า Home (JSON ในเซลล์เดียว) 1 แถวต่อขอบเขต — trigger เติมทุก 10 นาที (69_admin_home.gs)
   // line_user_id = ตัวตน LINE ที่ผูกกับบัญชีนี้ (กติกา 2026-09-24: ทุกบัญชีของทุกแอปผูกกับ LINE user id เสมอ)
   admin_users: ['record_id','username','password_hash','salt','display_name','role_code','tenant_id','status','created_at','line_user_id'],
   /* ★ ผู้รับผิดชอบตัวแทน (57_user_tenants.gs) — "บัญชีฝั่งบริษัทคนนี้ดูแลตัวแทนรายไหนอยู่"

@@ -35,13 +35,33 @@ const grabVar = (file, name) => {
 };
 
 const cacheStore = {};
+let lockOk = true, invalidations = 0;
+const HEAD = ['record_id', 'scope_key', 'updated_ms', 'updated_at', 'as_of', 'payload'];
+let grid = [HEAD.slice()];
+const gridObjects = () => grid.slice(1).map(r => { const o = {}; HEAD.forEach((h, i) => { o[h] = r[i]; }); return o; });
+const fakeSheet = {
+  getLastColumn: () => HEAD.length, getLastRow: () => grid.length, getMaxRows: () => 1000, insertRowsAfter() {},
+  getRange: (r, c, nr, nc) => ({
+    getValues: () => { const out = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) row.push((grid[r - 1 + i] || [])[c - 1 + j] === undefined ? '' : grid[r - 1 + i][c - 1 + j]); out.push(row); } return out; },
+    setValues: v => { v.forEach((row, i) => { while (grid.length < r + i) grid.push(HEAD.map(() => '')); row.forEach((x, j) => { grid[r - 1 + i][c - 1 + j] = x; }); }); },
+    // Sheets จริง: แถวท้ายที่ว่างหมดไม่นับใน getLastRow/getDataRange → sheetObjectsOf ไม่เห็น (ต้องเลียนแบบ ไม่งั้นเทสต์เห็นแถวผี)
+    clearContent: () => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (grid[r - 1 + i]) grid[r - 1 + i][c - 1 + j] = '';
+      while (grid.length > 1 && grid[grid.length - 1].every(x => x === '')) grid.pop(); }
+  })
+};
 let factsCalls = 0, factsResult = null, pendingBoom = false, permErr = null, sheets = {};
 const ctx = {
   console, JSON, String, Number, Object, Array, Date, isNaN, isFinite, parseInt, parseFloat, Math,
   Session: { getScriptTimeZone: () => 'Asia/Bangkok' },
-  Utilities: { formatDate: () => ctx.__today },
+  Utilities: { formatDate: (d, tz, fmt) => (fmt === 'H' ? String(ctx.__hour) : ctx.__today) },
   CacheService: { getScriptCache: () => ({
-    get: k => (k in cacheStore ? cacheStore[k] : null), put: (k, v) => { cacheStore[k] = v; } }) },
+    get: k => (k in cacheStore ? cacheStore[k] : null), put: (k, v) => { cacheStore[k] = v; }, remove: k => { delete cacheStore[k]; } }) },
+  LockService: { getScriptLock: () => ({ tryLock: () => lockOk, releaseLock: () => {} }) },
+  nowStr: () => ctx.__nowStr,
+  _ensureHouseTenant: () => 'TNKI',
+  centralEnsureColumns: () => {}, centralInvalidate: () => { invalidations++; },
+  centralSheet: () => fakeSheet,
+  sheetObjectsOf: () => gridObjects(),
   Logger: { log: () => {} },
   isFlagOn: v => String(v).toUpperCase() === 'TRUE' || v === true,
   _requirePermission: () => permErr,
@@ -49,7 +69,7 @@ const ctx = {
   _salesTenantId: (s, p) => (p && p.tenantId) || (s && s.tenant_id && s.tenant_id !== 'TNKI' ? s.tenant_id : 'TNKI'),
   _normBook: t => (t === 'HOUSE' || t === 'TNKI') ? '' : t,
   salesFactRows: () => { factsCalls++; return factsResult; },
-  centralObjects: n => (sheets[n] || []),
+  centralObjects: n => (n === 'home_summary' ? gridObjects() : (sheets[n] || [])),
   tenantObjects: (t, n) => { if (pendingBoom && n === 'sales_orders') throw new Error('boom'); return (sheets[t + ':' + n] || []); },
   orderExVat: o => Number(o.exv) || 0
 };
@@ -155,57 +175,163 @@ eq('ติดป้ายว่าเป็นยอดใบสั่งขา�
 eq('อันดับตัวแทน', a.tenants.rows.map(x => [x.tenantId, x.revenue]), [['LIM', 321], ['BDC', 300]]);
 eq('ชื่ออันดับ = รหัส · ชื่อ', a.tenants.rows[0].label, 'LIM · ลิม');
 
-// ───────────── 5) action ทั้งก้อน ─────────────
+// ───────────── 5) action ทั้งก้อน + ตารางสรุป ─────────────
 const FACT_OK = { success: true, facts: facts, mismatches: [], truncated: false };
 const OWNER = { role_code: 'super_admin', tenant_id: 'TNKI' }, BDC = { role_code: 'tenant_admin', tenant_id: 'BDC' };
-const reset = () => { Object.keys(cacheStore).forEach(k => delete cacheStore[k]); factsCalls = 0; factsResult = FACT_OK; pendingBoom = false; permErr = null;
-  ctx.__today = '2026-12-22'; sheets = { 'BDC:sales_orders': orders, 'TNKI:sales_orders': [], sales_daily: sd, tenants: ten.map(t => Object.assign({ is_active: 'TRUE' }, t)), product_groups: [{ record_id: 1, name: 'ยาจุดกันยุง' }, { record_id: 2, name: 'กาว' }] }; };
+const rowsOf = () => gridObjects();
+const setup = () => {
+  Object.keys(cacheStore).forEach(k => delete cacheStore[k]);
+  factsCalls = 0; factsResult = FACT_OK; pendingBoom = false; permErr = null; lockOk = true; invalidations = 0;
+  ctx.__today = '2026-12-22'; ctx.__hour = 10; ctx.__nowStr = '2026-12-22 10:00:00';
+  grid = [HEAD.slice()];
+  sheets = { 'BDC:sales_orders': orders, 'LIM:sales_orders': [], 'TNKI:sales_orders': [], sales_daily: sd,
+    tenants: [{ tenant_id: 'TNKI', name: 'บริษัท', is_active: 'TRUE', is_house: 'TRUE' }, { tenant_id: 'BDC', name: 'บีดีซี', is_active: 'TRUE' },
+      { tenant_id: 'LIM', name: 'ลิม', is_active: 'TRUE' }, { tenant_id: 'OLD', name: 'เลิกแล้ว', is_active: 'FALSE' }],
+    product_groups: [{ record_id: 1, name: 'ยาจุดกันยุง' }, { record_id: 2, name: 'กาว' }] };
+};
 
-reset();
+setup();
 let out = ctx.getAdminHomeInsights(BDC, {});
 ok('ตัวแทน: สำเร็จ ขอบเขต tenant ไม่มี allTenants', out.success && out.scope === 'tenant' && !out.allTenants, JSON.stringify(out).slice(0, 200));
 eq('ตัวแทน: ฐานเป็นใบกำกับ + สมุดคือ BDC', [out.basis, out.tenantId], ['invoice', 'BDC']);
-eq('ตัวแทน: ขอข้อมูลเดือนก่อนถึงวันนี้ในคำขอเดียว (ไม่อ่านซ้ำสองรอบ)', factsCalls, 1);
+eq('ตัวแทน: ครั้งแรกไม่มีสรุป → คิดสดครั้งเดียว', [factsCalls, out.fromSummary], [1, false]);
 eq('ตัวแทน: โดนัทมาจากสมุดตัวแทน', out.pending.total, 6);
+ok('คิดสดแล้วเขียนลงตารางสรุป 1 แถว (คีย์ T:BDC) และล้างแคชตารางให้', rowsOf().length === 1 && rowsOf()[0].scope_key === 'T:BDC' && invalidations === 1);
+eq('แถวที่เขียนพก as_of กับเวลาไว้ให้ตรวจความสด', [rowsOf()[0].as_of, rowsOf()[0].updated_at], ['2026-12-22', '2026-12-22 10:00:00']);
 out = ctx.getAdminHomeInsights(BDC, {});
-ok('เรียกซ้ำภายใน 2 นาที = มาจากแคช ไม่อ่านชีตอีก', out.cached === true && factsCalls === 1);
+ok('★ เรียกซ้ำ = อ่านจากตารางสรุป ไม่แตะชีตตัวแทน/ใบกำกับอีก', out.fromSummary === true && factsCalls === 1, JSON.stringify([out.fromSummary, factsCalls]));
+eq('ของที่อ่านจากสรุปเหมือนของที่คิดสดทุกตัวเลข', [out.month.total, out.daily.thisMonth.length, out.ranks.staff.rows.length], [1550, 31, 2]);
 out = ctx.getAdminHomeInsights(BDC, { refresh: true });
-ok('refresh:true ข้ามแคช', !out.cached && factsCalls === 2);
+ok('refresh:true ข้ามสรุป คิดสด และเขียนทับแถวเดิม (ไม่งอกแถวที่สอง)', out.fromSummary === false && factsCalls === 2 && rowsOf().length === 1);
 
-reset();
+// ความสดของสรุป
+setup(); ctx.getAdminHomeInsights(BDC, {});
+const realNow = Date.now; Date.now = () => realNow() + 31 * 60 * 1000;
+out = ctx.getAdminHomeInsights(BDC, {});
+Date.now = realNow;
+ok('สรุปเก่าเกิน 30 นาที (trigger ตาย) → คิดสดให้ ไม่ใช้ของเก่า', out.fromSummary === false && factsCalls === 2);
+setup(); ctx.getAdminHomeInsights(BDC, {}); ctx.__today = '2026-12-23';
+out = ctx.getAdminHomeInsights(BDC, {});
+ok('★ ข้ามวัน = สรุปของเมื่อวานไม่ถูกใช้ (as_of ไม่ตรง)', out.fromSummary === false && factsCalls === 2);
+setup(); ctx.getAdminHomeInsights(BDC, {}); const old1 = rowsOf()[0].updated_ms;
+Date.now = () => realNow() + 5 * 60 * 1000; out = ctx.getAdminHomeInsights(BDC, {}); Date.now = realNow;
+ok('สรุปอายุ 5 นาที ยังใช้ได้', out.fromSummary === true && factsCalls === 1);
+
+// ขอบเขตไม่รั่ว
+setup();
 const ownerOut = ctx.getAdminHomeInsights(OWNER, {});
-ok('ฝั่งบริษัท: ได้ allTenants จาก sales_daily', ownerOut.scope === 'owner' && ownerOut.allTenants && ownerOut.allTenants.basis === 'order', JSON.stringify(ownerOut).slice(0, 160));
-eq('ฝั่งบริษัท: สมุดที่ทำงานคือสมุดขายตรง ไม่ใช่ตัวแทนไหน', ownerOut.tenantId, 'TNKI');
+ok('ฝั่งบริษัท: allTenants จาก sales_daily', ownerOut.scope === 'owner' && ownerOut.allTenants && ownerOut.allTenants.basis === 'order', JSON.stringify(ownerOut).slice(0, 160));
+eq('ฝั่งบริษัท: สมุดที่ทำงานคือสมุดขายตรง', ownerOut.tenantId, 'TNKI');
 const bdcOut = ctx.getAdminHomeInsights(BDC, {});
-ok('★ แคชแยกตามสมุด: ตัวแทนไม่เห็นก้อนของบริษัท', !bdcOut.cached && bdcOut.scope === 'tenant' && !bdcOut.allTenants);
-ok('★ ฝั่งบริษัทสวมสิทธิ์เข้า BDC ได้ก้อนเดียวกับตัวแทน ไม่ใช่ก้อนของบริษัท', (() => {
-  const x = ctx.getAdminHomeInsights(OWNER, { tenantId: 'BDC' }); return x.scope === 'tenant' && x.tenantId === 'BDC' && !x.allTenants; })());
+ok('★ ตัวแทนไม่ได้ก้อนของบริษัท (คีย์ O กับ T:BDC แยกกัน)', bdcOut.fromSummary === false && bdcOut.scope === 'tenant' && !bdcOut.allTenants);
+eq('ตารางมีสองแถวคนละคีย์', rowsOf().map(r => r.scope_key).sort(), ['O', 'T:BDC']);
+ok('ฝั่งบริษัทสวมสิทธิ์เข้า BDC ได้ก้อนเดียวกับตัวแทน', (() => { const x = ctx.getAdminHomeInsights(OWNER, { tenantId: 'BDC' }); return x.scope === 'tenant' && x.tenantId === 'BDC' && x.fromSummary === true && !x.allTenants; })());
+eq('คีย์รันไม่ซ้ำ: record_id รันเลขต่อเนื่อง', rowsOf().map(r => r.record_id), [1, 2]);
 
-reset(); permErr = { success: false, message: 'ไม่มีสิทธิ์' };
+// สิทธิ์ / ล้มเหลว
+setup(); permErr = { success: false, message: 'ไม่มีสิทธิ์' };
 out = ctx.getAdminHomeInsights(BDC, {});
-ok('ไม่มีสิทธิ์ดูรายงานขาย → ปฏิเสธก่อนอ่านชีต/แคช', out.success === false && factsCalls === 0);
-
-reset(); factsResult = { success: false, message: 'อ่านใบกำกับภาษีไม่สำเร็จ' };
+ok('ไม่มีสิทธิ์ดูรายงานขาย → ปฏิเสธก่อนอ่านชีต', out.success === false && factsCalls === 0 && rowsOf().length === 0);
+ok('★ แม้มีสรุปอยู่ในตาราง คนไม่มีสิทธิ์ก็ไม่ได้ (ตรวจสิทธิ์ก่อนอ่านสรุป)', (() => { permErr = null; ctx.getAdminHomeInsights(BDC, {}); permErr = { success: false, message: 'x' }; const x = ctx.getAdminHomeInsights(BDC, {}); const c = ctx.getAdminHomeInsightsCached(BDC, {}); return x.success === false && c === null; })());
+setup(); factsResult = { success: false, message: 'อ่านใบกำกับภาษีไม่สำเร็จ' };
 out = ctx.getAdminHomeInsights(BDC, {});
-ok('อ่านยอดขายไม่ได้ → ล้มพร้อมเหตุผล และ ไม่เขียนแคชของผลที่ล้ม', out.success === false && !Object.keys(cacheStore).length);
-
-reset(); pendingBoom = true;
+ok('อ่านยอดขายไม่ได้ → ล้มพร้อมเหตุผล และไม่เขียนสรุป', out.success === false && rowsOf().length === 0);
+setup(); pendingBoom = true;
 out = ctx.getAdminHomeInsights(BDC, {});
 ok('★ โดนัทพังต้องไม่ล้มกราฟ (success + pending เป็น null + มีคำเตือน)', out.success && out.pending === null && out.warnings.length === 1 && out.daily.thisMonth.length === 31);
-
-reset(); factsResult = Object.assign({}, FACT_OK, { truncated: true });
+setup(); factsResult = Object.assign({}, FACT_OK, { truncated: true });
 out = ctx.getAdminHomeInsights(BDC, {});
 ok('ข้อมูลเกินเพดานที่อ่านได้ → เตือนว่ายอดอาจต่ำกว่าจริง', out.success && out.warnings.some(w => /เพดาน/.test(w)));
-
-// ข้ามเดือนกลางทาง: แคชของเมื่อวานต้องไม่ถูกใช้วันนี้ (คีย์มีวันที่)
-reset(); ctx.getAdminHomeInsights(BDC, {}); ctx.__today = '2026-12-23';
+setup(); lockOk = false;
 out = ctx.getAdminHomeInsights(BDC, {});
-ok('ข้ามวัน = แคชเก่าไม่ถูกใช้', !out.cached && factsCalls === 2);
+ok('ล็อกตารางไม่ได้ = ข้ามการเขียนกลับเงียบๆ แต่คำขอยังได้คำตอบ', out.success === true && rowsOf().length === 0);
 
-// ผลต้อง JSON ได้ล้วน (ส่งผ่าน Web App) และเล็กพอใส่แคช
-reset(); out = ctx.getAdminHomeInsights(OWNER, {});
+// bootstrap: อ่านสรุปอย่างเดียว ห้ามคิดสด
+setup();
+ok('★ bootstrap: ไม่มีสรุป → null และไม่แตะชีตตัวแทนเลย', ctx.getAdminHomeInsightsCached(BDC, {}) === null && factsCalls === 0);
+ctx.getAdminHomeInsights(BDC, {});
+const c1 = ctx.getAdminHomeInsightsCached(BDC, {});
+ok('bootstrap: มีสรุปแล้วคืนให้ ไม่คิดสด', c1 && c1.success && c1.fromSummary === true && factsCalls === 1);
+ok('bootstrap: ฝั่งตัวแทนไม่ได้ก้อนของบริษัท', ctx.getAdminHomeInsightsCached(OWNER, {}) === null);
+
+// ───────────── 6) trigger คิดสรุปล่วงหน้า ─────────────
+setup();
+let rr = ctx.refreshHomeSummary({});
+eq('trigger: คิดครบทุกขอบเขต (O + ตัวแทนที่ active ที่ไม่ใช่บริษัท)', [rr.done, rr.failed.length, rowsOf().map(r => r.scope_key)], [3, 0, ['O', 'T:BDC', 'T:LIM']]);
+ok('trigger: ตัวแทนที่ปิดใช้งานไม่ถูกคิด ไม่มีแถว', !rowsOf().some(r => /OLD/.test(r.scope_key)));
+eq('trigger: คิดจากชีตตัวแทน 3 ครั้ง (ครั้งละขอบเขต)', factsCalls, 3);
+out = ctx.getAdminHomeInsights(BDC, {});
+ok('★ หลัง trigger ผู้ใช้เปิดครั้งแรกก็ได้ของเร็วทันที (ไม่คิดสด)', out.fromSummary === true && factsCalls === 3);
+ok('trigger: แถวของบริษัทพก allTenants', JSON.parse(rowsOf().find(r => r.scope_key === 'O').payload).allTenants.basis === 'order');
+
+setup(); ctx.__hour = 23;
+rr = ctx.refreshHomeSummary({});
+ok('★ นอกเวลา 06:00-22:00 ไม่ทำงาน (ไม่เปลืองโควตาเวลารัน)', rr.skipped === true && factsCalls === 0 && rowsOf().length === 0);
+rr = ctx.refreshHomeSummary({ force: true });
+ok('นอกเวลาแต่สั่งบังคับ (refreshHomeSummaryNow) ทำงาน', rr.done === 3 && factsCalls === 3);
+setup(); ctx.__hour = 5; ok('05:59 ยังไม่ทำ', ctx.refreshHomeSummary({}).skipped === true);
+setup(); ctx.__hour = 6; ok('06:00 เริ่มทำ', ctx.refreshHomeSummary({}).done === 3);
+setup(); ctx.__hour = 21; ok('21:xx ยังทำ', ctx.refreshHomeSummary({}).done === 3);
+setup(); ctx.__hour = 22; ok('22:00 หยุด', ctx.refreshHomeSummary({}).skipped === true);
+// trigger ส่ง event object เป็นอาร์กิวเมนต์แรกเสมอ — ต้องไม่ถูกอ่านเป็น force
+setup(); ctx.__hour = 23; ok('★ event ของ trigger (มี key แปลกๆ) ไม่ใช่ force', ctx.refreshHomeSummary({ 'triggerUid': '1', 'authMode': 'FULL' }).skipped === true);
+
+setup(); cacheStore['ahsum_busy'] = '1';
+ok('มีงานสรุปรันอยู่แล้ว → ข้าม ไม่ซ้อนกัน', ctx.refreshHomeSummary({ force: true }).skipped === true && factsCalls === 0);
+
+// ตัวแทนคนหนึ่งล้ม ต้องไม่ล้มคนอื่น และแถวเดิมของคนที่ล้มยังอยู่
+setup(); ctx.refreshHomeSummary({});
+const bdcBefore = rowsOf().find(r => r.scope_key === 'T:BDC').payload;
+const origFacts = ctx.salesFactRows;
+ctx.salesFactRows = book => { factsCalls++; if (book === 'BDC') return { success: false, message: 'ไฟล์ BDC เปิดไม่ได้' }; return factsResult; };
+Date.now = () => realNow() + 60 * 1000;
+rr = ctx.refreshHomeSummary({});
+Date.now = realNow;
+eq('ตัวแทนหนึ่งล้ม: คนอื่นยังสำเร็จ + บอกว่าใครล้ม', [rr.done, rr.failed.length, /BDC/.test(rr.failed[0])], [2, 1, true]);
+eq('★ แถวเดิมของคนที่ล้มยังอยู่ (เก่าแต่ยังดีกว่าว่าง)', rowsOf().find(r => r.scope_key === 'T:BDC').payload, bdcBefore);
+ctx.salesFactRows = origFacts;
+
+// ตัวแทนถูกปิดใช้งานทีหลัง → แถวถูกตัดออก
+setup(); ctx.refreshHomeSummary({});
+sheets.tenants.find(t => t.tenant_id === 'LIM').is_active = 'FALSE';
+ctx.refreshHomeSummary({});
+eq('ตัวแทนที่เพิ่งปิดใช้งาน: แถวหายไปจากตาราง', rowsOf().map(r => r.scope_key), ['O', 'T:BDC']);
+
+// แถวที่คำขอสดเพิ่งเขียนระหว่าง trigger คิด ต้องไม่ถูกทับทิ้ง
+setup(); lockOk = true;
+const origBuild = ctx.salesFactRows; let injected = false;
+ctx.salesFactRows = book => { factsCalls++; if (!injected && book === 'LIM') { injected = true; ctx.__nowStr = '2026-12-22 10:00:05'; } return factsResult; };
+ctx.refreshHomeSummary({});
+ctx.salesFactRows = origBuild;
+ok('trigger เขียนครบแม้กุญแจ lock พร้อมใช้', rowsOf().length === 3);
+setup(); lockOk = false;
+rr = ctx.refreshHomeSummary({});
+ok('ล็อกตารางไม่ได้ตอนเขียน → ไม่เขียนครึ่งๆ กลางๆ และบอกให้รอบหน้าลองใหม่', rr.success === false && rowsOf().length === 0);
+
+// ใหญ่เกินเซลล์ → ไม่เขียน ไม่ล้ม
+setup();
+const big = { success: true, scope: 'tenant', tenantId: 'BDC', asOf: '2026-12-22', generatedAt: Date.now(), generatedAtStr: 'x', pad: 'ก'.repeat(46000) };
+ok('ก้อนเกิน 45,000 ตัวอักษรไม่ถูกเขียน (ไม่ให้เซลล์โดนตัดครึ่ง)', ctx._ahRow('T:BDC', big) === null);
+
+// ตั้ง/ลบ trigger: แตะเฉพาะของตัวเอง
+const triggers = [{ h: 'refreshHomeSummary' }, { h: 'refreshBlitzChartSummary' }, { h: 'scheduledExternalSalesImport' }];
+let created = [];
+ctx.ScriptApp = {
+  getProjectTriggers: () => triggers.map(t => ({ getHandlerFunction: () => t.h, _t: t })),
+  deleteTrigger: tr => { const i = triggers.indexOf(tr._t); if (i >= 0) triggers.splice(i, 1); },
+  newTrigger: h => ({ timeBased: () => ({ everyMinutes: n => ({ create: () => { triggers.push({ h, n }); created.push([h, n]); } }) }) })
+};
+ctx.installHomeSummaryTrigger();
+eq('ตั้ง trigger: ทุก 10 นาที ไม่ซ้อนของเดิม และไม่แตะ trigger ของงานอื่น',
+  [triggers.filter(t => t.h === 'refreshHomeSummary').length, created, triggers.map(t => t.h).sort()],
+  [1, [['refreshHomeSummary', 10]], ['refreshBlitzChartSummary', 'refreshHomeSummary', 'scheduledExternalSalesImport']]);
+ctx.removeHomeSummaryTrigger();
+eq('ลบ trigger: เฉพาะของตัวเอง', triggers.map(t => t.h).sort(), ['refreshBlitzChartSummary', 'scheduledExternalSalesImport']);
+
+// ผลต้อง JSON ได้ล้วนและเล็กพอใส่เซลล์
+setup(); out = ctx.getAdminHomeInsights(OWNER, {});
 const sz = JSON.stringify(out).length;
-ok('ก้อนผลลัพธ์เล็ก (' + sz + ' ไบต์ < 90,000 ที่แคชรับได้)', sz < 90000);
+ok('ก้อนผลลัพธ์เล็ก (' + sz + ' ไบต์ < 45,000 ที่เซลล์รับได้)', sz < 45000);
 
 console.log('\nผ่าน ' + pass + ' · ไม่ผ่าน ' + fail);
 process.exit(fail ? 1 : 0);

@@ -16,8 +16,11 @@
  *   (รวมทุกตัวแทน)") จึงส่ง `basis:'order'` กำกับไว้ และหน้าจอต้องเขียนบอกไว้บนกราฟ · อยากให้ข้ามตัวแทนด้วยยอดตามใบกำกับ
  *   ต้องทำตารางสรุปที่ trigger เติมให้ (แบบ blitz_chart) ไม่ใช่วนเปิดไฟล์
  *
+ * ★★ 22 ธ.ค. 2026: **ไม่คิดสดตอนผู้ใช้เปิดอีกแล้ว** — trigger คิดไว้ล่วงหน้าทุก 10 นาทีลงตาราง `home_summary` แล้ว action อ่านจากตารางนั้น
+ *   (ไปกับ getAdminBootstrap ด้วย จึงไม่มีคำขอที่สอง) · ไม่มีสรุป/เก่าเกิน → คิดสดแล้วเขียนกลับ · ดูหัวข้อ "ตารางสรุป home_summary" ด้านล่าง
+ *
  * โครงแบ่งสองชั้นเพื่อให้เทสต์ได้โดยไม่ต้องมีชีต: `_ahRanges` / `_ahFromFacts` / `_ahPending` / `_ahAllTenants`
- * เป็นฟังก์ชันล้วน (รับข้อมูล คืนผล) · `getAdminHomeInsights` เป็นตัวต่อสายอ่านชีต + แคช
+ * เป็นฟังก์ชันล้วน (รับข้อมูล คืนผล) · `_ahBuild` ประกอบทั้งก้อน · `getAdminHomeInsights` ต่อสายสิทธิ์ + ตารางสรุป
  */
 
 var AH_CACHE_TTL = 120;          // วินาที — ปุ่มรีเฟรช/refresh:true ข้ามแคช
@@ -154,27 +157,29 @@ function _ahAllTenants(rows, tenants, R) {
 
 function _ahToday() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
 
-/**
- * action หลัก — payload: { tenantId?, refresh? }
- * ★ ผลลัพธ์เป็นก้อนเล็ก (ตัวเลขรายวัน ~62 ค่า + อันดับ ≤8 แถว) แคชข้ามคำขอ 2 นาทีต่อสมุด — สิทธิ์ตรวจก่อนแคชเสมอ
- *   (คนละสมุดคนละคีย์ ไม่รั่วข้ามตัวแทน) · ล้มเหลวตรงส่วนไหนต้องไม่ล้มทั้งก้อน: อันดับ/โดนัทหายได้ แต่กราฟต้องมา
+/* ═══════════════════ ตารางสรุป home_summary (22 ธ.ค. 2026 — "หน้า Home ต้องเปิดปุ๊บติดปั๊บ") ═══════════════════
+ * ★ ปัญหา: คิดสดทุกครั้งต้องเปิดไฟล์ตัวแทน + ไล่ใบกำกับ → 4-7 วินาทีขึ้นไป (ค่าคงที่ Apps Script ~2 วิ + เปิดไฟล์ ~2 วิ + อ่านหลายแท็บ)
+ *   วิธีแก้เดิมที่ทำได้คือ "ทำให้เร็วขึ้น" ซึ่งมีเพดาน · ที่ถูกคือ **ไม่ต้องคิดตอนผู้ใช้เปิด** (แบบเดียวกับ blitz_chart / blitz_dash)
+ * ★ โครง: trigger คิดไว้ล่วงหน้าทุก 10 นาที → เขียนลงตารางกลาง `home_summary` (1 แถว/ขอบเขต · JSON ในเซลล์เดียว)
+ *   · คำขอของผู้ใช้อ่านแถวนั้นอย่างเดียว (ตารางอยู่ใน SHEET_CACHE_TABLES จึงอ่านจากแคชได้ ไม่เปิดชีต)
+ *   · **ไปกับ getAdminBootstrap ด้วย** (กติกาความเร็วข้อ 1 — หน้าแรกยิงคำขอเดียว) จึงไม่มีคำขอที่สองเลยตอนเปิดแอป
+ * ★★ ไม่พึ่ง trigger เพื่อให้ทำงานได้: สรุปไม่มี/เก่าเกิน AH_SUMMARY_MAX_AGE_MS/ไม่ใช่ของวันนี้ → action คิดสดเหมือนเดิม
+ *   แล้ว "เขียนผลลงตารางให้" คนถัดไปจะได้ของเร็ว · trigger ตายก็แค่ช้าเหมือนเดิม ไม่พัง
+ * ★ ราคาที่จ่าย: ตัวเลขอาจช้ากว่าความจริงได้ถึง ~10 นาที → payload พก generatedAt ไปให้หน้าจอโชว์ "ข้อมูลสรุป ณ HH:mm"
+ *   + ปุ่ม "ดึงข้อมูลล่าสุด" (`refresh:true`) · **ห้ามซ่อนเวลาสรุป** ตัวเลขที่เก่าโดยไม่บอกคือตัวเลขที่ทำให้คนไม่เชื่อทั้งหน้า
+ * ★ ขอบเขต (scope_key): 'O' = มุมมองฝั่งบริษัท (สมุดขายตรง + allTenants) · 'T:<รหัสตัวแทน>' = ตัวแทนรายนั้น
  */
-function getAdminHomeInsights(session, payload) {
-  var err = _requirePermission(session, 'sales_report', 'view'); if (err) return err;
-  payload = payload || {};
-  var eff = _effectiveTenantId(session, payload);
-  var scope = eff ? 'tenant' : 'owner';
-  var salesTenant = _salesTenantId(session, payload);
-  if (!salesTenant) return { success: false, message: 'กรุณาระบุตัวแทนจำหน่าย' };
+var AH_SUMMARY_TABLE = 'home_summary';
+var AH_SUMMARY_MAX_AGE_MS = 30 * 60 * 1000;     // เกินนี้ถือว่าเก่า → คิดสด (trigger ทุก 10 นาที จึงเผื่อ 3 รอบ)
+var AH_SUMMARY_MAX = 45000;                     // เซลล์ Sheets จุ 50,000 ตัวอักษร — เกินนี้ไม่เขียน (ไม่ให้โดนตัดครึ่ง)
+var AH_HOURS_FROM = 6, AH_HOURS_TO = 22;        // trigger ทำงานเฉพาะ 06:00-21:59 (เวลาไทย) — นอกเวลาไม่มีใครเปิดหน้า ไม่เปลืองโควตาเวลารัน
+var AH_BUDGET_MS = 270 * 1000;                  // เพดานเวลารัน Apps Script คือ 6 นาที — เกินงบนี้หยุดแล้วเก็บของที่ทำเสร็จ ที่เหลือให้คิดสดตอนมีคนเปิด
+var AH_HANDLER = 'refreshHomeSummary';
 
-  var today = _ahToday();
-  var cacheKey = 'ahome_v1_' + scope + '_' + String(salesTenant) + '_' + today;
-  var cache = CacheService.getScriptCache();
-  if (!payload.refresh) {
-    try { var hit = cache.get(cacheKey); if (hit) { var o = JSON.parse(hit); o.cached = true; return o; } } catch (e) {}
-  }
+function _ahScopeKey(scope, salesTenant) { return scope === 'owner' ? 'O' : 'T:' + String(salesTenant); }
 
-  var R = _ahRanges(today);
+/** ประกอบผลลัพธ์ทั้งก้อนของหนึ่งขอบเขต — ไม่ตรวจสิทธิ์ ไม่แตะแคช (ผู้เรียกจัดการเอง) · ใช้ร่วมระหว่างคำขอสดกับ trigger */
+function _ahBuild(scope, salesTenant, R, today) {
   var out = { success: true, scope: scope, tenantId: String(salesTenant), asOf: today,
     ranges: { thisFrom: R.thisFrom, today: R.today, lastFrom: R.lastFrom, compareTo: R.compareTo }, warnings: [] };
 
@@ -190,7 +195,7 @@ function getAdminHomeInsights(session, payload) {
 
   // 2) ใบสั่งขายค้าง — พังแล้วโดนัทหาย แต่ไม่ล้มกราฟ
   try { out.pending = _ahPending(tenantObjects(salesTenant, 'sales_orders')); }
-  catch (e) { Logger.log('getAdminHomeInsights pending: ' + e.message); out.pending = null; out.warnings.push('อ่านสถานะใบสั่งขายค้างไม่สำเร็จ'); }
+  catch (e) { Logger.log('_ahBuild pending: ' + e.message); out.pending = null; out.warnings.push('อ่านสถานะใบสั่งขายค้างไม่สำเร็จ'); }
 
   // 3) ฝั่งบริษัท: ยอดใบสั่งขายรวมทุกตัวแทนจาก sales_daily (ชีตกลาง — ถูก ไม่เปิดไฟล์ตัวแทน)
   if (scope === 'owner') {
@@ -198,9 +203,167 @@ function getAdminHomeInsights(session, payload) {
       var rows = centralObjects('sales_daily').filter(function(r) { var d = _dOnly(r.sale_date); return d >= R.lastFrom && d <= R.today; });
       var tenants = centralObjects('tenants').filter(function(t) { return isFlagOn(t.is_active); });
       out.allTenants = _ahAllTenants(rows, tenants, R);
-    } catch (e) { Logger.log('getAdminHomeInsights allTenants: ' + e.message); out.warnings.push('อ่านยอดรวมทุกตัวแทนไม่สำเร็จ'); }
+    } catch (e) { Logger.log('_ahBuild allTenants: ' + e.message); out.warnings.push('อ่านยอดรวมทุกตัวแทนไม่สำเร็จ'); }
   }
-
-  try { cache.put(cacheKey, JSON.stringify(out), AH_CACHE_TTL); } catch (e) {}
+  out.generatedAt = Date.now();
+  out.generatedAtStr = nowStr();
   return out;
+}
+
+/* ── อ่าน/เขียนตารางสรุป ── */
+function _ahRowsDirect() {     // อ่านสดจากชีต (ไม่ผ่านแคช) — ใช้ตอน "อ่านแล้วเขียนกลับ" เท่านั้น ไม่งั้นแคชเก่าทำให้เขียนทับแถวที่คนอื่นเพิ่งเขียน
+  return sheetObjectsOf(centralSheet(AH_SUMMARY_TABLE));
+}
+function _ahTableWrite(rows) {  // เขียนทับทั้งตารางด้วย setValues ครั้งเดียว (แพทเทิร์นเดียวกับ _bzTableWrite) — คนอ่านจึงไม่เจอตารางว่างกลางทาง
+  centralEnsureColumns(AH_SUMMARY_TABLE);
+  var sh = centralSheet(AH_SUMMARY_TABLE);
+  var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  var last = sh.getLastRow();
+  if (rows.length) {
+    var vals = rows.map(function(r) { return headers.map(function(h) { return r[h] !== undefined ? r[h] : ''; }); });
+    if (typeof sh.getMaxRows === 'function' && sh.getMaxRows() < rows.length + 1) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 1 - sh.getMaxRows());
+    sh.getRange(2, 1, rows.length, headers.length).setValues(vals);
+  }
+  if (last > rows.length + 1) sh.getRange(rows.length + 2, 1, last - rows.length - 1, headers.length).clearContent();
+  centralInvalidate(AH_SUMMARY_TABLE);
+}
+function _ahRow(key, out) {
+  var pj = JSON.stringify(out);
+  if (pj.length > AH_SUMMARY_MAX) { Logger.log('home_summary: ขอบเขต ' + key + ' ใหญ่เกินเซลล์ (' + pj.length + ') — ไม่เขียน'); return null; }
+  return { scope_key: key, updated_ms: out.generatedAt || Date.now(), updated_at: out.generatedAtStr || '', as_of: out.asOf || '', payload: pj };
+}
+function _ahRenumber(map, keys) {
+  var rows = [], n = 0;
+  keys.forEach(function(k) { if (map[k]) { n++; var r = {}; for (var f in map[k]) r[f] = map[k][f]; r.record_id = n; rows.push(r); } });
+  return rows;
+}
+
+/** อ่านสรุปของขอบเขตนี้ — ใช้ได้เมื่อเป็นของ "วันนี้" และอายุไม่เกิน AH_SUMMARY_MAX_AGE_MS · ไม่งั้นคืน null (ผู้เรียกไปคิดสดเอง) */
+function _ahSummaryGet(key, today) {
+  try {
+    var rows = centralObjects(AH_SUMMARY_TABLE);
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i].scope_key) !== key) continue;
+      if (String(rows[i].as_of) !== today) return null;
+      if (Date.now() - (Number(rows[i].updated_ms) || 0) > AH_SUMMARY_MAX_AGE_MS) return null;
+      var o = JSON.parse(rows[i].payload);
+      o.fromSummary = true;
+      return o;
+    }
+  } catch (e) { Logger.log('_ahSummaryGet: ' + e.message); }
+  return null;
+}
+
+/** เขียนผลที่คิดสดกลับลงตาราง (แถวเดียว) เพื่อให้คนถัดไปได้ของเร็ว · ล็อกไม่ได้ = ข้ามเงียบๆ (เป็นแค่ของแถม ไม่ใช่งานหลัก) */
+function _ahSummaryUpsert(key, out) {
+  var row = _ahRow(key, out); if (!row) return false;
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(4000)) return false;
+  try {
+    var map = {}, keys = [];
+    _ahRowsDirect().forEach(function(r) { var k = String(r.scope_key); if (!map[k]) keys.push(k); map[k] = r; });
+    if (!map[key]) keys.push(key);
+    map[key] = row;
+    _ahTableWrite(_ahRenumber(map, keys));
+    return true;
+  } finally { lock.releaseLock(); }
+}
+
+/**
+ * action หลัก — payload: { tenantId?, refresh? }
+ * ลำดับ: (ไม่ refresh) อ่านสรุป → ไม่มี/เก่า/ปุ่มดึงสด → คิดสด + เขียนกลับตาราง
+ * ★ สิทธิ์ตรวจก่อนทุกอย่าง · คีย์ขอบเขตแยกตามสมุด จึงไม่รั่วข้ามตัวแทน
+ */
+function getAdminHomeInsights(session, payload) {
+  var err = _requirePermission(session, 'sales_report', 'view'); if (err) return err;
+  payload = payload || {};
+  var eff = _effectiveTenantId(session, payload);
+  var scope = eff ? 'tenant' : 'owner';
+  var salesTenant = _salesTenantId(session, payload);
+  if (!salesTenant) return { success: false, message: 'กรุณาระบุตัวแทนจำหน่าย' };
+
+  var today = _ahToday(), key = _ahScopeKey(scope, salesTenant);
+  if (!payload.refresh) { var hit = _ahSummaryGet(key, today); if (hit) return hit; }
+
+  var out = _ahBuild(scope, salesTenant, _ahRanges(today), today);
+  if (!out.success) return out;
+  try { _ahSummaryUpsert(key, out); } catch (e) { Logger.log('getAdminHomeInsights upsert: ' + e.message); }
+  out.fromSummary = false;
+  return out;
+}
+
+/** ให้ getAdminBootstrap เรียก — อ่านจากสรุปอย่างเดียว **ไม่คิดสดเด็ดขาด** (bootstrap ต้องเร็วเสมอ) · ไม่มีสิทธิ์/ไม่มีสรุป = null */
+function getAdminHomeInsightsCached(session, payload) {
+  if (_requirePermission(session, 'sales_report', 'view')) return null;
+  payload = payload || {};
+  var eff = _effectiveTenantId(session, payload), salesTenant = _salesTenantId(session, payload);
+  if (!salesTenant) return null;
+  return _ahSummaryGet(_ahScopeKey(eff ? 'tenant' : 'owner', salesTenant), _ahToday());
+}
+
+/**
+ * ตัวที่ trigger เรียกทุก 10 นาที — คิดสรุปของทุกขอบเขตล่วงหน้า
+ * ★ ตัวแทนคนหนึ่งล้มต้องไม่ทำให้คนอื่นล้ม (try/catch ต่อขอบเขต) และแถวเดิมของคนที่ล้มยังอยู่ (เก่าแต่ยังดีกว่าว่าง)
+ * ★ ตัวแทนที่ปิดใช้งานแล้วถูกตัดออกจากตาราง · หมดงบเวลาก่อนครบ = เก็บที่ทำเสร็จ ที่เหลือ action คิดสดให้เมื่อมีคนเปิด
+ * ★ นอกเวลา 06:00-22:00 ไม่ทำ (ส่ง {force:true} หรือรัน refreshHomeSummaryNow จาก editor เพื่อบังคับ)
+ */
+function refreshHomeSummary(opts) {
+  var force = !!(opts && opts.force === true);
+  var cache = CacheService.getScriptCache();
+  if (cache.get('ahsum_busy')) return { success: true, skipped: true, message: 'กำลังสรุปอยู่แล้ว' };
+  var hour = parseInt(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'H'), 10);
+  if (!force && (hour < AH_HOURS_FROM || hour >= AH_HOURS_TO)) return { success: true, skipped: true, message: 'นอกเวลาทำการ' };
+  cache.put('ahsum_busy', '1', 300);
+  try {
+    var started = Date.now(), today = _ahToday(), R = _ahRanges(today);
+    var house = _ensureHouseTenant();
+    var jobs = [{ key: 'O', scope: 'owner', tenant: house }];
+    centralObjects('tenants').forEach(function(t) {
+      var id = String(t.tenant_id || '');
+      if (!id || id === String(house) || isFlagOn(t.is_house) || !isFlagOn(t.is_active)) return;
+      jobs.push({ key: 'T:' + id, scope: 'tenant', tenant: id });
+    });
+    var lock = LockService.getScriptLock();
+    var map = {};
+    _ahRowsDirect().forEach(function(r) { map[String(r.scope_key)] = r; });
+    var done = 0, failed = [], skipped = [];
+    jobs.forEach(function(j) {
+      if (Date.now() - started > AH_BUDGET_MS) { skipped.push(j.key); return; }
+      try {
+        var out = _ahBuild(j.scope, j.tenant, R, today);
+        if (!out.success) { failed.push(j.key + ': ' + out.message); return; }
+        var row = _ahRow(j.key, out);
+        if (row) { map[j.key] = row; done++; } else failed.push(j.key + ': ใหญ่เกินเซลล์');
+      } catch (e) { failed.push(j.key + ': ' + e.message); }
+    });
+    if (done) {
+      if (!lock.tryLock(20000)) return { success: false, message: 'ล็อกตารางสรุปไม่ได้ — รอบหน้าจะลองใหม่', done: 0 };
+      try {
+        // อ่านใหม่ใต้ล็อก: ระหว่างคิด (นานหลายวินาที) อาจมีคำขอสดเขียนแถวของขอบเขตที่เรายังไม่ได้คิดไว้ — ต้องไม่ทับทิ้ง
+        var fresh = {};
+        _ahRowsDirect().forEach(function(r) { fresh[String(r.scope_key)] = r; });
+        var keys = jobs.map(function(j) { return j.key; });
+        keys.forEach(function(k) { if (!(k in map) || (map[k] && fresh[k] && Number(fresh[k].updated_ms) > Number(map[k].updated_ms))) { if (fresh[k]) map[k] = fresh[k]; } });
+        _ahTableWrite(_ahRenumber(map, keys));
+      } finally { lock.releaseLock(); }
+    }
+    Logger.log('refreshHomeSummary: สำเร็จ ' + done + ' · ล้ม ' + failed.length + ' · ข้าม(หมดเวลา) ' + skipped.length +
+      (failed.length ? ' · ' + failed.join(' | ') : ''));
+    return { success: true, done: done, failed: failed, skipped: skipped, at: nowStr() };
+  } finally { try { cache.remove('ahsum_busy'); } catch (e) {} }
+}
+/** รันจาก Apps Script editor เพื่อสรุปทันที (ข้ามเงื่อนไขเวลาทำการ) — ใช้ครั้งแรกหลัง Deploy */
+function refreshHomeSummaryNow() { return refreshHomeSummary({ force: true }); }
+
+/** ตั้ง trigger ทุก 10 นาที — เปิด Apps Script editor → เลือก installHomeSummaryTrigger → Run ครั้งเดียว (ทีละ env · trigger ไม่ติดไปกับ clasp push) */
+function installHomeSummaryTrigger() {
+  var removed = removeHomeSummaryTrigger().removed;
+  ScriptApp.newTrigger(AH_HANDLER).timeBased().everyMinutes(10).create();
+  Logger.log('ตั้งเวลาสรุปหน้า Home ทุก 10 นาทีแล้ว (ลบของเดิม ' + removed + ' ตัว)');
+  return { success: true, everyMinutes: 10, removed: removed };
+}
+function removeHomeSummaryTrigger() {
+  var old = ScriptApp.getProjectTriggers().filter(function(t) { return t.getHandlerFunction() === AH_HANDLER; });
+  old.forEach(function(t) { ScriptApp.deleteTrigger(t); });
+  return { success: true, removed: old.length };
 }

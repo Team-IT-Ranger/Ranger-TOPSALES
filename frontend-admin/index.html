@@ -232,6 +232,13 @@
   .hv-head{ display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; flex-wrap:wrap; }
   .hv-head h3{ margin:0 0 2px; }
   .hv-sub{ font-size:11.5px; color:var(--ink-soft); line-height:1.45; }
+  .hv-asof{ font-size:11px; color:var(--ink-faint); margin-top:2px; }
+  .hv-refresh{ font:inherit; font-size:11px; font-weight:600; color:var(--blue); background:none; border:0; padding:0; cursor:pointer; }
+  .hv-refresh:hover{ text-decoration:underline; } .hv-refresh:disabled{ opacity:.6; cursor:default; text-decoration:none; }
+  .hv-refresh:focus-visible{ outline:2px solid var(--blue); outline-offset:2px; border-radius:3px; }
+  .hv-muted{ color:var(--ink-faint); }
+  .hv-chart text.hv-bv{ font-size:10px; fill:var(--ink-soft); font-weight:600; }
+  .hv-tipnote{ font-size:10.5px; opacity:.8; margin:1px 0 2px; }
   .hv-stale{ font-size:11px; font-weight:500; color:var(--amber); margin-left:6px; }
   .hv-tabs{ display:inline-flex; flex-wrap:wrap; gap:4px; }
   .hv-tabs button{ font:inherit; font-size:12px; font-weight:600; padding:4px 11px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink-soft); cursor:pointer; }
@@ -3311,6 +3318,12 @@ function applyBootstrap(b, fromSnapshot){
   renderNav();
   applyBookSubtitles();   // ชื่อบริษัท/ชื่อตัวแทนเพิ่งมาถึงตรงนี้ — คำบรรยายใต้หัวข้อต้องอัปเดตตาม
   if (b.dashboard) { renderDashboard(b.dashboard, fromSnapshot); if (!fromSnapshot) DASH_FRESH_TS = Date.now(); }
+  /* ★ สรุปหน้า Home มากับ bootstrap (อ่านจากตารางสรุปที่ trigger คิดไว้) — วาดทันที ไม่มีคำขอที่สอง · ของจาก snapshot ติดป้าย "กำลังอัปเดต" ไว้จนกว่าของสดมา */
+  if (b.homeInsights && b.homeInsights.success) {
+    HOME_INS = b.homeInsights; HOME_INS_KEY = snapKey(); HOME_INS_STALE = !!fromSnapshot; HOME_INS_ERR = '';
+    if (!fromSnapshot) HOME_INS_TS = Date.now();
+    renderHomeVisuals(); paintMonthDeltas();
+  }
 }
 let DASH_FRESH_TS = 0, BOOT_IN_FLIGHT = false;   // BOOT_IN_FLIGHT = กำลังรอ getAdminBootstrap (ซึ่งมีแดชบอร์ดมาด้วย)   // แดชบอร์ดมากับ bootstrap แล้วเมื่อไหร่ — กันหน้าแรกยิง getAdminDashboard ซ้ำอีกคำขอ
 
@@ -3362,6 +3375,8 @@ async function enterApp(){
   tnkPageWaitOff();
   if (b && b.success) { applyBootstrap(b, false); snapSave(b); }
   else if (!snap) { const d = document.getElementById('dash-date'); if (d) d.textContent = (b && b.message) || 'โหลดข้อมูลไม่สำเร็จ'; }
+  // bootstrap ไม่ได้พาสรุปหน้า Home มา (ตารางสรุปยังว่าง/เก่า/backend รุ่นเก่า) → ขอเอง (ฝั่ง backend คิดสดให้แล้วเขียนกลับตาราง)
+  if (!(b && b.success && b.homeInsights && b.homeInsights.success)) loadHomeInsights();
 }
 
 /* ไอคอนเมนูเป็น inline SVG เส้นบาง (เดิมใช้ emoji ซึ่งหน้าตาต่างกันทุกเครื่อง/ทุก OS และดูไม่เข้าชุดกับธีม minimal)
@@ -5487,7 +5502,7 @@ async function loadSoMonthCards(){
      ออกใบกำกับภาษีแล้ว · หักใบลดหนี้ · **ก่อนภาษี** · ฝั่งบริษัทเพิ่ม "ยอดใบสั่งขายรวมทุกตัวแทน" (คนละนิยาม — ต้องเขียนกำกับบนกราฟ)
    ★ วาดเป็น SVG เอง ไม่พึ่งไลบรารีกราฟ (หน้านี้ไม่โหลดอะไรภายนอก) — กว้างตามพื้นที่จริงตอนวาด วาดใหม่เมื่อขนาดเปลี่ยน
    ★ snapshot ก่อนเสมอ (listSnap) · ล้มเหลวต้อง "บอก" ห้ามล้างทิ้งเงียบๆ (บทเรียนเดียวกับการ์ดยอดขายเดือนนี้) */
-let HOME_INS = null, HOME_INS_KEY = '', HOME_INS_STALE = false, HOME_INS_ERR = '';
+let HOME_INS = null, HOME_INS_KEY = '', HOME_INS_STALE = false, HOME_INS_ERR = '', HOME_INS_TS = 0;
 let HV_MODE = 'daily', HV_RANK = 'product', HV_DRAW_W = 0, HV_RO = null;
 const HV_MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 const HV_PENDING_COLORS = { confirmed:'#8FA3C4', accepted:'#2B63D9', ready_to_ship:'#D79A2B', delivering:'#6245C9' };   // โทนเดียวกับหัวคอลัมน์กระดานบิลขาย
@@ -5522,18 +5537,22 @@ function hvPill(pct, why, sm){
     '<span class="hv-sr"> ' + (up ? 'เพิ่มขึ้น' : down ? 'ลดลง' : 'เท่าเดิม') + ' เทียบช่วงเดียวกันของเดือนก่อน</span></span>';
 }
 
-async function loadHomeInsights(){
+async function loadHomeInsights(force){
   if (!hvEl('home-visuals')) return;
   const key = snapKey();
+  /* ★ ตอนเปิดแอป สรุปมากับ getAdminBootstrap อยู่แล้ว (คำขอเดียว) — ห้ามยิงซ้ำ · ไม่มีมากับ bootstrap (ตารางสรุปยังว่าง/backend เก่า) enterApp จะเรียกตัวนี้เองทีหลัง
+     ★ เพิ่งได้ของสดมาไม่ถึง 30 วินาที (เช่นสลับหน้าไปมา) ก็ไม่ต้องถามใหม่ · force = ปุ่ม "ดึงข้อมูลล่าสุด" */
+  if (!force && BOOT_IN_FLIGHT) return;
+  if (!force && HOME_INS && HOME_INS_KEY === key && !HOME_INS_STALE && Date.now() - HOME_INS_TS < 30000) return;
   if (HOME_INS && HOME_INS_KEY !== key) HOME_INS = null;                  // สลับบริษัท/ตัวแทน: ของเก่าเป็นของสมุดอื่น ห้ามวาด
   if (!HOME_INS) {
     const s = listSnapLoad('homeins');
     if (s && s[0] && s[0].success) { HOME_INS = s[0]; HOME_INS_KEY = key; HOME_INS_STALE = true; HOME_INS_ERR = ''; renderHomeVisuals(); paintMonthDeltas(); }
   }
-  const r = await callApi('getAdminHomeInsights', {}, { quiet: true });
+  const r = await callApi('getAdminHomeInsights', force ? { refresh: true } : {}, { quiet: true });
   if (key !== snapKey()) return;                                           // ระหว่างรอ ผู้ใช้สลับสมุดไปแล้ว
   if (!r || !r.success) { hvFail((r && r.message) || 'ไม่ได้รับคำตอบจากเซิร์ฟเวอร์'); return; }
-  HOME_INS = r; HOME_INS_KEY = key; HOME_INS_STALE = false; HOME_INS_ERR = '';
+  HOME_INS = r; HOME_INS_KEY = key; HOME_INS_STALE = false; HOME_INS_ERR = ''; HOME_INS_TS = Date.now();
   renderHomeVisuals(); paintMonthDeltas();
   listSnapSave('homeins', [r]);
 }
@@ -5546,6 +5565,17 @@ function renderHomeVisuals(){
   [['hv-daily', hvDaily], ['hv-pending', hvPending], ['hv-rank', hvRank]].forEach(x => {
     try { x[1](); } catch (e) { const b = hvEl(x[0]); if (b) b.innerHTML = '<div class="hv-empty">แสดงภาพนี้ไม่สำเร็จ: ' + esc(e.message) + '</div>'; }
   });
+}
+/* ★ ตัวเลขมาจากตารางสรุปที่ trigger คิดไว้ ไม่ใช่คิดสดทุกครั้ง → ต้องบอกเวลาไว้เสมอ + มีทางดึงสด
+   (ตัวเลขที่เก่าโดยไม่บอกคือตัวเลขที่ทำให้คนไม่เชื่อทั้งหน้า) */
+const hvAsOf = () => {
+  const r = HOME_INS; if (!r || !r.generatedAtStr) return '';
+  return '<div class="hv-asof">ข้อมูลสรุป ณ ' + esc(String(r.generatedAtStr).substr(11, 5)) + (r.fromSummary === false ? ' (ดึงสดเมื่อครู่)' : '') +
+    ' · <button type="button" class="hv-refresh" onclick="hvRefreshNow(this)">↻ ดึงข้อมูลล่าสุด</button></div>';
+};
+async function hvRefreshNow(btn){
+  if (btn) { btn.disabled = true; btn.textContent = 'กำลังดึง…'; }
+  await loadHomeInsights(true);          // สำเร็จ/ล้มเหลวก็วาดหัวใหม่ → ปุ่มกลับมาเอง
 }
 const hvStaleNote = () => HOME_INS_STALE
   ? '<span class="hv-stale">' + (HOME_INS_ERR ? 'อัปเดตไม่ได้ (' + esc(HOME_INS_ERR) + ') — แสดงข้อมูลที่จำไว้' : 'กำลังอัปเดต…') + '</span>' : '';
@@ -5569,14 +5599,14 @@ function hvDaily(){
   for (let i = 0; i < Math.max(d.thisDays, d.lastDays); i++)
     rows.push('<tr><td>' + (i + 1) + '</td><td>' + (i < d.today ? baht(d.thisMonth[i]) : '-') + '</td><td>' + (i < d.lastDays ? baht(d.lastMonth[i]) : '-') + '</td></tr>');
   box.innerHTML =
-    '<div class="hv-head"><div><h3>ยอดขายรายวัน ' + hvStaleNote() + '</h3><div class="hv-sub">' + esc(sub) + '</div></div>' +
+    '<div class="hv-head"><div><h3>ยอดขายรายวัน ' + hvStaleNote() + '</h3><div class="hv-sub">' + esc(sub) + '</div>' + hvAsOf() + '</div>' +
       '<div class="hv-tabs" role="group" aria-label="รูปแบบกราฟ">' +
         '<button type="button" aria-pressed="' + (HV_MODE === 'daily') + '" onclick="hvSetMode(\'daily\')">รายวัน</button>' +
         '<button type="button" aria-pressed="' + (HV_MODE === 'cum') + '" onclick="hvSetMode(\'cum\')">สะสม</button></div></div>' +
     '<div class="hv-total"><span class="hv-big">฿' + baht(m.total) + '</span>' +
       hvPill(m.pct, 'เทียบช่วงเดียวกันของเดือนก่อน (' + cmp + '): ฿' + baht(m.prevSame)) +
       '<span class="hv-sub">เดือนนี้ ' + esc(hvRangeLabel(m.from, m.to)) + ' · เทียบ ' + esc(cmp) + ' ฿' + baht(m.prevSame) + '</span></div>' +
-    '<div class="hv-legend"><span class="hv-key"><i class="sw ' + (HV_MODE === 'cum' ? 'line' : 'bar last') + '"></i>เดือนก่อน</span><span class="hv-key"><i class="sw bar"></i>เดือนนี้</span></div>' +
+    '<div class="hv-legend"><span class="hv-key"><i class="sw ' + (HV_MODE === 'cum' ? 'line' : 'bar last') + '"></i>เดือนก่อน</span><span class="hv-key"><i class="sw bar"></i>เดือนนี้</span>' + (HV_MODE === 'cum' ? '' : '<span class="hv-key hv-muted">แท่งรวมกลุ่มละ 5 วัน</span>') + '</div>' +
     '<div class="hv-chart" id="hv-daily-chart"></div>' +
     '<table class="hv-sr"><caption>ยอดขายรายวัน เดือนนี้เทียบเดือนก่อน (บาท)</caption><thead><tr><th>วันที่</th><th>เดือนนี้</th><th>เดือนก่อน</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
   hvDrawDaily();
@@ -5591,18 +5621,34 @@ function hvDrawDaily(){
   const w = Math.floor(host.clientWidth); if (w < 120) return;              // หน้ายังถูกซ่อนอยู่ — ResizeObserver จะเรียกอีกครั้งตอนโผล่
   HV_DRAW_W = w;
   const s = hvSeries(), d = s.daily, cum = HV_MODE === 'cum', R = HOME_INS.ranges;
-  const today = Math.min(d.today, d.thisDays);
+  const today = Math.min(d.today, d.thisDays), cmpDay = parseInt(R.compareTo.substr(8, 2), 10);
   const rawA = d.thisMonth.slice(0, today), rawB = d.lastMonth.slice();
-  let A = rawA, B = rawB;
-  if (cum) { let t = 0; A = rawA.map(v => (t += v)); t = 0; B = rawB.map(v => (t += v)); }
-  const H = 236, ml = 46, mr = 8, mt = 12, mb = 24, n = Math.max(d.thisDays, d.lastDays);
-  const iw = w - ml - mr, ih = H - mt - mb, slot = iw / n;
-  const all = A.concat(B);
+  const n = Math.max(d.thisDays, d.lastDays);
+  /* ★ โหมดรายวัน = แท่งรวม "กลุ่มละ 5 วัน" (เจ้าของระบบสั่ง 22 ธ.ค. 2026 — แท่งรายวัน 31 คู่ละเอียดเกินไป อ่านแนวโน้มยาก)
+     1–5 · 6–10 · … · 26–31 (วันที่ 31 ที่โดดเดี่ยวรวมเข้ากลุ่มสุดท้าย) · โหมดสะสมยังเป็นรายวัน (เป็นเส้น ไม่ใช่แท่ง) */
+  const groups = [];
+  for (let gl = 1; gl <= n; gl += 5) groups.push({ lo: gl, hi: Math.min(gl + 4, n) });
+  if (groups.length > 1 && groups[groups.length - 1].lo === groups[groups.length - 1].hi) { const tl = groups.pop(); groups[groups.length - 1].hi = tl.hi; }
+  const sumR = (arr, lo, hi) => { let t = 0; for (let k = lo; k <= Math.min(hi, arr.length); k++) t += arr[k - 1]; return Math.round(t * 100) / 100; };
+  const partial = gp => gp.lo <= today && today < gp.hi;                     // กลุ่มที่วันนี้อยู่กลาง (ยังไม่ครบ 5 วัน)
+  let SA, SB, units;
+  if (cum) {
+    let t = 0; SA = rawA.map(v => (t += v)); t = 0; SB = rawB.map(v => (t += v)); units = n;
+  } else {
+    /* ★ กลุ่มที่วันนี้อยู่กลาง เทียบเดือนก่อนเฉพาะ "วันเดียวกัน" (ถึง cmpDay) — เอาเดือนนี้ที่ยังไม่ครบกลุ่มไปเทียบกับเดือนก่อนทั้งกลุ่ม แท่งจะเตี้ยกว่าเสมอทั้งที่ไม่ได้ขายน้อยกว่า */
+    SA = groups.map(gp => gp.lo > today ? null : sumR(rawA, gp.lo, Math.min(gp.hi, today)));
+    SB = groups.map(gp => gp.lo > d.lastDays ? null : sumR(rawB, gp.lo, partial(gp) ? Math.min(gp.hi, cmpDay) : gp.hi));
+    units = groups.length;
+  }
+  const H = 236, ml = 46, mr = 8, mt = 16, mb = 24;
+  const iw = w - ml - mr, ih = H - mt - mb, slot = iw / units;
+  const all = SA.concat(SB).filter(v => v != null);
   const lo = Math.min(0, Math.min.apply(null, all)); let hi = Math.max(0, Math.max.apply(null, all));
   if (hi === lo) hi = lo + 1;
   const step = hvNiceStep((hi - lo) / 4), top = Math.ceil(hi / step) * step, bot = Math.floor(lo / step) * step;
   const y = v => mt + ih * (top - v) / (top - bot), x0 = i => ml + slot * (i + 0.5);
   const empty = !rawA.some(v => v) && !rawB.some(v => v);
+  const dr = (a, b) => a === b ? String(a) : a + '–' + b;
   let g = '', i;
   const ticks = Math.round((top - bot) / step);
   for (i = 0; i <= ticks; i++) {
@@ -5610,45 +5656,57 @@ function hvDrawDaily(){
     g += '<line x1="' + ml + '" x2="' + (w - mr) + '" y1="' + yy + '" y2="' + yy + '" class="hv-gl' + (v === 0 ? ' zero' : '') + '"/>' +
          '<text x="' + (ml - 6) + '" y="' + (+yy + 3.5) + '" text-anchor="end">' + hvCompact(v) + '</text>';
   }
-  const dayLbl = [1, 5, 10, 15, 20, 25, 30];
-  if (n - 30 >= 1) dayLbl.push(n);
-  dayLbl.forEach(dd => { if (dd <= n) g += '<text x="' + x0(dd - 1).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle"' + (dd === today ? ' class="now"' : '') + '>' + dd + '</text>'; });
   if (cum) {
-    const pts = A.map((v, k) => x0(k).toFixed(1) + ',' + y(v).toFixed(1));
-    if (pts.length) g += '<path class="hv-area" d="M' + x0(0).toFixed(1) + ',' + y(0).toFixed(1) + ' L' + pts.join(' L') + ' L' + x0(A.length - 1).toFixed(1) + ',' + y(0).toFixed(1) + ' Z"/>' +
-      '<polyline class="hv-this-line" points="' + pts.join(' ') + '"/><circle class="hv-dot" cx="' + x0(A.length - 1).toFixed(1) + '" cy="' + y(A[A.length - 1]).toFixed(1) + '" r="3.6"/>';
+    const dayLbl = [1, 5, 10, 15, 20, 25, 30];
+    if (n - 30 >= 1) dayLbl.push(n);
+    dayLbl.forEach(dd => { if (dd <= n) g += '<text x="' + x0(dd - 1).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle"' + (dd === today ? ' class="now"' : '') + '>' + dd + '</text>'; });
+    const pts = SA.map((v, k) => x0(k).toFixed(1) + ',' + y(v).toFixed(1));
+    if (pts.length) g += '<path class="hv-area" d="M' + x0(0).toFixed(1) + ',' + y(0).toFixed(1) + ' L' + pts.join(' L') + ' L' + x0(SA.length - 1).toFixed(1) + ',' + y(0).toFixed(1) + ' Z"/>' +
+      '<polyline class="hv-this-line" points="' + pts.join(' ') + '"/><circle class="hv-dot" cx="' + x0(SA.length - 1).toFixed(1) + '" cy="' + y(SA[SA.length - 1]).toFixed(1) + '" r="3.6"/>';
+    g += '<polyline class="hv-last-line" points="' + SB.map((v, k) => x0(k).toFixed(1) + ',' + y(v).toFixed(1)).join(' ') + '"/>';
   } else {
-    /* ★ แท่งคู่ต่อวัน: "เดือนก่อนอยู่ซ้าย เดือนนี้อยู่ขวา" (เจ้าของระบบสั่ง 22 ธ.ค. 2026 — เดิมเดือนก่อนเป็นเส้น)
-       ความกว้างรวมของคู่ไม่เกิน 80% ของช่อง เหลือช่องไฟระหว่างวัน · วัน 31 มี 31 ช่องเสมอ (n) เดือนก่อนที่สั้นกว่าจึงแค่ไม่มีแท่งซ้ายท้ายเดือน */
-    const bw = Math.max(2, (Math.max(5, Math.min(30, slot * 0.8)) - 1) / 2), y0 = y(0);
+    /* แท่งคู่ต่อกลุ่ม: เดือนก่อนซ้าย (ส้ม) เดือนนี้ขวา (น้ำเงิน) — เหลือช่องไฟระหว่างกลุ่ม · ตัวเลขย่อบนหัวแท่งเมื่อกว้างพอให้อ่าน */
+    const pair = Math.max(6, Math.min(64, slot * 0.7)), bw = Math.max(3, (pair - 2) / 2), y0 = y(0);
     const bar = (cls, v, xx) => { const yv = y(v);
       return '<rect class="' + cls + '" x="' + xx.toFixed(1) + '" y="' + Math.min(y0, yv).toFixed(1) + '" width="' + bw.toFixed(1) +
-        '" height="' + Math.max(1, Math.abs(y0 - yv)).toFixed(1) + '" rx="' + Math.min(3, bw / 2).toFixed(1) + '"/>'; };
-    for (i = 0; i < n; i++) {
-      const gx = ml + slot * i + (slot - (bw * 2 + 1)) / 2;
-      if (i < B.length && B[i]) g += bar('hv-bar last', B[i], gx);
-      if (i < A.length && A[i]) g += bar('hv-bar' + (i === today - 1 ? ' now' : ''), A[i], gx + bw + 1);
-    }
+        '" height="' + Math.max(1, Math.abs(y0 - yv)).toFixed(1) + '" rx="' + Math.min(3, bw / 2).toFixed(1) + '"/>' +
+        (bw >= 15 ? '<text class="hv-bv" x="' + (xx + bw / 2).toFixed(1) + '" y="' + (v >= 0 ? Math.min(y0, yv) - 3 : Math.max(y0, yv) + 11).toFixed(1) + '" text-anchor="middle">' + hvCompact(v) + '</text>' : ''); };
+    groups.forEach((gp, k) => {
+      const gx = ml + slot * k + (slot - (bw * 2 + 2)) / 2;
+      if (SB[k]) g += bar('hv-bar last', SB[k], gx);
+      if (SA[k]) g += bar('hv-bar' + (gp.lo <= today && today <= gp.hi ? ' now' : ''), SA[k], gx + bw + 2);
+      g += '<text x="' + x0(k).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle"' + (gp.lo <= today && today <= gp.hi ? ' class="now"' : '') + '>' + dr(gp.lo, gp.hi) + '</text>';
+    });
   }
-  if (cum) g += '<polyline class="hv-last-line" points="' + B.map((v, k) => x0(k).toFixed(1) + ',' + y(v).toFixed(1)).join(' ') + '"/>';
   if (empty) g += '<text x="' + (ml + iw / 2) + '" y="' + (mt + ih / 2) + '" text-anchor="middle" class="hv-none">ยังไม่มียอดขายในช่วงนี้</text>';
   g += '<line id="hv-guide" class="hv-guide" x1="0" x2="0" y1="' + mt + '" y2="' + (mt + ih) + '" style="display:none"/>';
   const tot = rawA.reduce((a, b) => a + b, 0);
-  host.innerHTML = '<svg width="' + w + '" height="' + H + '" viewBox="0 0 ' + w + ' ' + H + '" role="img" aria-label="กราฟ' + (cum ? 'สะสม' : 'แท่ง') +
+  host.innerHTML = '<svg width="' + w + '" height="' + H + '" viewBox="0 0 ' + w + ' ' + H + '" role="img" aria-label="กราฟ' + (cum ? 'สะสม' : 'แท่งกลุ่มละ 5 วัน') +
     'ยอดขายเดือนนี้เทียบเดือนก่อน เดือนนี้รวม ' + baht(tot) + ' บาท ตัวเลขรายวันอยู่ในตารางด้านล่าง">' + g + '</svg><div class="hv-tip" hidden></div>';
 
   const tip = host.querySelector('.hv-tip'), guide = host.querySelector('#hv-guide');
   const hide = () => { tip.hidden = true; guide.style.display = 'none'; };
   const show = e => {
     const bx = host.getBoundingClientRect(), idx = Math.floor((e.clientX - bx.left - ml) / slot);
-    if (idx < 0 || idx >= n) { hide(); return; }
+    if (idx < 0 || idx >= units) { hide(); return; }
     const cx = x0(idx);
     guide.setAttribute('x1', cx); guide.setAttribute('x2', cx); guide.style.display = '';
-    const dn = idx + 1;
-    /* ★ เดือนก่อนอาจสั้นกว่า (30/28 วัน) — วันที่ไม่มีอยู่จริงห้ามโผล่เป็น "31 พ.ย." */
-    let h = '<b>' + (cum ? 'สะสมถึง ' : '') + dn + ' ' + hvMonthName(R.thisFrom) + (idx < d.lastDays ? ' / ' + dn + ' ' + hvMonthName(R.lastFrom) : '') + '</b>';
-    h += '<div><i class="sw ' + (cum ? 'line' : 'bar last') + '"></i>เดือนก่อน ' + (idx < d.lastDays ? '฿' + baht(B[idx]) : '—') + '</div>';
-    h += '<div><i class="sw bar"></i>เดือนนี้ ' + (idx < today ? '฿' + baht(A[idx]) : '—') + '</div>';
+    const tm = hvMonthName(R.thisFrom), lm = hvMonthName(R.lastFrom);
+    let h, vb, va;
+    if (cum) {
+      const dn = idx + 1;
+      /* ★ เดือนก่อนอาจสั้นกว่า (30/28 วัน) — วันที่ไม่มีอยู่จริงห้ามโผล่เป็น "31 พ.ย." */
+      h = '<b>สะสมถึง ' + dn + ' ' + tm + (idx < d.lastDays ? ' / ' + dn + ' ' + lm : '') + '</b>';
+      vb = idx < d.lastDays ? '฿' + baht(SB[idx]) : '—'; va = idx < today ? '฿' + baht(SA[idx]) : '—';
+    } else {
+      const gp = groups[idx], part = partial(gp);
+      const thisHi = Math.min(gp.hi, today), lastHi = Math.min(part ? Math.min(gp.hi, cmpDay) : gp.hi, d.lastDays);
+      h = '<b>' + dr(gp.lo, gp.lo > today ? gp.hi : thisHi) + ' ' + tm + (gp.lo <= d.lastDays ? ' / ' + dr(gp.lo, lastHi) + ' ' + lm : '') + '</b>' +
+        (part ? '<div class="hv-tipnote">ยังไม่ครบ 5 วัน — เทียบเดือนก่อนเฉพาะวันเดียวกัน</div>' : '');
+      vb = SB[idx] == null ? '—' : '฿' + baht(SB[idx]); va = SA[idx] == null ? '—' : '฿' + baht(SA[idx]);
+    }
+    h += '<div><i class="sw ' + (cum ? 'line' : 'bar last') + '"></i>เดือนก่อน ' + vb + '</div>';
+    h += '<div><i class="sw bar"></i>เดือนนี้ ' + va + '</div>';
     tip.innerHTML = h; tip.hidden = false;
     const tw = tip.offsetWidth;
     tip.style.left = Math.max(2, Math.min(w - tw - 2, cx + 12 + tw > w ? cx - tw - 12 : cx + 12)).toFixed(0) + 'px';
