@@ -211,8 +211,18 @@ function _ahBuild(scope, salesTenant, R, today) {
 }
 
 /* ── อ่าน/เขียนตารางสรุป ── */
+/* วันที่ (yyyy-MM-dd) ของค่าในเซลล์ที่อาจเป็น Date, สตริง "2026-12-22", หรือสตริง ISO "2026-12-21T17:00:00.000Z"
+   ★ แบบสุดท้ายมาจากแคชตาราง (centralObjects แคชด้วย JSON → Date กลายเป็น ISO ที่เป็น UTC) — ตัด 10 ตัวแรกตรงๆ จะได้ "เมื่อวาน" (เวลาไทยล่วงหน้า 7 ชม.) ต้องแปลงเป็น Date แล้วจัดรูปแบบตามเขตเวลาสคริปต์ */
+function _ahDay(v) {
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T.*Z$/.test(v)) { var d = new Date(v); if (!isNaN(d.getTime())) return _dOnly(d); }
+  return _dOnly(v);
+}
+function _ahNorm(r) {          // ★ Sheets แปลงสตริง "2026-12-22" เป็นวันที่เองเมื่อคอลัมน์ไม่ใช่ข้อความ → อ่านกลับเป็น Date · ต้องแปลงกลับก่อนเทียบ/เขียนซ้ำเสมอ
+  r.as_of = _ahDay(r.as_of); r.updated_at = safeDateStr(r.updated_at);
+  return r;
+}
 function _ahRowsDirect() {     // อ่านสดจากชีต (ไม่ผ่านแคช) — ใช้ตอน "อ่านแล้วเขียนกลับ" เท่านั้น ไม่งั้นแคชเก่าทำให้เขียนทับแถวที่คนอื่นเพิ่งเขียน
-  return sheetObjectsOf(centralSheet(AH_SUMMARY_TABLE));
+  return sheetObjectsOf(centralSheet(AH_SUMMARY_TABLE)).map(_ahNorm);
 }
 function _ahTableWrite(rows) {  // เขียนทับทั้งตารางด้วย setValues ครั้งเดียว (แพทเทิร์นเดียวกับ _bzTableWrite) — คนอ่านจึงไม่เจอตารางว่างกลางทาง
   centralEnsureColumns(AH_SUMMARY_TABLE);
@@ -220,6 +230,12 @@ function _ahTableWrite(rows) {  // เขียนทับทั้งตาร
   var headers = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   var last = sh.getLastRow();
   if (rows.length) {
+    /* ★★ as_of/updated_at/scope_key/payload ต้องเป็น "ข้อความ" — ไม่งั้น Sheets แปลง 2026-12-22 เป็นวันที่ แล้ว `as_of === today` ไม่เคยจริง
+       → ทุกคำขอมองว่าสรุปไม่ใช่ของวันนี้ คิดสดใหม่ทุกครั้ง (อาการ: ตั้ง trigger แล้วหน้า Home ไม่เร็วขึ้นเลย — เจอ 22 ธ.ค. 2026) */
+    ['scope_key', 'updated_at', 'as_of', 'payload'].forEach(function(h) {
+      var ci = headers.indexOf(h);
+      if (ci >= 0) sh.getRange(2, ci + 1, Math.max(rows.length, 1), 1).setNumberFormat('@');
+    });
     var vals = rows.map(function(r) { return headers.map(function(h) { return r[h] !== undefined ? r[h] : ''; }); });
     if (typeof sh.getMaxRows === 'function' && sh.getMaxRows() < rows.length + 1) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 1 - sh.getMaxRows());
     sh.getRange(2, 1, rows.length, headers.length).setValues(vals);
@@ -244,7 +260,7 @@ function _ahSummaryGet(key, today) {
     var rows = centralObjects(AH_SUMMARY_TABLE);
     for (var i = 0; i < rows.length; i++) {
       if (String(rows[i].scope_key) !== key) continue;
-      if (String(rows[i].as_of) !== today) return null;
+      if (_ahDay(rows[i].as_of) !== today) return null;
       if (Date.now() - (Number(rows[i].updated_ms) || 0) > AH_SUMMARY_MAX_AGE_MS) return null;
       var o = JSON.parse(rows[i].payload);
       o.fromSummary = true;

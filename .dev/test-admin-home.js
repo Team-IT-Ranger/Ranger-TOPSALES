@@ -38,13 +38,21 @@ const cacheStore = {};
 let lockOk = true, invalidations = 0;
 const HEAD = ['record_id', 'scope_key', 'updated_ms', 'updated_at', 'as_of', 'payload'];
 let grid = [HEAD.slice()];
-const gridObjects = () => grid.slice(1).map(r => { const o = {}; HEAD.forEach((h, i) => { o[h] = r[i]; }); return o; });
+const textCols = {};   // คอลัมน์ (เลข 0..) ที่ตั้ง number format เป็น '@' แล้ว
+const asCell = (v, ci) => {
+  // ★ Sheets จริง: "2026-12-22" ในคอลัมน์ที่ไม่ใช่ข้อความ → กลายเป็นวันที่ · อ่านกลับได้ Date ไม่ใช่สตริง (เทสต์เดิมใช้ชีตจำลองที่ไม่แปลง จึงไม่เคยเห็นบั๊กนี้)
+  const m = typeof v === 'string' && !textCols[ci] && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return v;
+  const dt = vm.runInContext('new Date(' + (+m[1]) + ',' + (+m[2] - 1) + ',' + (+m[3]) + ')', ctx); dt.__sheet = true; return dt;
+};
+const gridObjects = () => grid.slice(1).map(r => { const o = {}; HEAD.forEach((h, i) => { o[h] = asCell(r[i], i); }); return o; });
 const fakeSheet = {
   getLastColumn: () => HEAD.length, getLastRow: () => grid.length, getMaxRows: () => 1000, insertRowsAfter() {},
   getRange: (r, c, nr, nc) => ({
     getValues: () => { const out = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) row.push((grid[r - 1 + i] || [])[c - 1 + j] === undefined ? '' : grid[r - 1 + i][c - 1 + j]); out.push(row); } return out; },
     setValues: v => { v.forEach((row, i) => { while (grid.length < r + i) grid.push(HEAD.map(() => '')); row.forEach((x, j) => { grid[r - 1 + i][c - 1 + j] = x; }); }); },
     // Sheets จริง: แถวท้ายที่ว่างหมดไม่นับใน getLastRow/getDataRange → sheetObjectsOf ไม่เห็น (ต้องเลียนแบบ ไม่งั้นเทสต์เห็นแถวผี)
+    setNumberFormat: f => { if (f === '@') for (let j = 0; j < nc; j++) textCols[c - 1 + j] = true; },
     clearContent: () => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (grid[r - 1 + i]) grid[r - 1 + i][c - 1 + j] = '';
       while (grid.length > 1 && grid[grid.length - 1].every(x => x === '')) grid.pop(); }
   })
@@ -53,12 +61,16 @@ let factsCalls = 0, factsResult = null, pendingBoom = false, permErr = null, she
 const ctx = {
   console, JSON, String, Number, Object, Array, Date, isNaN, isFinite, parseInt, parseFloat, Math,
   Session: { getScriptTimeZone: () => 'Asia/Bangkok' },
-  Utilities: { formatDate: (d, tz, fmt) => (fmt === 'H' ? String(ctx.__hour) : ctx.__today) },
+  Utilities: { formatDate: (d, tz, fmt) => {
+    if (fmt === 'H') return String(ctx.__hour);
+    if (d && d.__sheet) return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return ctx.__today; } },
   CacheService: { getScriptCache: () => ({
     get: k => (k in cacheStore ? cacheStore[k] : null), put: (k, v) => { cacheStore[k] = v; }, remove: k => { delete cacheStore[k]; } }) },
   LockService: { getScriptLock: () => ({ tryLock: () => lockOk, releaseLock: () => {} }) },
   nowStr: () => ctx.__nowStr,
   _ensureHouseTenant: () => 'TNKI',
+  safeDateStr: v => (v && v.__sheet ? v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0') + ' 00:00:00' : String(v || '')),
   centralEnsureColumns: () => {}, centralInvalidate: () => { invalidations++; },
   centralSheet: () => fakeSheet,
   sheetObjectsOf: () => gridObjects(),
@@ -183,7 +195,7 @@ const setup = () => {
   Object.keys(cacheStore).forEach(k => delete cacheStore[k]);
   factsCalls = 0; factsResult = FACT_OK; pendingBoom = false; permErr = null; lockOk = true; invalidations = 0;
   ctx.__today = '2026-12-22'; ctx.__hour = 10; ctx.__nowStr = '2026-12-22 10:00:00';
-  grid = [HEAD.slice()];
+  grid = [HEAD.slice()]; Object.keys(textCols).forEach(k => delete textCols[k]);
   sheets = { 'BDC:sales_orders': orders, 'LIM:sales_orders': [], 'TNKI:sales_orders': [], sales_daily: sd,
     tenants: [{ tenant_id: 'TNKI', name: 'บริษัท', is_active: 'TRUE', is_house: 'TRUE' }, { tenant_id: 'BDC', name: 'บีดีซี', is_active: 'TRUE' },
       { tenant_id: 'LIM', name: 'ลิม', is_active: 'TRUE' }, { tenant_id: 'OLD', name: 'เลิกแล้ว', is_active: 'FALSE' }],
@@ -203,6 +215,27 @@ ok('★ เรียกซ้ำ = อ่านจากตารางสรุ
 eq('ของที่อ่านจากสรุปเหมือนของที่คิดสดทุกตัวเลข', [out.month.total, out.daily.thisMonth.length, out.ranks.staff.rows.length], [1550, 31, 2]);
 out = ctx.getAdminHomeInsights(BDC, { refresh: true });
 ok('refresh:true ข้ามสรุป คิดสด และเขียนทับแถวเดิม (ไม่งอกแถวที่สอง)', out.fromSummary === false && factsCalls === 2 && rowsOf().length === 1);
+
+// ★ บั๊กที่เจอจริง 22 ธ.ค. 2026: Sheets แปลง as_of เป็นวันที่ → เดิมไม่มีวันถูกใช้ (เทสต์ชีตจำลองเดิมไม่แปลง จึงไม่เคยเห็น)
+setup(); ctx.getAdminHomeInsights(BDC, {});
+ok('ตารางสรุปตั้งคอลัมน์เป็นข้อความ (ไม่ให้ Sheets แปลง as_of เป็นวันที่)', [1, 3, 4, 5].every(ci => textCols[ci] === true), JSON.stringify(textCols));
+ok('as_of ที่อ่านกลับเป็นสตริง ไม่ใช่ Date', typeof rowsOf()[0].as_of === 'string' && rowsOf()[0].as_of === '2026-12-22');
+setup(); ctx.getAdminHomeInsights(BDC, {}); Object.keys(textCols).forEach(k => delete textCols[k]);   // เลียนแถวที่เขียนไว้ "ก่อนแก้" (คอลัมน์ไม่ได้เป็นข้อความ)
+ok('★ แถวเก่าที่ as_of ถูกแปลงเป็น Date แล้ว ยังใช้เป็นสรุปของวันนี้ได้', typeof rowsOf()[0].as_of === 'object' && ctx.getAdminHomeInsights(BDC, {}).fromSummary === true && factsCalls === 1);
+setup(); ctx.refreshHomeSummary({}); Object.keys(textCols).forEach(k => delete textCols[k]);
+ctx.refreshHomeSummary({});
+ok('trigger รันซ้ำบนแถวเก่าที่เป็น Date: as_of ไม่เพี้ยน (ไม่กลายเป็นสตริง "Tue Dec 22…")', rowsOf().every(r => /^2026-12-22$/.test(r.as_of === undefined ? '' : (typeof r.as_of === 'string' ? r.as_of : ctx._dOnly(r.as_of)))) && rowsOf().length === 3);
+
+// ★ แถวเก่าที่ผ่านแคชตาราง (JSON) → as_of เป็นสตริง ISO แบบ UTC "2026-12-21T17:00:00.000Z" ของเที่ยงคืนวันที่ 22 เวลาไทย
+{
+  const origFmt = ctx.Utilities.formatDate;
+  ctx.Utilities.formatDate = (d, tz, fmt) => (fmt === 'yyyy-MM-dd' && d && d.getTime ? new Date(d.getTime() + 7 * 3600e3).toISOString().substr(0, 10) : origFmt(d, tz, fmt));
+  setup(); const realToday = new Date(Date.now() + 7 * 3600e3).toISOString().substr(0, 10);
+  ctx.getAdminHomeInsights(BDC, {});
+  grid[1][4] = new Date(realToday + 'T00:00:00+07:00').toISOString(); Object.keys(textCols).forEach(k => delete textCols[k]);
+  ok('★ as_of เป็น ISO แบบ UTC (ผ่านแคชตาราง) ต้องอ่านเป็นวันที่ไทยของวันนั้น ไม่ใช่เมื่อวาน', ctx._ahDay(grid[1][4]) === realToday && ctx.getAdminHomeInsights(BDC, {}).fromSummary === true, ctx._ahDay(grid[1][4]) + ' vs ' + realToday);
+  ctx.Utilities.formatDate = origFmt;
+}
 
 // ความสดของสรุป
 setup(); ctx.getAdminHomeInsights(BDC, {});
