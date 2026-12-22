@@ -1200,6 +1200,17 @@
    · main.content รับโฟกัสด้วยโค้ดหลังเลือกเมนู (tabindex=-1) ไม่ต้องมีกรอบรอบทั้งหน้างาน */
 .sb-group-hd:focus-visible, .sb-subgroup-hd:focus-visible{ outline:2px solid var(--blue); outline-offset:-2px; }
 main.content:focus{ outline:none; }
+
+/* ═══ Admin Batch 1c — ดาวโปรดด้วยคีย์บอร์ด (22 ธ.ค. 2026) ═══
+   ดาวถูกซ่อน (opacity:0) จนกว่าเมาส์ชี้ — ผู้ใช้คีย์บอร์ดต้องเห็นดาวและรู้ว่ากดปุ่มอะไร
+   · :has() ใช้เฉพาะข้อความบอกใบ้ — เบราว์เซอร์ที่ไม่รู้จักแค่ไม่เห็นบอกใบ้ (ปุ่ม F ยังใช้ได้) */
+.sb-action:focus-visible .fav-star{ opacity:.85; }
+.sb-fly:has(.sb-action:focus-visible)::after{
+  content:'กดปุ่ม F เพื่อเพิ่ม/เอาออกจากรายการโปรด'; display:block; margin-top:6px; padding:8px 12px 2px;
+  border-top:1px solid var(--border); font-size:11px; color:var(--ink-faint); }
+
+/* ═══ Admin Batch 1d — โฟกัสของเมนูรูปโปรไฟล์ (22 ธ.ค. 2026) ═══ */
+.up-item:focus-visible{ outline:2px solid var(--blue); outline-offset:-2px; }
 </style>
 </head>
 <!-- ★★ ต้องมี `sb-collapsed` ตั้งแต่ตอนโหลด — ฝั่ง JS ตั้ง `sbCollapsed = true` ไว้ แต่เดิมไม่มีใคร
@@ -3588,10 +3599,99 @@ function navFlyKey(e, flyId){
     e.preventDefault();
     const hd = fly.previousElementSibling;
     if (hd){ toggleSubgroup(flyId, hd); hd.focus(); }
+  } else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && i !== -1){
+    /* F = เพิ่ม/เอาออกจากรายการโปรด — ใช้ e.code (ตำแหน่งปุ่ม) ไม่ใช่ e.key เพราะแป้นภาษาไทยปุ่มนี้พิมพ์เป็น "ด" */
+    e.preventDefault(); navToggleFav(items[i].dataset.view);
   } else if ((e.key === 'Enter' || e.key === ' ') && i !== -1){
     /* ปล่อยให้ปุ่มทำงานตามปกติ (gotoView) แล้วปิดเมนูย่อยและพาโฟกัสไปเนื้อหา — ไม่งั้นโฟกัสค้างอยู่ในแผงที่ลอยทับหน้างาน */
     setTimeout(function(){ closeAllFlies(); navFocusContent(); }, 0);
   }
+}
+/* ═══ ลูกศร ↑ ↓ ← → พาไปได้ทุกเมนู (Admin Batch 1d · 22 ธ.ค. 2026) ═══
+   "คอลัมน์หลัก" = ลำดับที่ตาเห็นจากบนลงล่าง: ปุ่มภาพรวม/รายการโปรด/ใช้ล่าสุด → รายการในกล่องที่กางอยู่ → หัวกลุ่ม → หัวกลุ่มย่อยของกลุ่มที่เปิดอยู่
+   ↑/↓ = ตัวก่อน/ตัวถัดไป (วนรอบ) · Home/End = ตัวแรก/ตัวสุดท้าย
+   → = เปิด (กลุ่ม/รายการโปรด/ใช้ล่าสุด) ถ้าเปิดอยู่แล้วเข้าไปข้างใน · ← = ปิด ถ้าปิดอยู่แล้ว/เป็นลูก ถอยขึ้นไปหาแม่
+   เมนูย่อยที่ลอยออกมา (.sb-fly) มีตัวจัดการของมันเอง (navFlyKey) — ที่นี่ข้าม ·
+   ★ ฟังที่ #sb-nav ตัวเดียว (ไม่ผูกทีละปุ่ม) และเคารพ preventDefault ของตัวจัดการเดิม (Enter/Space/→ ของหัวกลุ่มย่อย) */
+function _navPrimary(){
+  return Array.prototype.filter.call(document.querySelectorAll(
+    '#sb-nav .sb-item-standalone, #sb-nav .ql-list:not(.sg-closed) .sb-action, #sb-nav .sb-group-hd, #sb-nav .sb-group-body:not(.sg-closed) .sb-subgroup-hd'),
+    function(el){ return el.offsetParent !== null && !el.closest('.sb-fly'); });
+}
+function navArrowKey(e){
+  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const el = e.target; if (!el || (el.closest && el.closest('.sb-fly'))) return;
+  const k = e.key, cur = _navPrimary(), i = cur.indexOf(el);
+  if (i === -1) return;
+  const qlKind = el.id === 'ql-fav-btn' ? 'fav' : (el.id === 'ql-recent-btn' ? 'recent' : '');
+  let to = null;
+  if (k === 'ArrowDown') to = cur[(i + 1) % cur.length];
+  else if (k === 'ArrowUp') to = cur[(i - 1 + cur.length) % cur.length];
+  else if (k === 'Home') to = cur[0];
+  else if (k === 'End') to = cur[cur.length - 1];
+  else if (k === 'ArrowRight'){
+    if (qlKind){
+      const list = el.nextElementSibling;
+      if (list.classList.contains('sg-closed')) toggleQuick(qlKind); else to = list.querySelector('.sb-action');
+    } else if (el.classList.contains('sb-group-hd')){
+      const body = el.nextElementSibling;
+      if (body.classList.contains('sg-closed')) toggleGroup(body.id); else to = body.querySelector('.sb-subgroup-hd');
+    } else return;
+  } else if (k === 'ArrowLeft'){
+    if (qlKind){
+      if (el.nextElementSibling.classList.contains('sg-closed')) return;
+      toggleQuick(qlKind);
+    } else if (el.closest('.ql-list')) to = el.closest('.ql-list').previousElementSibling;
+    else if (el.classList.contains('sb-subgroup-hd')) to = el.closest('.sb-group-body').previousElementSibling;
+    else if (el.classList.contains('sb-group-hd')){
+      const body = el.nextElementSibling;
+      if (body.classList.contains('sg-closed')) return;
+      toggleGroup(body.id);
+    } else return;
+  } else return;
+  e.preventDefault();
+  if (to) to.focus();
+}
+/* เมนูรูปโปรไฟล์ (บัญชีของฉัน/ความแน่น/ธีม/รหัสผ่าน/ออกจากระบบ): ↓ จากรูปเปิดเมนู · ↑/↓ เลื่อนทุกปุ่ม · ←/→ สลับในแถบเลือก · Esc ปิดแล้วกลับรูป */
+function navUserMenuKey(e){
+  const pop = document.getElementById('user-pop'); if (!pop || pop.hidden) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const btns = Array.prototype.slice.call(pop.querySelectorAll('button')), i = btns.indexOf(document.activeElement);
+  if (i === -1) return;
+  const k = e.key; let to = null;
+  if (k === 'ArrowDown') to = btns[(i + 1) % btns.length];
+  else if (k === 'ArrowUp') to = btns[(i - 1 + btns.length) % btns.length];
+  else if (k === 'Home') to = btns[0];
+  else if (k === 'End') to = btns[btns.length - 1];
+  else if (k === 'ArrowLeft' || k === 'ArrowRight'){
+    const seg = document.activeElement.closest('.segtog'); if (!seg) return;
+    const sb = Array.prototype.slice.call(seg.querySelectorAll('button')), j = sb.indexOf(document.activeElement);
+    to = sb[(j + (k === 'ArrowRight' ? 1 : -1) + sb.length) % sb.length];
+  } else if (k === 'Escape'){ e.preventDefault(); closeUserMenu(); const a = document.getElementById('who-avatar'); if (a) a.focus(); return; }
+  else return;
+  e.preventDefault(); if (to) to.focus();
+}
+/* ★★ toggleFav() วาดเมนูทั้งก้อนใหม่ (renderNav) — กลุ่มที่เปิดอยู่หุบ เมนูย่อยหาย โฟกัสตกไป body
+   ผู้ใช้เมาส์ไม่เดือดร้อน (กดดาวแล้วเมนูหุบ เป็นของเดิม ไม่แตะ) แต่ผู้ใช้คีย์บอร์ดจะหลงตำแหน่งทุกครั้งที่กด F
+   → จดสถานะก่อนวาด (กลุ่มที่เปิด · เมนูย่อยที่เปิด · รายการที่โฟกัส) แล้วคืนให้หลังวาด */
+let _navRestoring = false;
+function navToggleFav(view){
+  if (!view) return;
+  const openGroups = Array.prototype.map.call(document.querySelectorAll('.sb-group-body:not(.sg-closed)'), b => b.id);
+  const fly = document.querySelector('.sb-fly:not(.sg-closed)'), flyId = fly ? fly.id : '';
+  const was = isFav(view);
+  _navRestoring = true;
+  try {
+    toggleFav(view);
+    openGroups.forEach(id => { const b = document.getElementById(id); if (b && b.classList.contains('sg-closed')) _setGroup(b, true); });
+    const f2 = flyId && document.getElementById(flyId);
+    if (f2){
+      toggleSubgroup(flyId, f2.previousElementSibling);
+      const it = f2.querySelector('.sb-action[data-view="' + view + '"]'); if (it) it.focus();
+    }
+  } finally { _navRestoring = false; }
+  const m = findMeta(view);
+  toast((was ? 'เอาออกจากรายการโปรดแล้ว' : 'เพิ่มในรายการโปรดแล้ว') + (m ? ' — ' + m.n + ' ' + m.label : ''));
 }
 function navFocusContent(){
   const m = document.querySelector('main.content'); if (!m) return;
@@ -3600,9 +3700,18 @@ function navFocusContent(){
 (function bindNavKeyboard(){
   document.addEventListener('DOMContentLoaded', function(){
     const sb = document.getElementById('sidebar');
+    const nav = document.getElementById('sb-nav'); if (nav) nav.addEventListener('keydown', navArrowKey);
+    const pop = document.getElementById('user-pop'); if (pop) pop.addEventListener('keydown', navUserMenuKey);
+    const av = document.getElementById('who-avatar');
+    if (av) av.addEventListener('keydown', function(e){
+      if (e.key !== 'ArrowDown' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      const p = document.getElementById('user-pop'); if (p && p.hidden) toggleUserMenu();
+      const first = p && p.querySelector('button'); if (first) first.focus();
+    });
     sb.addEventListener('focusin', function(){ if (_kbNav) expandSidebarNow(); });
     sb.addEventListener('focusout', function(e){
-      if (!_kbNav) return;
+      if (!_kbNav || _navRestoring) return;
       const to = e.relatedTarget;
       const sg = e.target.closest && e.target.closest('.sb-subgroup');   // โฟกัสออกจากกลุ่มย่อยนี้ → ปิดเมนูย่อยของมัน
       if (sg && !(to && sg.contains(to))){
@@ -3729,7 +3838,7 @@ function renderNav(){
           return '<button class="sb-action is-locked" disabled title="'+esc(st.why)+'">' +
             '<span class="sb-action-num">'+it.n+'</span><span>'+esc(it.label)+'</span>' +
             (st.soon ? '<span class="soon-dot"></span>' : '<span class="lock-dot">🔒</span>') + '</button>';
-        return '<button class="sb-action" onclick="gotoView(\''+it.view+'\')" data-view="'+it.view+'">' +
+        return '<button class="sb-action" aria-keyshortcuts="F" onclick="gotoView(\''+it.view+'\')" data-view="'+it.view+'">' +
           '<span class="sb-action-num">'+it.n+'</span><span>'+esc(it.label)+'</span>' +
           '<span class="fav-star" title="เพิ่ม/เอาออกจากรายการโปรด" ' +
             'onclick="event.stopPropagation();toggleFav(\''+it.view+'\')">'+(isFav(it.view)?'★':'☆')+'</span>' +
