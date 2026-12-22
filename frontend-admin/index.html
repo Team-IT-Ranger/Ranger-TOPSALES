@@ -12138,7 +12138,9 @@ async function grnMakeCreditNote(id){
   if (!r.success) { toast(r.message, true); return; }
   toast(r.message);
   printAdjustNoteById(r.creditNoteId, 'credit');
-  listSnapDrop('goodsreturns'); grnCache = []; loadGoodsReturns();
+  listSnapDrop('goodsreturns'); grnCache = [];
+  if (document.querySelector('.view.active')?.id === 'view-adjnotes') { listSnapDrop('adjnotes'); adjCache = []; loadAdjNotes(); }
+  else loadGoodsReturns();
 }
 async function grnCancel(id){
   const why = prompt('ยกเลิกใบรับคืนนี้เพราะอะไร? (ของที่รับเข้าคลังจะถูกหักออกคืน)');
@@ -12787,7 +12789,7 @@ const adjPendingReturns = r => ((r && r.success ? r.data : []) || [])
 
 /** ขั้นเลือกใบรับคืนสินค้า — ของเข้าคลังไปแล้วตอนรับคืน ใบลดหนี้จึงไม่ขยับสต็อกซ้ำ */
 /* ลายนิ้วมือของสิ่งที่ "แสดงอยู่" — ใช้เทียบว่าของสดต่างจากที่แสดงจริงไหม ก่อนจะวาดหน้าต่างทับ */
-const adjSigReturns = r => adjPendingReturns(r).map(g => [g.id, g.amount, g.restockQty, g.scrapQty, g.reason, g.customerName].join(':')).join('|');
+const adjSigReturns = r => ((r && r.success ? r.data : []) || []).map(g => [g.id, g.status, g.creditNoteId, g.amount, g.restockQty, g.scrapQty, g.reason, g.customerName].join(':')).join('|');
 const adjSigInvoices = (kind, r, rg) => ((r && r.data) || []).filter(iv => kind === 'debit' ? iv.status !== 'void' : true)
   .map(iv => [iv.id, iv.total, iv.outstanding, iv.creditedAmount, iv.debitedAmount, iv.status].join(':')).join('|') +
   '#' + (kind === 'credit' ? adjPendingReturns(rg).map(g => g.salesOrderId + g.returnNo).join('|') : '');
@@ -12810,9 +12812,16 @@ async function adjPickReturn(){
   adjRenderPickReturn(f.ret);
 }
 function adjRenderPickReturn(r){
-  const gs = adjPendingReturns(r);
+  /* ★★ แสดงใบรับคืนที่ "มีอยู่ก่อนแล้ว" ด้วย (ผู้ใช้แจ้ง 23 ธ.ค. 2026) — เดิมตัดใบที่ออกใบลดหนี้แล้วทิ้ง
+     คนเลยเข้าใจว่าใบรับคืนหายไป · ใบที่ออกแล้วอยู่ท้ายรายการ บอกเลขใบลดหนี้ และเลือกซ้ำไม่ได้ (พิมพ์ได้อย่างเดียว)
+     ใบที่ยกเลิกใช้ออกใบไม่ได้ จึงไม่อยู่ในตาราง แต่บอกจำนวนไว้ จะได้ทานกับหน้า 1.1.2 ได้ */
+  const all = ((r && r.success ? r.data : []) || []);
+  const gs = all.filter(g => g.status === 'received').sort((a, b) => (a.creditNoteId ? 1 : 0) - (b.creditNoteId ? 1 : 0));
+  const off = all.length - gs.length;
+  const cnNo = id => { const n = adjCache.find(x => x.kind === 'credit' && String(x.id) === String(id)); return n ? n.noteNo : ''; };
   plModal('<h3 id="adj-pick-return">ออกใบลดหนี้ — เลือกใบรับคืนสินค้า</h3>' +
-    '<p class="form-hint">แสดงเฉพาะใบที่รับของแล้วและยังไม่ได้ออกใบลดหนี้ · ' +
+    '<p class="form-hint">ใบรับคืนที่รับของแล้วทุกใบ — ใบที่ออกใบลดหนี้แล้วอยู่ท้ายรายการ ออกซ้ำไม่ได้' +
+      (off ? ' · ใบที่ยกเลิก ' + off + ' ใบไม่แสดง' : '') + ' · ' +
       'ใบลดหนี้จะอ้างใบแจ้งหนี้ของบิลนั้นให้เอง และ<b>ไม่ขยับสต็อกซ้ำ</b> เพราะของเข้าคลังไปแล้วตอนรับคืน</p>' +
     (gs.length ? '<div class="table-wrap"><table><thead><tr><th>เลขที่</th><th>วันที่</th><th>บิลขาย</th>' +
       '<th>ลูกค้า</th><th>เหตุผล</th><th>มูลค่า</th><th>ของดีเข้าคลัง</th><th>ของเสีย</th><th></th></tr></thead><tbody>' +
@@ -12821,9 +12830,12 @@ function adjRenderPickReturn(r){
         '<td class="wrap">'+esc(g.reason)+'</td><td class="mono-data">฿'+bahtPlain(g.amount)+'</td>' +
         '<td class="mono-data">'+(g.restockQty ? '<span class="tag tag-ok">'+g.restockQty+'</span>' : '—')+'</td>' +
         '<td class="mono-data">'+(g.scrapQty ? '<span class="tag tag-warn">'+g.scrapQty+'</span>' : '—')+'</td>' +
-        '<td><button class="btn btn-sm" onclick="adjFromReturn('+g.id+')">เลือก</button></td></tr>').join('') +
+        '<td>' + (g.creditNoteId
+          ? '<span class="tag tag-ok" title="ออกใบลดหนี้แล้ว">' + esc(cnNo(g.creditNoteId) || 'ออกแล้ว') + '</span> ' +
+            '<button class="btn btn-sm" onclick="printAdjustNoteById('+Number(g.creditNoteId)+',\'credit\')">พิมพ์</button>'
+          : '<button class="btn btn-sm" onclick="adjFromReturn('+g.id+')">เลือก</button>') + '</td></tr>').join('') +
       '</tbody></table></div>'
-      : '<p class="form-hint">ยังไม่มีใบรับคืนที่รออยู่ — ถ้าลูกค้าเพิ่งคืนของมา ให้<b>เปิดใบรับคืนใหม่</b>ที่ปุ่มข้างล่าง</p>') +
+      : '<p class="form-hint">ยังไม่มีใบรับคืนสินค้า — ถ้าลูกค้าเพิ่งคืนของมา ให้<b>เปิดใบรับคืนใหม่</b>ที่ปุ่มข้างล่าง</p>') +
     /* ★★ เปิดใบรับคืนใหม่ได้จากตรงนี้เลย (ผู้ใช้สั่ง 24 ต.ค. 2026) — เดิมบอกให้ไปเมนูอื่น
        ซึ่งพอไปถึงก็ต้องกรอกเลขบิลขายเองอีก ทั้งที่คนทำงานถือ **ใบกำกับภาษี** อยู่ในมือ ไม่ใช่เลขบิล */
     '<div class="form-actions"><button class="btn" onclick="openAdjNotePicker(\'credit\')">← ย้อนกลับ</button>' +
