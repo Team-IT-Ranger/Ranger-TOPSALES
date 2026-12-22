@@ -12,11 +12,11 @@
 
 | ส่วน | ไฟล์ | บรรทัด |
 |---|---|---|
-| Backend (Apps Script) | 70 ไฟล์ `.gs` | 23,178 |
-| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 14,890 |
+| Backend (Apps Script) | 71 ไฟล์ `.gs` | 23,386 |
+| แอดมิน (หน้าเว็บ) | `frontend-admin/` | 15,252 |
 | แอปมือถือ (LIFF) | `frontend-mobile/` | 4,635 |
 | ตารางข้อมูล | 78 ชีตกลาง + 16 ชีตต่อตัวแทน |  |
-| Action | 21 มือถือ + 245 แอดมิน |  |
+| Action | 21 มือถือ + 246 แอดมิน |  |
 
 ## B. ไฟล์ backend — ผังพื้นแบบละเอียด
 
@@ -29,7 +29,7 @@
 | `02_helpers.gs` | 553 | SHEET ACCESS LAYER |
 | `03_cache.gs` | 47 | CACHE HELPERS |
 | `04_auth.gs` | 266 | AUTH |
-| `05_router.gs` | 378 | ROUTER |
+| `05_router.gs` | 379 | ROUTER |
 | `06_bootstrap.gs` | 395 | BOOTSTRAP / DASHBOARD (Mobile App) |
 | `07_sales.gs` | 451 | SALES (Mobile App — Cash Van) |
 | `08_stock.gs` | 98 | VAN STOCK (Mobile App) |
@@ -93,6 +93,7 @@
 | `66_bill_money.gs` | 239 | เงินของบิลขาย = ชุดเดียว (19 ธ.ค. 2026 — เจ้าของระบบ: "ระบบขาดตอนเป็นต |
 | `67_bill_file.gs` | 152 | oid && _normBook(r.tenant_id) |
 | `68_backup.gs` | 395 | BACKUP ฐานข้อมูลแยกเวอร์ชัน + นำเข้า UAT (20 ธ.ค. 2026) |
+| `69_admin_home.gs` | 207 | ภาพรวมหน้า Home (กราฟ/อันดับ/สถานะค้าง) — 22 ธ.ค. 2026 |
 | `99_dev_tools.gs` | 478 | DEV TOOLS (Apps Script Editor เท่านั้น) |
 
 ## C. Action ทั้งหมด (ทางเข้าของระบบ)
@@ -189,6 +190,7 @@
 | `getAccountingSettings` | `50_cogs.gs` | accounting:view |  |
 | `getAdminBootstrap` | `32_admin_bootstrap.gs` | — |  |
 | `getAdminDashboard` | `06_bootstrap.gs` | sales_report:view |  |
+| `getAdminHomeInsights` | `69_admin_home.gs` | sales_report:view |  |
 | `getApAging` | `23_accounting.gs` | accounting:view |  |
 | `getArAging` | `23_accounting.gs` | accounting:view |  |
 | `getArCreditNote` | `49_credit_notes.gs` | accounting:view |  |
@@ -625,6 +627,7 @@
 | สคริปต์ | ชนิด | บรรทัด |
 |---|---|---|
 | `.dev/test-address-refs.js` | หน่วย (ไม่ยิงเน็ต) | 148 |
+| `.dev/test-admin-home.js` | หน่วย (ไม่ยิงเน็ต) | 212 |
 | `.dev/test-app-install.js` | หน่วย (ไม่ยิงเน็ต) | 50 |
 | `.dev/test-backup.js` | หน่วย (ไม่ยิงเน็ต) | 298 |
 | `.dev/test-barcode.js` | หน่วย (ไม่ยิงเน็ต) | 111 |

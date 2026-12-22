@@ -73,6 +73,7 @@ function _handleMobileActionCore(lineUserId, action, payload) {
 // ── Admin App (hosted แยกบน GitHub Pages — username/password + token ผ่าน doPost) ──
 var ADMIN_ACTION_MAP = {
   getAdminDashboard:      getAdminDashboard,
+  getAdminHomeInsights:   getAdminHomeInsights,   // กราฟ/อันดับ/สถานะค้างบนหน้า Home (69_admin_home.gs)
   listAdminUsers:        listAdminUsers,
   listRoles:              listRoles,
   createAdminUser:        createAdminUser,

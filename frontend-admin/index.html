@@ -224,6 +224,96 @@
   /* ปุ่มทางลัดมุมขวาหัวแดชบอร์ด (BLITZ RANGER) — สีม่วงเดียวกับแอปมือถือ · สองบรรทัด: ชื่อ + คำอธิบายเล็ก */
   .dash-shortcuts{ flex:none; display:flex; gap:8px; }
   .dash-shortcuts.hidden{ display:none; }
+  /* ═══ ภาพรวมเป็นกราฟบนหน้า Home (22 ธ.ค. 2026) — SVG วาดเอง สีมาจากตัวแปรชุดเดียวกับทั้งแอป ═══
+     ตั้งใจวางไว้ตรงนี้ (ติดกับกฎของแดชบอร์ด) ไม่ต่อท้ายไฟล์ — กิ่งอื่นที่เพิ่ม CSS ท้ายไฟล์จะได้ไม่ชน */
+  .hv-grid{ display:grid; grid-template-columns:minmax(0,1.9fr) minmax(0,1fr); gap:14px; margin:14px 0; --hv-this:var(--blue); --hv-last:#E8962A; }
+  .hv-card{ min-width:0; position:relative; }
+  .hv-rank{ grid-column:1 / -1; }
+  .hv-head{ display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:8px; flex-wrap:wrap; }
+  .hv-head h3{ margin:0 0 2px; }
+  .hv-sub{ font-size:11.5px; color:var(--ink-soft); line-height:1.45; }
+  .hv-stale{ font-size:11px; font-weight:500; color:var(--amber); margin-left:6px; }
+  .hv-tabs{ display:inline-flex; flex-wrap:wrap; gap:4px; }
+  .hv-tabs button{ font:inherit; font-size:12px; font-weight:600; padding:4px 11px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--ink-soft); cursor:pointer; }
+  .hv-tabs button:hover{ border-color:var(--blue); color:var(--blue); }
+  .hv-tabs button[aria-pressed="true"]{ background:var(--blue-soft); border-color:var(--blue); color:var(--blue); }
+  .hv-tabs button:focus-visible, .hv-leg:focus-visible, .hv-link:focus-visible{ outline:2px solid var(--blue); outline-offset:1px; }
+  .hv-total{ display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; margin:2px 0 4px; }
+  .hv-big{ font-family:'IBM Plex Mono'; font-size:22px; font-weight:700; letter-spacing:-.01em; }
+  .hv-pill{ display:inline-flex; align-items:center; gap:3px; font-size:11.5px; font-weight:700; padding:1px 8px; border-radius:999px; white-space:nowrap; }
+  .hv-pill.up{ color:var(--green); background:var(--green-soft); }
+  .hv-pill.down{ color:var(--red); background:var(--red-soft); }
+  .hv-pill.flat{ color:var(--ink-soft); background:var(--grey-soft); font-weight:600; }
+  .hv-legend{ display:flex; gap:14px; font-size:11.5px; color:var(--ink-soft); margin:0 0 4px; }
+  .hv-key{ display:inline-flex; align-items:center; gap:5px; }
+  .sw{ display:inline-block; vertical-align:middle; }
+  .sw.bar{ width:10px; height:10px; border-radius:3px; background:var(--hv-this); }
+  .sw.line{ width:14px; height:0; border-top:2.5px solid var(--hv-last); }
+  .hv-chart{ position:relative; width:100%; min-height:236px; }
+  .hv-chart svg{ display:block; max-width:100%; touch-action:pan-y; }
+  .hv-chart text{ font-size:10.5px; fill:var(--ink-faint); font-family:inherit; }
+  .hv-chart text.now{ fill:var(--ink); font-weight:700; }
+  .hv-chart text.hv-none{ fill:var(--ink-faint); font-size:12.5px; }
+  .hv-chart .hv-gl{ stroke:var(--border-faint); stroke-width:1; }
+  .hv-chart .hv-gl.zero{ stroke:var(--border); }
+  .hv-bar{ fill:var(--hv-this); fill-opacity:.82; }
+  .hv-bar.now{ fill-opacity:1; }
+  .hv-area{ fill:var(--hv-this); fill-opacity:.12; }
+  .hv-this-line{ fill:none; stroke:var(--hv-this); stroke-width:2.2; stroke-linejoin:round; stroke-linecap:round; }
+  .hv-dot{ fill:var(--surface); stroke:var(--hv-this); stroke-width:2.2; }
+  .hv-last-line{ fill:none; stroke:var(--hv-last); stroke-width:1.9; stroke-linejoin:round; stroke-linecap:round; }
+  .hv-last-dot{ fill:var(--hv-last); }
+  .hv-guide{ stroke:var(--ink-faint); stroke-width:1; stroke-dasharray:3 3; }
+  .hv-tip{ position:absolute; z-index:5; pointer-events:none; background:var(--ink); color:#fff; border-radius:8px; padding:7px 10px; font-size:11.5px; line-height:1.6; white-space:nowrap; box-shadow:var(--shadow-md); }
+  .hv-tip b{ display:block; margin-bottom:1px; }
+  .hv-tip .sw{ margin-right:5px; }
+  .hv-tip .sw.bar{ background:#8FB3FF; } .hv-tip .sw.line{ border-top-color:#F6B661; }
+  .hv-empty{ color:var(--ink-soft); font-size:12.5px; padding:18px 4px; }
+  .hv-warn{ margin-top:8px; font-size:11.5px; color:var(--amber); }
+  .hv-sr{ position:absolute !important; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+  .hv-donut{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .hv-donut svg{ flex:none; }
+  .hv-ring-empty{ fill:none; stroke:var(--grey-soft); stroke-width:16; }
+  .hv-d-n{ font-family:'IBM Plex Mono'; font-size:26px; font-weight:700; fill:var(--ink); }
+  .hv-d-l{ font-size:11px; fill:var(--ink-soft); }
+  .hv-legs{ flex:1 1 150px; min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .hv-leg{ font:inherit; text-align:left; display:grid; grid-template-columns:10px minmax(0,1fr) auto; column-gap:8px; align-items:center; width:100%; padding:5px 6px; border:0; background:none; border-radius:8px; cursor:pointer; color:var(--ink); }
+  .hv-leg:hover{ background:var(--surface-2); }
+  .hv-leg i{ width:10px; height:10px; border-radius:50%; grid-row:1 / span 2; }
+  .hv-leg-l{ font-size:12.5px; font-weight:600; }
+  .hv-leg-n{ font-size:12.5px; font-weight:700; text-align:right; font-family:'IBM Plex Mono'; }
+  .hv-leg-v{ grid-column:2 / span 2; font-size:11px; color:var(--ink-soft); }
+  .hv-foot{ margin-top:8px; font-size:12px; color:var(--ink-soft); border-top:1px solid var(--border-faint); padding-top:8px; }
+  .hv-rows{ display:flex; flex-direction:column; }
+  .hv-row{ display:grid; grid-template-columns:22px minmax(0,1.35fr) minmax(0,1.6fr) 104px 42px; column-gap:10px; align-items:center; padding:6px 0; border-top:1px solid var(--border-faint); font-size:12.5px; }
+  .hv-row:first-child{ border-top:0; }
+  button.hv-row{ font:inherit; font-size:12.5px; width:100%; text-align:left; background:none; border-left:0; border-right:0; border-bottom:0; color:var(--ink); cursor:pointer; border-radius:6px; }
+  button.hv-row:hover{ background:var(--surface-2); }
+  .hv-n{ color:var(--ink-faint); font-weight:700; text-align:center; }
+  .hv-lab{ min-width:0; display:flex; align-items:center; gap:6px; }
+  .hv-name{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; font-weight:600; }
+  .hv-track{ height:10px; border-radius:6px; background:var(--grey-soft); overflow:hidden; }
+  .hv-fill{ display:block; height:100%; border-radius:6px; background:linear-gradient(90deg,var(--blue),#6C9BF5); }
+  .hv-fill.neg{ background:var(--red); }
+  .hv-val{ font-family:'IBM Plex Mono'; font-weight:600; text-align:right; }
+  .hv-val.neg{ color:var(--red); }
+  .hv-share{ color:var(--ink-soft); text-align:right; font-size:11.5px; }
+  .hv-pill.up, .hv-pill.down{ line-height:1.5; }
+  .hv-row .hv-pill{ font-size:10.5px; padding:0 6px; flex:none; }
+  .hv-delta{ margin-top:5px; display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; font-size:11px; }
+  .hv-delta-t{ font-size:10.5px; opacity:.8; }
+  body.density-compact .hv-row{ padding:4px 0; }
+  body.density-compact .hv-big{ font-size:19px; }
+  @media (max-width:1000px){ .hv-grid{ grid-template-columns:minmax(0,1fr); } }
+  @media (max-width:640px){
+    .hv-row{ grid-template-columns:20px minmax(0,1fr) 92px 36px; }
+    .hv-row .hv-track{ grid-column:2 / span 3; grid-row:2; }
+    /* จอแคบ: ป้ายเทียบเดือนก่อนลงบรรทัดล่างชื่อ — ไม่งั้นแย่งที่ชื่อจนเหลือแค่ "1…" */
+    .hv-lab{ flex-direction:column; align-items:flex-start; gap:2px; }
+    .hv-name{ max-width:100%; }
+    .hv-big{ font-size:18px; }
+  }
+  @media (prefers-reduced-motion:reduce){ .hv-tabs button, .hv-leg{ transition:none; } }
   .btn.btn-blitz{ height:auto; padding:7px 16px; display:flex; flex-direction:column; align-items:flex-start; gap:1px; line-height:1.25; font-weight:700; color:#fff; border-color:#4A2FD0; background:linear-gradient(135deg,#4A2FD0,#6D4AFF); }
   .btn.btn-blitz:hover{ filter:brightness(1.08); }
   .btn.btn-blitz small{ font-weight:400; font-size:11px; opacity:.85; }
@@ -1360,6 +1450,12 @@ main.content:focus{ outline:none; }
           <!-- ★ แถวที่สอง: ยอดขายเดือนนี้ นับเฉพาะบิล "จัดส่งสำเร็จ" (เจ้าของระบบสั่ง 17 ต.ค. 2026)
                ใบแรกเป็นยอดรวมทั้งเดือน ใบถัดไปแยกตามพนักงานขาย · กดใบไหนก็ไปหน้ารายงานที่กรองไว้ให้แล้ว -->
           <div class="kpi-row kpi-chips" id="so-month-cards"></div>
+          <!-- ★ ภาพรวมเป็นกราฟ (22 ธ.ค. 2026) — เนื้อในวาดโดย loadHomeInsights() จาก action getAdminHomeInsights · ตอนรอใช้วงแหวนมาตรฐาน -->
+          <div class="hv-grid" id="home-visuals">
+            <div class="panel hv-card" id="hv-daily"><div class="tnk-wait" style="min-height:200px"><div data-tnk-spin="48"></div><span class="tnk-cap">กำลังโหลดกราฟ…</span></div></div>
+            <div class="panel hv-card" id="hv-pending"><div class="tnk-wait" style="min-height:200px"><div data-tnk-spin="48"></div><span class="tnk-cap">กำลังโหลด…</span></div></div>
+            <div class="panel hv-card hv-rank" id="hv-rank"><div class="tnk-wait" style="min-height:160px"><div data-tnk-spin="48"></div><span class="tnk-cap">กำลังโหลดอันดับ…</span></div></div>
+          </div>
           <div class="two-col">
             <div class="panel"><h3 id="dash-panel1-title">รายการล่าสุด</h3><div id="dash-panel1"></div></div>
             <div class="panel"><h3 id="dash-panel2-title">สรุป</h3><div id="dash-panel2"></div></div>
@@ -4177,6 +4273,7 @@ async function loadDashboard(){
      ไม่ได้มากับ bootstrap ถ้าวางไว้หลัง return มันจะไม่ถูกโหลดเลยตอนเปิดแอปครั้งแรก
      ★ ไม่ await — ปล่อยให้วิ่งขนานไปกับแดชบอร์ด (คำขอขนานราคาเท่าคำขอเดียว · CLAUDE.md ข้อ 7) */
   loadSoMonthCards();
+  loadHomeInsights();           // กราฟ/อันดับ/โดนัท — ยิงขนานกัน ราคาเท่าคำขอเดียว (ข้อ 7) · ไม่ await
   if (BOOT_IN_FLIGHT || Date.now() - DASH_FRESH_TS < 30000) return;   // มากับ getAdminBootstrap อยู่แล้ว   // เพิ่งได้มากับ getAdminBootstrap ไม่ต้องยิงซ้ำ
   const snap = snapLoad();
   if (snap && snap.data && snap.data.dashboard) renderDashboard(snap.data.dashboard, true);
@@ -5358,8 +5455,8 @@ async function loadSoMonthCards(){
   }
   SO_MONTH = { month: m, data: r };
   // ใช้โครงเดียวกับ kpiLink() ทุกประการ ต่างแค่ onclick ที่ส่งเงื่อนไขของการ์ดใบนั้นไปด้วย
-  const card = (cls, lbl, val, sub, onclick) =>
-    '<button type="button" class="kpi kpi-link ' + cls + '" style="text-align:left;font:inherit" ' +
+  const card = (cls, lbl, val, sub, onclick, key) =>
+    '<button type="button" class="kpi kpi-link ' + cls + '"' + (key != null ? ' data-key="' + esc(key) + '"' : '') + ' style="text-align:left;font:inherit" ' +
       'onclick="' + onclick + '" title="กดเพื่อดูรายงานยอดขายตามเงื่อนไขนี้">' +
       '<div class="lbl">' + esc(lbl) + '</div>' +
       '<div class="kpi-face"><div class="val">฿' + baht(val) + '</div>' +
@@ -5373,12 +5470,277 @@ async function loadSoMonthCards(){
        ★ ไม่มียอดรวมภาษีให้ดูแล้ว — รายงานการขายไม่ดู VAT (เจ้าของระบบสั่ง) */
     card('k-sales kpi-total', 'ยอดขายก่อนภาษี ' + mLabel + ' (ตามใบกำกับภาษี หักใบลดหนี้แล้ว)',
       r.totalRevenue, r.totalBills + ' ใบ',
-      "openSalesReport('')") +
+      "openSalesReport('')", '__total') +
     /* ★ ใบรายคนใช้ชุดสีลำดับ (k-s1..k-s6) — สีตรงนี้มีหน้าที่ "แยกคน" ไม่ได้บอกประเภทข้อมูล
        วนซ้ำเมื่อเกิน 6 คน · เรียงตามยอดขายเสมอ คนเดิมจึงมักได้สีเดิมตราบที่อันดับไม่สลับ */
     (r.data || []).map((x, i) => card('k-s' + (i % 6 + 1), x.label + ' — ยอดขายก่อนภาษี', x.revenue, x.bills + ' ใบ',
-      "openSalesReport('" + plVal(x.saleBy).replace(/'/g, "\\'") + "')")).join('') +
+      "openSalesReport('" + plVal(x.saleBy).replace(/'/g, "\\'") + "')", String(x.saleBy))).join('') +
     (!(r.data || []).length ? '<div class="form-hint" style="padding:6px 2px">เดือนนี้ยังไม่มีบิลที่ออกใบกำกับภาษี</div>' : '');
+  paintMonthDeltas();      // ป้ายเทียบเดือนก่อน — การ์ดเพิ่งถูกวาดใหม่ ป้ายเก่าหายไปแล้ว ต้องทาซ้ำ (ข้อมูลอาจมาถึงก่อนการ์ดแล้ว)
+}
+
+/* ══════════ ภาพรวมเป็นกราฟบนหน้า Home (22 ธ.ค. 2026) ══════════
+   เจ้าของระบบ: หน้า Home มีแต่ตัวเลขของวันนี้ ไม่มีภาพแนวโน้ม → กราฟรายวันเทียบเดือนก่อน · โดนัทใบสั่งขายค้าง ·
+   อันดับ (สินค้า/กลุ่มสินค้า/ร้านค้า/พนักงานขาย/ตัวแทน) · ป้ายเทียบเดือนก่อนบนการ์ดยอดขายเดือนนี้
+   ★ ข้อมูลมาจาก action เดียว `getAdminHomeInsights` (69_admin_home.gs) — ยอดขายใช้ฐานเดียวกับรายงาน 1.8:
+     ออกใบกำกับภาษีแล้ว · หักใบลดหนี้ · **ก่อนภาษี** · ฝั่งบริษัทเพิ่ม "ยอดใบสั่งขายรวมทุกตัวแทน" (คนละนิยาม — ต้องเขียนกำกับบนกราฟ)
+   ★ วาดเป็น SVG เอง ไม่พึ่งไลบรารีกราฟ (หน้านี้ไม่โหลดอะไรภายนอก) — กว้างตามพื้นที่จริงตอนวาด วาดใหม่เมื่อขนาดเปลี่ยน
+   ★ snapshot ก่อนเสมอ (listSnap) · ล้มเหลวต้อง "บอก" ห้ามล้างทิ้งเงียบๆ (บทเรียนเดียวกับการ์ดยอดขายเดือนนี้) */
+let HOME_INS = null, HOME_INS_KEY = '', HOME_INS_STALE = false, HOME_INS_ERR = '';
+let HV_MODE = 'daily', HV_RANK = 'product', HV_DRAW_W = 0, HV_RO = null;
+const HV_MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const HV_PENDING_COLORS = { confirmed:'#8FA3C4', accepted:'#2B63D9', ready_to_ship:'#D79A2B', delivering:'#6245C9' };   // โทนเดียวกับหัวคอลัมน์กระดานบิลขาย
+const HV_RANKS = [
+  { k:'product',  label:'สินค้า' }, { k:'group', label:'กลุ่มสินค้า' }, { k:'customer', label:'ร้านค้า' },
+  { k:'staff',    label:'พนักงานขาย' }, { k:'tenant', label:'ตัวแทน', ownerOnly:true }
+];
+const hvEl = id => document.getElementById(id);
+const hvMoney = n => (Number(n) < 0 ? '−' : '') + '฿' + Math.abs(Math.round(Number(n) || 0)).toLocaleString('th-TH');
+function hvCompact(n){
+  const a = Math.abs(n), s = n < 0 ? '−' : '';
+  if (a >= 1e6) return s + (+(a / 1e6).toFixed(a >= 1e7 ? 0 : 1)) + 'M';
+  if (a >= 1e3) return s + (+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)) + 'k';
+  return s + Math.round(a);
+}
+function hvNiceStep(raw){
+  if (!(raw > 0)) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+}
+/* วันที่เป็นสตริง yyyy-MM-dd ล้วน — ไม่ผ่าน Date/toISOString (แปลงเป็น UTC แล้ววันเลื่อน — บทเรียนเดียวกับ monthRange) */
+const hvMonthName = ymd => HV_MONTHS[parseInt(ymd.substr(5, 2), 10) - 1];
+const hvRangeLabel = (from, to) => parseInt(from.substr(8, 2), 10) + '–' + parseInt(to.substr(8, 2), 10) + ' ' + hvMonthName(to);
+/* ป้ายเทียบเดือนก่อน — pct เป็น null = เดือนก่อนไม่มียอดให้เทียบ (ไม่ใช่ +∞%) · ลูกศรเป็นของตกแต่ง ความหมายอยู่ในข้อความที่โปรแกรมอ่านหน้าจออ่าน */
+function hvPill(pct, why, sm){
+  const t = why ? ' title="' + esc(why) + '"' : '';
+  if (pct == null) return sm ? '<span class="hv-pill flat"' + t + '><span aria-hidden="true">–</span><span class="hv-sr">เดือนก่อนไม่มียอดให้เทียบ</span></span>'
+    : '<span class="hv-pill flat"' + t + '>ไม่มีเดือนก่อนให้เทียบ</span>';
+  const up = pct > 0.05, down = pct < -0.05;
+  const a = Math.abs(pct), txt = (sm && a >= 10 ? a.toFixed(0) : a.toFixed(1)) + '%';
+  return '<span class="hv-pill ' + (up ? 'up' : down ? 'down' : 'flat') + '"' + t + '><span aria-hidden="true">' + (up ? '▲' : down ? '▼' : '●') + '</span> ' + txt +
+    '<span class="hv-sr"> ' + (up ? 'เพิ่มขึ้น' : down ? 'ลดลง' : 'เท่าเดิม') + ' เทียบช่วงเดียวกันของเดือนก่อน</span></span>';
+}
+
+async function loadHomeInsights(){
+  if (!hvEl('home-visuals')) return;
+  const key = snapKey();
+  if (HOME_INS && HOME_INS_KEY !== key) HOME_INS = null;                  // สลับบริษัท/ตัวแทน: ของเก่าเป็นของสมุดอื่น ห้ามวาด
+  if (!HOME_INS) {
+    const s = listSnapLoad('homeins');
+    if (s && s[0] && s[0].success) { HOME_INS = s[0]; HOME_INS_KEY = key; HOME_INS_STALE = true; HOME_INS_ERR = ''; renderHomeVisuals(); paintMonthDeltas(); }
+  }
+  const r = await callApi('getAdminHomeInsights', {}, { quiet: true });
+  if (key !== snapKey()) return;                                           // ระหว่างรอ ผู้ใช้สลับสมุดไปแล้ว
+  if (!r || !r.success) { hvFail((r && r.message) || 'ไม่ได้รับคำตอบจากเซิร์ฟเวอร์'); return; }
+  HOME_INS = r; HOME_INS_KEY = key; HOME_INS_STALE = false; HOME_INS_ERR = '';
+  renderHomeVisuals(); paintMonthDeltas();
+  listSnapSave('homeins', [r]);
+}
+function hvFail(msg){
+  if (HOME_INS) { HOME_INS_STALE = true; HOME_INS_ERR = msg; renderHomeVisuals(); return; }   // มีของที่จำไว้ให้อ่านอยู่ → คงไว้ แต่บอกว่าอัปเดตไม่ได้
+  ['hv-daily', 'hv-pending', 'hv-rank'].forEach(id => { const b = hvEl(id); if (b) b.innerHTML = '<div class="hv-empty">ยังดูภาพรวมนี้ไม่ได้: ' + esc(msg) + '</div>'; });
+}
+function renderHomeVisuals(){
+  if (!HOME_INS) return;
+  [['hv-daily', hvDaily], ['hv-pending', hvPending], ['hv-rank', hvRank]].forEach(x => {
+    try { x[1](); } catch (e) { const b = hvEl(x[0]); if (b) b.innerHTML = '<div class="hv-empty">แสดงภาพนี้ไม่สำเร็จ: ' + esc(e.message) + '</div>'; }
+  });
+}
+const hvStaleNote = () => HOME_INS_STALE
+  ? '<span class="hv-stale">' + (HOME_INS_ERR ? 'อัปเดตไม่ได้ (' + esc(HOME_INS_ERR) + ') — แสดงข้อมูลที่จำไว้' : 'กำลังอัปเดต…') + '</span>' : '';
+
+/* กราฟรายวัน: ฝั่งบริษัทใช้ยอดใบสั่งขายรวมทุกตัวแทน (ชีตกลาง) · ฝั่งตัวแทนใช้ยอดตามใบกำกับของสมุดตัวเอง */
+function hvSeries(){
+  const r = HOME_INS, own = r.scope === 'owner' && r.allTenants;
+  return { daily: own ? r.allTenants.daily : r.daily, month: own ? r.allTenants.month : r.month, basis: own ? 'order' : 'invoice' };
+}
+function hvSetMode(m){ HV_MODE = m; if (HOME_INS) hvDaily(); }
+function hvSetRank(k){ HV_RANK = k; if (HOME_INS) hvRank(); }
+
+function hvDaily(){
+  const box = hvEl('hv-daily'); if (!box) return;
+  const r = HOME_INS, s = hvSeries(), m = s.month, d = s.daily;
+  const sub = s.basis === 'order'
+    ? 'ยอดใบสั่งขายก่อนภาษี · รวมทุกตัวแทน (ยังไม่ใช่ยอดตามใบกำกับ — เลขเดียวกับการ์ด "ยอดใบสั่งขายวันนี้")'
+    : 'ตามใบกำกับภาษี · ก่อนภาษี · หักใบลดหนี้แล้ว · ' + (r.scope === 'owner' ? 'สมุดขายตรงของ ' : '') + currentBookName();
+  const cmp = hvRangeLabel(r.ranges.lastFrom, r.ranges.compareTo);
+  const rows = [];
+  for (let i = 0; i < Math.max(d.thisDays, d.lastDays); i++)
+    rows.push('<tr><td>' + (i + 1) + '</td><td>' + (i < d.today ? baht(d.thisMonth[i]) : '-') + '</td><td>' + (i < d.lastDays ? baht(d.lastMonth[i]) : '-') + '</td></tr>');
+  box.innerHTML =
+    '<div class="hv-head"><div><h3>ยอดขายรายวัน ' + hvStaleNote() + '</h3><div class="hv-sub">' + esc(sub) + '</div></div>' +
+      '<div class="hv-tabs" role="group" aria-label="รูปแบบกราฟ">' +
+        '<button type="button" aria-pressed="' + (HV_MODE === 'daily') + '" onclick="hvSetMode(\'daily\')">รายวัน</button>' +
+        '<button type="button" aria-pressed="' + (HV_MODE === 'cum') + '" onclick="hvSetMode(\'cum\')">สะสม</button></div></div>' +
+    '<div class="hv-total"><span class="hv-big">฿' + baht(m.total) + '</span>' +
+      hvPill(m.pct, 'เทียบช่วงเดียวกันของเดือนก่อน (' + cmp + '): ฿' + baht(m.prevSame)) +
+      '<span class="hv-sub">เดือนนี้ ' + esc(hvRangeLabel(m.from, m.to)) + ' · เทียบ ' + esc(cmp) + ' ฿' + baht(m.prevSame) + '</span></div>' +
+    '<div class="hv-legend"><span class="hv-key"><i class="sw bar"></i>เดือนนี้</span><span class="hv-key"><i class="sw line"></i>เดือนก่อน</span></div>' +
+    '<div class="hv-chart" id="hv-daily-chart"></div>' +
+    '<table class="hv-sr"><caption>ยอดขายรายวัน เดือนนี้เทียบเดือนก่อน (บาท)</caption><thead><tr><th>วันที่</th><th>เดือนนี้</th><th>เดือนก่อน</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
+  hvDrawDaily();
+  if (!HV_RO && window.ResizeObserver) {
+    HV_RO = new ResizeObserver(() => { const h = hvEl('hv-daily-chart'); if (h && Math.abs(h.clientWidth - HV_DRAW_W) > 2) hvDrawDaily(); });
+    HV_RO.observe(box);
+  }
+}
+
+function hvDrawDaily(){
+  const host = hvEl('hv-daily-chart'); if (!host || !HOME_INS) return;
+  const w = Math.floor(host.clientWidth); if (w < 120) return;              // หน้ายังถูกซ่อนอยู่ — ResizeObserver จะเรียกอีกครั้งตอนโผล่
+  HV_DRAW_W = w;
+  const s = hvSeries(), d = s.daily, cum = HV_MODE === 'cum', R = HOME_INS.ranges;
+  const today = Math.min(d.today, d.thisDays);
+  const rawA = d.thisMonth.slice(0, today), rawB = d.lastMonth.slice();
+  let A = rawA, B = rawB;
+  if (cum) { let t = 0; A = rawA.map(v => (t += v)); t = 0; B = rawB.map(v => (t += v)); }
+  const H = 236, ml = 46, mr = 8, mt = 12, mb = 24, n = Math.max(d.thisDays, d.lastDays);
+  const iw = w - ml - mr, ih = H - mt - mb, slot = iw / n;
+  const all = A.concat(B);
+  const lo = Math.min(0, Math.min.apply(null, all)); let hi = Math.max(0, Math.max.apply(null, all));
+  if (hi === lo) hi = lo + 1;
+  const step = hvNiceStep((hi - lo) / 4), top = Math.ceil(hi / step) * step, bot = Math.floor(lo / step) * step;
+  const y = v => mt + ih * (top - v) / (top - bot), x0 = i => ml + slot * (i + 0.5);
+  const empty = !rawA.some(v => v) && !rawB.some(v => v);
+  let g = '', i;
+  const ticks = Math.round((top - bot) / step);
+  for (i = 0; i <= ticks; i++) {
+    const v = bot + i * step, yy = y(v).toFixed(1);
+    g += '<line x1="' + ml + '" x2="' + (w - mr) + '" y1="' + yy + '" y2="' + yy + '" class="hv-gl' + (v === 0 ? ' zero' : '') + '"/>' +
+         '<text x="' + (ml - 6) + '" y="' + (+yy + 3.5) + '" text-anchor="end">' + hvCompact(v) + '</text>';
+  }
+  const dayLbl = [1, 5, 10, 15, 20, 25, 30];
+  if (n - 30 >= 1) dayLbl.push(n);
+  dayLbl.forEach(dd => { if (dd <= n) g += '<text x="' + x0(dd - 1).toFixed(1) + '" y="' + (H - 7) + '" text-anchor="middle"' + (dd === today ? ' class="now"' : '') + '>' + dd + '</text>'; });
+  if (cum) {
+    const pts = A.map((v, k) => x0(k).toFixed(1) + ',' + y(v).toFixed(1));
+    if (pts.length) g += '<path class="hv-area" d="M' + x0(0).toFixed(1) + ',' + y(0).toFixed(1) + ' L' + pts.join(' L') + ' L' + x0(A.length - 1).toFixed(1) + ',' + y(0).toFixed(1) + ' Z"/>' +
+      '<polyline class="hv-this-line" points="' + pts.join(' ') + '"/><circle class="hv-dot" cx="' + x0(A.length - 1).toFixed(1) + '" cy="' + y(A[A.length - 1]).toFixed(1) + '" r="3.6"/>';
+  } else {
+    const bw = Math.max(2, Math.min(26, slot * 0.62)), y0 = y(0);
+    for (i = 0; i < A.length; i++) {
+      const v = A[i]; if (!v) continue;
+      const yv = y(v);
+      g += '<rect class="hv-bar' + (i === today - 1 ? ' now' : '') + '" x="' + (ml + slot * i + (slot - bw) / 2).toFixed(1) + '" y="' + Math.min(y0, yv).toFixed(1) +
+        '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, Math.abs(y0 - yv)).toFixed(1) + '" rx="' + Math.min(3, bw / 2).toFixed(1) + '"/>';
+    }
+  }
+  const lp = B.map((v, k) => x0(k).toFixed(1) + ',' + y(v).toFixed(1)).join(' ');
+  g += '<polyline class="hv-last-line" points="' + lp + '"/>';
+  if (!cum && slot > 9) g += B.map((v, k) => '<circle class="hv-last-dot" cx="' + x0(k).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="1.8"/>').join('');
+  if (empty) g += '<text x="' + (ml + iw / 2) + '" y="' + (mt + ih / 2) + '" text-anchor="middle" class="hv-none">ยังไม่มียอดขายในช่วงนี้</text>';
+  g += '<line id="hv-guide" class="hv-guide" x1="0" x2="0" y1="' + mt + '" y2="' + (mt + ih) + '" style="display:none"/>';
+  const tot = rawA.reduce((a, b) => a + b, 0);
+  host.innerHTML = '<svg width="' + w + '" height="' + H + '" viewBox="0 0 ' + w + ' ' + H + '" role="img" aria-label="กราฟ' + (cum ? 'สะสม' : 'แท่ง') +
+    'ยอดขายเดือนนี้เทียบเดือนก่อน เดือนนี้รวม ' + baht(tot) + ' บาท ตัวเลขรายวันอยู่ในตารางด้านล่าง">' + g + '</svg><div class="hv-tip" hidden></div>';
+
+  const tip = host.querySelector('.hv-tip'), guide = host.querySelector('#hv-guide');
+  const hide = () => { tip.hidden = true; guide.style.display = 'none'; };
+  const show = e => {
+    const bx = host.getBoundingClientRect(), idx = Math.floor((e.clientX - bx.left - ml) / slot);
+    if (idx < 0 || idx >= n) { hide(); return; }
+    const cx = x0(idx);
+    guide.setAttribute('x1', cx); guide.setAttribute('x2', cx); guide.style.display = '';
+    const dn = idx + 1;
+    /* ★ เดือนก่อนอาจสั้นกว่า (30/28 วัน) — วันที่ไม่มีอยู่จริงห้ามโผล่เป็น "31 พ.ย." */
+    let h = '<b>' + (cum ? 'สะสมถึง ' : '') + dn + ' ' + hvMonthName(R.thisFrom) + (idx < d.lastDays ? ' / ' + dn + ' ' + hvMonthName(R.lastFrom) : '') + '</b>';
+    h += '<div><i class="sw bar"></i>เดือนนี้ ' + (idx < today ? '฿' + baht(A[idx]) : '—') + '</div>';
+    h += '<div><i class="sw line"></i>เดือนก่อน ' + (idx < d.lastDays ? '฿' + baht(B[idx]) : '—') + '</div>';
+    tip.innerHTML = h; tip.hidden = false;
+    const tw = tip.offsetWidth;
+    tip.style.left = Math.max(2, Math.min(w - tw - 2, cx + 12 + tw > w ? cx - tw - 12 : cx + 12)).toFixed(0) + 'px';
+    tip.style.top = (mt + 4) + 'px';
+  };
+  host.onpointermove = show; host.onpointerdown = show; host.onpointerleave = hide;
+}
+
+function hvPending(){
+  const box = hvEl('hv-pending'); if (!box) return;
+  const p = HOME_INS.pending, owner = HOME_INS.scope === 'owner';
+  const head = '<div class="hv-head"><div><h3>ใบสั่งขายที่ค้างอยู่</h3><div class="hv-sub">ยังต้องดำเนินการต่อ · ยอดก่อนภาษี · ' +
+    esc((owner ? 'สมุดขายตรงของ ' : '') + currentBookName()) + '</div></div></div>';
+  if (!p) { box.innerHTML = head + '<div class="hv-empty">อ่านสถานะใบสั่งขายค้างไม่สำเร็จ</div>'; return; }
+  const R = 50, C = 2 * Math.PI * R, gap = p.total > 1 ? 2.4 : 0;
+  let off = 0, segs = '';
+  if (!p.total) segs = '<circle class="hv-ring-empty" cx="64" cy="64" r="' + R + '"/>';
+  p.rows.forEach(r => {
+    if (!r.count) return;
+    const len = C * r.count / p.total, vis = Math.max(0.5, len - gap);
+    segs += '<circle cx="64" cy="64" r="' + R + '" fill="none" stroke="' + (HV_PENDING_COLORS[r.status] || '#999') + '" stroke-width="16" stroke-dasharray="' +
+      vis.toFixed(2) + ' ' + (C - vis).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 64 64)"/>';
+    off += len;
+  });
+  const legend = p.rows.map(r =>
+    '<button type="button" class="hv-leg" onclick="hvGoStatus(\'' + r.status + '\')" title="ไปดูใบสั่งขายสถานะ ' + esc(r.label) + '">' +
+      '<i style="background:' + (HV_PENDING_COLORS[r.status] || '#999') + '"></i><span class="hv-leg-l">' + esc(r.label) + '</span>' +
+      '<span class="hv-leg-n">' + r.count + ' ใบ</span><span class="hv-leg-v">' + hvMoney(r.value) + '</span></button>').join('');
+  box.innerHTML = head + '<div class="hv-donut"><svg width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="ใบสั่งขายค้าง ' + p.total + ' ใบ">' + segs +
+    '<text x="64" y="62" text-anchor="middle" class="hv-d-n">' + p.total + '</text><text x="64" y="80" text-anchor="middle" class="hv-d-l">ใบค้าง</text></svg>' +
+    '<div class="hv-legs">' + legend + '</div></div>' +
+    '<div class="hv-foot">รวมก่อนภาษี <b>' + hvMoney(p.value) + '</b>' + (p.total ? '' : ' · ไม่มีงานค้าง 🎉') + '</div>';
+}
+function hvGoStatus(key){
+  gotoView('salesorders');
+  const sel = hvEl('so-filter-status');
+  if (sel) { sel.value = key; if (typeof renderSalesOrders === 'function') renderSalesOrders(); }
+}
+
+function hvRank(){
+  const box = hvEl('hv-rank'); if (!box) return;
+  const r = HOME_INS, owner = r.scope === 'owner';
+  const tabs = HV_RANKS.filter(t => !t.ownerOnly || (owner && r.allTenants));
+  if (!tabs.some(t => t.k === HV_RANK)) HV_RANK = 'product';
+  let rows, total, cap;
+  if (HV_RANK === 'tenant') {
+    rows = r.allTenants.tenants.rows; total = r.allTenants.tenants.total;
+    cap = 'เดือนนี้ · ยอดใบสั่งขายก่อนภาษี รวมทุกตัวแทน (ไม่ใช่ยอดตามใบกำกับ)';
+  } else {
+    const src = r.ranks[HV_RANK]; rows = src.rows.slice(0, 8); total = src.total;
+    cap = 'เดือนนี้ · ยอดขายก่อนภาษีตามใบกำกับ หักใบลดหนี้ · ' + (owner ? 'สมุดขายตรงของ ' : '') + currentBookName();
+  }
+  const max = Math.max(1, ...rows.map(x => x.revenue));
+  const cmp = hvRangeLabel(r.ranges.lastFrom, r.ranges.compareTo);
+  const body = rows.length ? rows.map((x, i) => {
+    const attrs = HV_RANK === 'staff' ? ' data-hv-staff="' + esc(x.saleBy) + '"' : HV_RANK === 'customer' && x.customerId ? ' data-hv-cust="' + esc(x.customerId) + '"' : '';
+    const tag = attrs ? 'button type="button" class="hv-row hv-link"' + attrs : 'div class="hv-row"';
+    const share = total > 0 ? Math.max(0, x.revenue) / total * 100 : 0;
+    return '<' + tag + '><span class="hv-n">' + (i + 1) + '</span>' +
+      '<span class="hv-lab" title="' + esc(x.label) + '"><span class="hv-name">' + esc(x.label) + '</span>' +
+        (x.pct !== undefined ? hvPill(x.pct, 'เทียบช่วงเดียวกันของเดือนก่อน (' + cmp + '): ฿' + baht(x.prevRevenue), true) : '') + '</span>' +
+      '<span class="hv-track"><span class="hv-fill' + (x.revenue < 0 ? ' neg' : '') + '" style="width:' + (x.revenue > 0 ? Math.max(2, x.revenue / max * 100) : 0).toFixed(1) + '%"></span></span>' +
+      '<span class="hv-val' + (x.revenue < 0 ? ' neg' : '') + '">' + hvMoney(x.revenue) + '</span><span class="hv-share">' + share.toFixed(share < 10 ? 1 : 0) + '%</span>' +
+      '</' + tag.split(' ')[0] + '>';
+  }).join('') : '<div class="hv-empty">ยังไม่มียอดขายในเดือนนี้</div>';
+  box.innerHTML =
+    '<div class="hv-head"><div><h3>อันดับยอดขาย ' + hvStaleNote() + '</h3><div class="hv-sub">' + esc(cap) + '</div></div>' +
+      '<div class="hv-tabs" role="group" aria-label="เลือกอันดับ">' +
+        tabs.map(t => '<button type="button" aria-pressed="' + (t.k === HV_RANK) + '" onclick="hvSetRank(\'' + t.k + '\')">' + t.label + '</button>').join('') + '</div></div>' +
+    '<div class="hv-rows">' + body + '</div>' +
+    ((r.warnings && r.warnings.length) ? '<div class="hv-warn">' + esc(r.warnings.join(' · ')) + '</div>' : '');
+  box.onclick = e => {
+    const b = e.target.closest('[data-hv-staff],[data-hv-cust]'); if (!b) return;
+    if (b.hasAttribute('data-hv-staff')) openSalesReport(b.getAttribute('data-hv-staff'));
+    else openSalesReport('', b.getAttribute('data-hv-cust'));
+  };
+}
+
+/* ป้ายเทียบเดือนก่อนบนการ์ด "ยอดขายเดือนนี้" (แถว #so-month-cards) — การ์ดวาดจากคำขอของมันเอง ป้ายมาจากอีกคำขอ
+   ★ ต้องเรียกจาก "ทั้งสองฝั่ง": ใครมาทีหลังต้องเป็นคนทาป้าย (การ์ดวาดใหม่ทีไร ป้ายหายทุกครั้ง) · จับคู่ด้วย data-key */
+function paintMonthDeltas(){
+  const box = hvEl('so-month-cards');
+  if (!box || !HOME_INS || HOME_INS_KEY !== snapKey()) return;
+  const cmp = hvRangeLabel(HOME_INS.ranges.lastFrom, HOME_INS.ranges.compareTo), staff = {};
+  ((HOME_INS.ranks && HOME_INS.ranks.staff && HOME_INS.ranks.staff.rows) || []).forEach(x => { staff[String(x.saleBy)] = x; });
+  box.querySelectorAll('.kpi[data-key]').forEach(card => {
+    const old = card.querySelector('.hv-delta'); if (old) old.remove();
+    const key = card.getAttribute('data-key'), row = key === '__total' ? HOME_INS.month : staff[key];
+    const face = card.querySelector('.kpi-face'); if (!row || !face) return;
+    const prev = row.prevSame != null ? row.prevSame : row.prevRevenue;
+    const div = document.createElement('div'); div.className = 'hv-delta';
+    div.innerHTML = hvPill(row.pct, 'เทียบช่วงเดียวกันของเดือนก่อน (' + cmp + '): ฿' + baht(prev)) +
+      (key === '__total' ? '<span class="hv-delta-t">เทียบ ' + esc(cmp) + '</span>' : '');
+    face.appendChild(div);
+  });
 }
 
 /* ══════════ หน้าต่างรายงานยอดขาย ══════════ */
