@@ -1104,9 +1104,14 @@
   .sb-action.is-locked{ opacity:.45; cursor:not-allowed; }
   .sb-action.is-locked:hover{ background:none; }
   .sb-action .lock-dot{ margin-left:auto; font-size:9px; opacity:.7; }
-  .sb-action .fav-star{ margin-left:auto; opacity:0; font-size:13px; padding:0 2px; cursor:pointer; }
-  .sb-action:hover .fav-star{ opacity:.55; }
-  .sb-action .fav-star:hover{ opacity:1; color:var(--blue); }
+  /* ดาวโปรด = ปุ่มจริงที่เป็นพี่น้องของปุ่มรายการ (ซ้อน <button> ในปุ่มไม่ได้) วางทับขอบขวาด้วย absolute — หน้าตาเดิม */
+  .sb-row{ position:relative; }
+  .sb-row .sb-action{ padding-right:34px; }
+  .sb-row .fav-btn{ position:absolute; right:12px; top:50%; transform:translateY(-50%); border:0; background:none; font:inherit;
+    font-size:13px; line-height:1; padding:4px 5px; border-radius:6px; color:var(--ink-soft); cursor:pointer; opacity:0; }
+  .sb-row:hover .fav-btn{ opacity:.55; }
+  .sb-row .fav-btn:hover{ opacity:1; color:var(--blue); }
+  .sb-row .fav-btn:focus-visible{ opacity:1; outline:2px solid var(--blue); outline-offset:-1px; }
   /* ดาวที่ติดแล้วต้องเห็นตลอด ไม่ใช่เห็นตอน hover — ไม่งั้นไม่รู้ว่าอันไหนติดดาวไว้ */
   .sb-action .fav-star:not(:empty){ }
   .ql-list{ margin:0 8px 4px; border-left:2px solid var(--border); padding-left:6px; }
@@ -1204,13 +1209,16 @@ main.content:focus{ outline:none; }
 /* ═══ Admin Batch 1c — ดาวโปรดด้วยคีย์บอร์ด (22 ธ.ค. 2026) ═══
    ดาวถูกซ่อน (opacity:0) จนกว่าเมาส์ชี้ — ผู้ใช้คีย์บอร์ดต้องเห็นดาวและรู้ว่ากดปุ่มอะไร
    · :has() ใช้เฉพาะข้อความบอกใบ้ — เบราว์เซอร์ที่ไม่รู้จักแค่ไม่เห็นบอกใบ้ (ปุ่ม F ยังใช้ได้) */
-.sb-action:focus-visible .fav-star{ opacity:.85; }
-.sb-fly:has(.sb-action:focus-visible)::after{
+.sb-row:has(.sb-action:focus-visible) .fav-btn{ opacity:.85; }
+.sb-fly:has(.sb-action:focus-visible, .fav-btn:focus-visible)::after{
   content:'กดปุ่ม F เพื่อเพิ่ม/เอาออกจากรายการโปรด'; display:block; margin-top:6px; padding:8px 12px 2px;
   border-top:1px solid var(--border); font-size:11px; color:var(--ink-faint); }
 
 /* ═══ Admin Batch 1d — โฟกัสของเมนูรูปโปรไฟล์ (22 ธ.ค. 2026) ═══ */
 .up-item:focus-visible{ outline:2px solid var(--blue); outline-offset:-2px; }
+
+/* ═══ Admin Batch 1e — โปรแกรมอ่านหน้าจอ (22 ธ.ค. 2026) ═══ ซ่อนจากตาแต่โปรแกรมอ่านหน้าจออ่านได้ (ใช้กับช่องประกาศ #sr-live / #sr-alert) */
+.sr-only{ position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
 </style>
 </head>
 <!-- ★★ ต้องมี `sb-collapsed` ตั้งแต่ตอนโหลด — ฝั่ง JS ตั้ง `sbCollapsed = true` ไว้ แต่เดิมไม่มีใคร
@@ -1291,15 +1299,15 @@ main.content:focus{ outline:none; }
         <span class="sb-co-mark" id="scopeMark">·</span>
         <span class="sb-co-name" id="scopeLabel">กำลังโหลด...</span>
       </div>
-      <nav class="sb-nav" id="sb-nav">
+      <nav class="sb-nav" id="sb-nav" aria-label="เมนูหลัก">
         <button class="sb-item-standalone active" data-view="dashboard" onclick="gotoView('dashboard')">
           <span class="si"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.2 8 2.8l5.5 4.4"/><path d="M4.3 6.6V13h7.4V6.6"/><path d="M6.8 13V9.6h2.4V13"/></svg></span><span class="si-lbl">ภาพรวม</span>
         </button>
-        <button class="sb-item-standalone" id="ql-fav-btn" onclick="toggleQuick('fav')">
+        <button class="sb-item-standalone" id="ql-fav-btn" aria-expanded="false" aria-controls="ql-fav" onclick="toggleQuick('fav')">
           <span class="si">★</span><span class="si-lbl">รายการโปรด</span><span class="ql-chev">▾</span>
         </button>
         <div class="ql-list sg-closed" id="ql-fav"></div>
-        <button class="sb-item-standalone" id="ql-recent-btn" onclick="toggleQuick('recent')">
+        <button class="sb-item-standalone" id="ql-recent-btn" aria-expanded="false" aria-controls="ql-recent" onclick="toggleQuick('recent')">
           <span class="si">↺</span><span class="si-lbl">ใช้ล่าสุด</span><span class="ql-chev">▾</span>
         </button>
         <div class="ql-list sg-closed" id="ql-recent"></div>
@@ -1318,7 +1326,7 @@ main.content:focus{ outline:none; }
                ย้ายมารวมใต้รูปโปรไฟล์ — แถบบนเหลือแต่สิ่งที่ต้องกดบ่อยจริง (เปลี่ยนบริษัท / ทางลัด)
                ★ id เดิมทุกตัวคงไว้ (who-name/who-role/who-tenant/density-seg/theme-seg) JS ที่เขียนค่าลงจึงไม่ต้องแก้ -->
           <div class="user-menu" id="user-menu">
-            <div class="avatar" id="who-avatar" role="button" tabindex="0" title="บัญชีของฉัน" aria-haspopup="true" aria-expanded="false"
+            <div class="avatar" id="who-avatar" role="button" tabindex="0" title="บัญชีของฉัน" aria-expanded="false" aria-controls="user-pop"
                  onclick="toggleUserMenu(event)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleUserMenu(event);}">-</div>
             <div class="user-pop" id="user-pop" hidden>
               <div class="up-head">
@@ -2617,6 +2625,8 @@ main.content:focus{ outline:none; }
 </div>
 
 <div class="toast" id="toast"></div>
+<div id="sr-live" class="sr-only" role="status" aria-live="polite"></div>
+<div id="sr-alert" class="sr-only" role="alert"></div>
 <div class="modal-bg" id="pl-modal" onclick="if(event.target===this)plModalClose()"><div class="modal-box"></div></div>
 
 <script>
@@ -2677,6 +2687,14 @@ function toast(msg, isErr){
   const t = document.getElementById('toast');
   t.textContent = msg; t.className = 'toast' + (isErr ? ' err' : ''); t.style.display = 'block';
   setTimeout(() => t.style.display = 'none', 3200);
+  srAnnounce(msg, !!isErr);   // #toast ไม่ใช่ live region (และสลับ display:none↔block) — โปรแกรมอ่านหน้าจอเงียบ จึงประกาศผ่านช่อง sr-live/sr-alert แทน
+}
+/* ประกาศข้อความให้โปรแกรมอ่านหน้าจอ — ล้างก่อนแล้วค่อยใส่ใหม่ ไม่งั้นข้อความซ้ำกับครั้งก่อน (เช่นกดดาวสองครั้ง) จะไม่ถูกอ่านซ้ำ
+   urgent = ข้อผิดพลาด → #sr-alert (role=alert, ขัดจังหวะ) · ปกติ → #sr-live (role=status, รอพูดจบก่อน) */
+function srAnnounce(msg, urgent){
+  const el = document.getElementById(urgent ? 'sr-alert' : 'sr-live'); if (!el) return;
+  el.textContent = '';
+  setTimeout(function(){ el.textContent = msg; }, 60);
 }
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Sheets บางทีคืนค่า is_active เป็น boolean true/false จริง ไม่ใช่ string 'TRUE'/'FALSE' — เช็คให้ครอบคลุมทั้งสองแบบ
@@ -3588,7 +3606,8 @@ function navSubKey(e, flyId, hd){
 }
 function navFlyKey(e, flyId){
   const fly = document.getElementById(flyId); if (!fly) return;
-  const items = _navFlyItems(fly), i = items.indexOf(document.activeElement);
+  const act = document.activeElement, onStar = !!(act.classList && act.classList.contains('fav-btn'));
+  const items = _navFlyItems(fly), i = items.indexOf(onStar ? act.parentNode.querySelector('.sb-action') : act);
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
     e.preventDefault(); if (!items.length) return;
     const n = e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1);
@@ -3602,7 +3621,7 @@ function navFlyKey(e, flyId){
   } else if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && i !== -1){
     /* F = เพิ่ม/เอาออกจากรายการโปรด — ใช้ e.code (ตำแหน่งปุ่ม) ไม่ใช่ e.key เพราะแป้นภาษาไทยปุ่มนี้พิมพ์เป็น "ด" */
     e.preventDefault(); navToggleFav(items[i].dataset.view);
-  } else if ((e.key === 'Enter' || e.key === ' ') && i !== -1){
+  } else if ((e.key === 'Enter' || e.key === ' ') && i !== -1 && !onStar){
     /* ปล่อยให้ปุ่มทำงานตามปกติ (gotoView) แล้วปิดเมนูย่อยและพาโฟกัสไปเนื้อหา — ไม่งั้นโฟกัสค้างอยู่ในแผงที่ลอยทับหน้างาน */
     setTimeout(function(){ closeAllFlies(); navFocusContent(); }, 0);
   }
@@ -3675,7 +3694,18 @@ function navUserMenuKey(e){
    ผู้ใช้เมาส์ไม่เดือดร้อน (กดดาวแล้วเมนูหุบ เป็นของเดิม ไม่แตะ) แต่ผู้ใช้คีย์บอร์ดจะหลงตำแหน่งทุกครั้งที่กด F
    → จดสถานะก่อนวาด (กลุ่มที่เปิด · เมนูย่อยที่เปิด · รายการที่โฟกัส) แล้วคืนให้หลังวาด */
 let _navRestoring = false;
-function navToggleFav(view){
+function favMsg(view, was){
+  const m = findMeta(view);
+  return (was ? 'เอาออกจากรายการโปรดแล้ว' : 'เพิ่มในรายการโปรดแล้ว') + (m ? ' — ' + m.n + ' ' + m.label : '');
+}
+/* คลิกดาว: เมาส์ (detail ≥ 1) ทำเหมือนเดิมเป๊ะ (วาดเมนูใหม่ เมนูหุบ) แค่ประกาศผลให้โปรแกรมอ่านหน้าจอ ·
+   คีย์บอร์ด/โปรแกรมอ่านหน้าจอกด Enter/Space (detail = 0) → คืนตำแหน่งและโฟกัสที่ปุ่มดาวเดิม */
+function favClick(e, view){
+  e.stopPropagation();
+  if (e.detail === 0) navToggleFav(view, 'star');
+  else { const was = isFav(view); toggleFav(view); srAnnounce(favMsg(view, was)); }
+}
+function navToggleFav(view, focusKind){
   if (!view) return;
   const openGroups = Array.prototype.map.call(document.querySelectorAll('.sb-group-body:not(.sg-closed)'), b => b.id);
   const fly = document.querySelector('.sb-fly:not(.sg-closed)'), flyId = fly ? fly.id : '';
@@ -3687,11 +3717,10 @@ function navToggleFav(view){
     const f2 = flyId && document.getElementById(flyId);
     if (f2){
       toggleSubgroup(flyId, f2.previousElementSibling);
-      const it = f2.querySelector('.sb-action[data-view="' + view + '"]'); if (it) it.focus();
+      const it = f2.querySelector((focusKind === 'star' ? '.fav-btn' : '.sb-action') + '[data-view="' + view + '"]'); if (it) it.focus();
     }
   } finally { _navRestoring = false; }
-  const m = findMeta(view);
-  toast((was ? 'เอาออกจากรายการโปรดแล้ว' : 'เพิ่มในรายการโปรดแล้ว') + (m ? ' — ' + m.n + ' ' + m.label : ''));
+  toast(favMsg(view, was));   // toast() ประกาศให้โปรแกรมอ่านหน้าจอเองด้วย
 }
 function navFocusContent(){
   const m = document.querySelector('main.content'); if (!m) return;
@@ -3701,6 +3730,12 @@ function navFocusContent(){
   document.addEventListener('DOMContentLoaded', function(){
     const sb = document.getElementById('sidebar');
     const nav = document.getElementById('sb-nav'); if (nav) nav.addEventListener('keydown', navArrowKey);
+    if (nav){
+      const cur = function(el){ if (el.classList.contains('active')) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current'); };
+      new MutationObserver(function(ms){ ms.forEach(function(m){ if (m.target.matches && m.target.matches('.sb-action, .sb-item-standalone')) cur(m.target); }); })
+        .observe(nav, { subtree:true, attributes:true, attributeFilter:['class'] });
+      Array.prototype.forEach.call(nav.querySelectorAll('.sb-action, .sb-item-standalone'), cur);
+    }
     const pop = document.getElementById('user-pop'); if (pop) pop.addEventListener('keydown', navUserMenuKey);
     const av = document.getElementById('who-avatar');
     if (av) av.addEventListener('keydown', function(e){
@@ -3838,14 +3873,17 @@ function renderNav(){
           return '<button class="sb-action is-locked" disabled title="'+esc(st.why)+'">' +
             '<span class="sb-action-num">'+it.n+'</span><span>'+esc(it.label)+'</span>' +
             (st.soon ? '<span class="soon-dot"></span>' : '<span class="lock-dot">🔒</span>') + '</button>';
-        return '<button class="sb-action" aria-keyshortcuts="F" onclick="gotoView(\''+it.view+'\')" data-view="'+it.view+'">' +
-          '<span class="sb-action-num">'+it.n+'</span><span>'+esc(it.label)+'</span>' +
-          '<span class="fav-star" title="เพิ่ม/เอาออกจากรายการโปรด" ' +
-            'onclick="event.stopPropagation();toggleFav(\''+it.view+'\')">'+(isFav(it.view)?'★':'☆')+'</span>' +
-          '</button>';
+        const fav = isFav(it.view);
+        return '<div class="sb-row">' +
+          '<button class="sb-action" aria-keyshortcuts="F" onclick="gotoView(\''+it.view+'\')" data-view="'+it.view+'">' +
+            '<span class="sb-action-num">'+it.n+'</span><span>'+esc(it.label)+'</span></button>' +
+          '<button type="button" class="fav-btn" data-view="'+it.view+'" aria-pressed="'+(fav?'true':'false')+'" ' +
+            'aria-label="รายการโปรด '+it.n+' '+esc(it.label)+'" title="เพิ่ม/เอาออกจากรายการโปรด" ' +
+            'onclick="favClick(event,\''+it.view+'\')"><span aria-hidden="true">'+(fav?'★':'☆')+'</span></button>' +
+        '</div>';
       }).join('');
       return '<div class="sb-subgroup">' +
-        '<div class="sb-subgroup-hd" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-controls="'+flyId+'" onmouseenter="toggleSubgroup(\''+flyId+'\', this)" onclick="toggleSubgroup(\''+flyId+'\', this)" onkeydown="navSubKey(event,\''+flyId+'\', this)">' +
+        '<div class="sb-subgroup-hd" role="button" tabindex="0" aria-expanded="false" aria-controls="'+flyId+'" onmouseenter="toggleSubgroup(\''+flyId+'\', this)" onclick="toggleSubgroup(\''+flyId+'\', this)" onkeydown="navSubKey(event,\''+flyId+'\', this)">' +
           '<span class="sb-subgroup-num">'+sg.n+'</span><span class="sb-subgroup-lbl">'+esc(sg.label)+'</span><span class="sb-subgroup-chev">◂</span>' +
         '</div>' +
         '<div class="sb-fly sg-closed" id="'+flyId+'" role="group" aria-label="'+sg.n+' '+esc(sg.label)+'" onkeydown="navFlyKey(event,\''+flyId+'\')" data-title="'+sg.n+' '+esc(sg.label)+'">'+itemsHtml+'</div>' +
@@ -3896,7 +3934,10 @@ function toggleQuick(k){
   if (!box) return;
   box.classList.toggle('sg-closed');
   const btn = document.getElementById('ql-' + k + '-btn');
-  if (btn) btn.classList.toggle('is-open', !box.classList.contains('sg-closed'));
+  if (btn){
+    btn.classList.toggle('is-open', !box.classList.contains('sg-closed'));
+    btn.setAttribute('aria-expanded', box.classList.contains('sg-closed') ? 'false' : 'true');
+  }
 }
 function renderQuickLists(){
   [['fav', 'ql-fav', 'ยังไม่มีรายการโปรด — กดดาว ☆ ที่เมนูเพื่อเพิ่ม'],
