@@ -2618,6 +2618,17 @@ const LS_TOKEN = 'topshop_' + APP_ENV + '_admin_token', LS_SESSION = 'topshop_' 
 
 let TOKEN = localStorage.getItem(LS_TOKEN) || '';
 let SESSION = JSON.parse(localStorage.getItem(LS_SESSION) || 'null');
+/* ★★ session ของแอดมินอยู่ใน CacheService ฝั่ง backend ซึ่ง Apps Script เก็บได้สูงสุด 21,600 วินาที (6 ชม.)
+   แม้ ADMIN_SESSION_TTL_SEC จะตั้ง 28800 (backend/01_config.gs) — ค่าเกินถูกตัดเงียบๆ · หน้าเว็บเดิมไม่รู้เรื่องนี้
+   จึงเปิดแอปแล้ววาดหน้า Home จาก snapshot ก่อน แล้วคำขอแรก (getAdminBootstrap) ถึงตอบ authError → doLogout() เด้งไปหน้าล็อกอิน
+   (ผู้ใช้แจ้ง 22 ธ.ค. 2026: "พาไปหน้า homepage อยู่ๆก็เด้งกลับมาหน้าล็อกอิน — ถ้าจะให้ล็อกอินควรพามาแต่แรก")
+   แก้: จดเวลาล็อกอินไว้ใน SESSION.at แล้วตอนเปิดแอปถ้าเกินอายุก็พาไปหน้าล็อกอินเลย ไม่วาด Home ก่อน
+   ★ เผื่อไว้ 10 นาทีให้นาฬิกาเครื่องกับเซิร์ฟเวอร์เหลื่อมกันได้ · session เก่าที่ยังไม่มี `at` ตัดสินไม่ได้ → ทำงานแบบเดิม
+   ★ ตัวนี้เป็นแค่ "ทางลัดไม่ให้เห็นหน้าที่จะถูกเด้งอยู่แล้ว" — ความปลอดภัยยังอยู่ที่ backend ตรวจ token ทุกคำขอ */
+const SESSION_MAX_AGE_MS = (6 * 3600 - 10 * 60) * 1000;
+function sessionLikelyExpired(){
+  return !!(SESSION && SESSION.at && Date.now() - Number(SESSION.at) > SESSION_MAX_AGE_MS);
+}
 let SCOPE = 'tenant'; // 'tenant' | 'owner' — คำนวณจาก EFFECTIVE_TENANT_ID() เสมอ
 let ACTIVE_TENANT_ID = null; // Ultra Admin (super_admin) เท่านั้นที่ตั้งค่านี้ได้ — สวมสิทธิ์เข้าตัวแทนรายนั้น
 let productGroupsCache = [], customerGroupsCache = [], productsCache = [];
@@ -2955,7 +2966,7 @@ async function doLogin(){
 function finishLogin(data, username){
   TOKEN = data.token;
   SESSION = { username: username || data.username || data.displayName, displayName: data.displayName,
-    roleCode: data.roleCode, tenantId: data.tenantId, lineUserId: data.lineUserId || '' };
+    roleCode: data.roleCode, tenantId: data.tenantId, lineUserId: data.lineUserId || '', at: Date.now() };
   localStorage.setItem(LS_TOKEN, TOKEN);
   localStorage.setItem(LS_SESSION, JSON.stringify(SESSION));
   routeAfterAuth();
@@ -13655,7 +13666,11 @@ async function confirmSaveHelpArticle(){
 window.onload = async function(){
   // กลับมาจาก LINE Login (?code=...) → แลกเป็น session ก่อน · ไม่ใช่ค่อยใช้ session เดิมที่ค้างอยู่
   if (await handleLineCallback()) return;
-  if (TOKEN && SESSION) routeAfterAuth();
+  if (TOKEN && SESSION) {
+    // เกินอายุแล้ว → ไม่ต้องวาด Home ให้เห็นก่อนแล้วค่อยเด้ง (ดูหมายเหตุที่ SESSION_MAX_AGE_MS)
+    if (sessionLikelyExpired()) { doLogout(); toast('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่', true); }
+    else routeAfterAuth();
+  }
 };
 
 /* ═══ แจ้งเมื่อมีเวอร์ชันใหม่ (3 ต.ค. 2026) ═══
