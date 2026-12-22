@@ -258,16 +258,17 @@
   .hv-chart .hv-gl.zero{ stroke:var(--border); }
   .hv-bar{ fill:var(--hv-this); fill-opacity:.82; }
   .hv-bar.now{ fill-opacity:1; }
+  .hv-bar.last{ fill:var(--hv-last); fill-opacity:.85; }
+  .sw.bar.last{ background:var(--hv-last); }
   .hv-area{ fill:var(--hv-this); fill-opacity:.12; }
   .hv-this-line{ fill:none; stroke:var(--hv-this); stroke-width:2.2; stroke-linejoin:round; stroke-linecap:round; }
   .hv-dot{ fill:var(--surface); stroke:var(--hv-this); stroke-width:2.2; }
   .hv-last-line{ fill:none; stroke:var(--hv-last); stroke-width:1.9; stroke-linejoin:round; stroke-linecap:round; }
-  .hv-last-dot{ fill:var(--hv-last); }
   .hv-guide{ stroke:var(--ink-faint); stroke-width:1; stroke-dasharray:3 3; }
   .hv-tip{ position:absolute; z-index:5; pointer-events:none; background:var(--ink); color:#fff; border-radius:8px; padding:7px 10px; font-size:11.5px; line-height:1.6; white-space:nowrap; box-shadow:var(--shadow-md); }
   .hv-tip b{ display:block; margin-bottom:1px; }
   .hv-tip .sw{ margin-right:5px; }
-  .hv-tip .sw.bar{ background:#8FB3FF; } .hv-tip .sw.line{ border-top-color:#F6B661; }
+  .hv-tip .sw.bar{ background:#8FB3FF; } .hv-tip .sw.bar.last{ background:#F6B661; } .hv-tip .sw.line{ border-top-color:#F6B661; }
   .hv-empty{ color:var(--ink-soft); font-size:12.5px; padding:18px 4px; }
   .hv-warn{ margin-top:8px; font-size:11.5px; color:var(--amber); }
   .hv-sr{ position:absolute !important; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
@@ -5575,7 +5576,7 @@ function hvDaily(){
     '<div class="hv-total"><span class="hv-big">฿' + baht(m.total) + '</span>' +
       hvPill(m.pct, 'เทียบช่วงเดียวกันของเดือนก่อน (' + cmp + '): ฿' + baht(m.prevSame)) +
       '<span class="hv-sub">เดือนนี้ ' + esc(hvRangeLabel(m.from, m.to)) + ' · เทียบ ' + esc(cmp) + ' ฿' + baht(m.prevSame) + '</span></div>' +
-    '<div class="hv-legend"><span class="hv-key"><i class="sw bar"></i>เดือนนี้</span><span class="hv-key"><i class="sw line"></i>เดือนก่อน</span></div>' +
+    '<div class="hv-legend"><span class="hv-key"><i class="sw ' + (HV_MODE === 'cum' ? 'line' : 'bar last') + '"></i>เดือนก่อน</span><span class="hv-key"><i class="sw bar"></i>เดือนนี้</span></div>' +
     '<div class="hv-chart" id="hv-daily-chart"></div>' +
     '<table class="hv-sr"><caption>ยอดขายรายวัน เดือนนี้เทียบเดือนก่อน (บาท)</caption><thead><tr><th>วันที่</th><th>เดือนนี้</th><th>เดือนก่อน</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
   hvDrawDaily();
@@ -5617,17 +5618,19 @@ function hvDrawDaily(){
     if (pts.length) g += '<path class="hv-area" d="M' + x0(0).toFixed(1) + ',' + y(0).toFixed(1) + ' L' + pts.join(' L') + ' L' + x0(A.length - 1).toFixed(1) + ',' + y(0).toFixed(1) + ' Z"/>' +
       '<polyline class="hv-this-line" points="' + pts.join(' ') + '"/><circle class="hv-dot" cx="' + x0(A.length - 1).toFixed(1) + '" cy="' + y(A[A.length - 1]).toFixed(1) + '" r="3.6"/>';
   } else {
-    const bw = Math.max(2, Math.min(26, slot * 0.62)), y0 = y(0);
-    for (i = 0; i < A.length; i++) {
-      const v = A[i]; if (!v) continue;
-      const yv = y(v);
-      g += '<rect class="hv-bar' + (i === today - 1 ? ' now' : '') + '" x="' + (ml + slot * i + (slot - bw) / 2).toFixed(1) + '" y="' + Math.min(y0, yv).toFixed(1) +
-        '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, Math.abs(y0 - yv)).toFixed(1) + '" rx="' + Math.min(3, bw / 2).toFixed(1) + '"/>';
+    /* ★ แท่งคู่ต่อวัน: "เดือนก่อนอยู่ซ้าย เดือนนี้อยู่ขวา" (เจ้าของระบบสั่ง 22 ธ.ค. 2026 — เดิมเดือนก่อนเป็นเส้น)
+       ความกว้างรวมของคู่ไม่เกิน 80% ของช่อง เหลือช่องไฟระหว่างวัน · วัน 31 มี 31 ช่องเสมอ (n) เดือนก่อนที่สั้นกว่าจึงแค่ไม่มีแท่งซ้ายท้ายเดือน */
+    const bw = Math.max(2, (Math.max(5, Math.min(30, slot * 0.8)) - 1) / 2), y0 = y(0);
+    const bar = (cls, v, xx) => { const yv = y(v);
+      return '<rect class="' + cls + '" x="' + xx.toFixed(1) + '" y="' + Math.min(y0, yv).toFixed(1) + '" width="' + bw.toFixed(1) +
+        '" height="' + Math.max(1, Math.abs(y0 - yv)).toFixed(1) + '" rx="' + Math.min(3, bw / 2).toFixed(1) + '"/>'; };
+    for (i = 0; i < n; i++) {
+      const gx = ml + slot * i + (slot - (bw * 2 + 1)) / 2;
+      if (i < B.length && B[i]) g += bar('hv-bar last', B[i], gx);
+      if (i < A.length && A[i]) g += bar('hv-bar' + (i === today - 1 ? ' now' : ''), A[i], gx + bw + 1);
     }
   }
-  const lp = B.map((v, k) => x0(k).toFixed(1) + ',' + y(v).toFixed(1)).join(' ');
-  g += '<polyline class="hv-last-line" points="' + lp + '"/>';
-  if (!cum && slot > 9) g += B.map((v, k) => '<circle class="hv-last-dot" cx="' + x0(k).toFixed(1) + '" cy="' + y(v).toFixed(1) + '" r="1.8"/>').join('');
+  if (cum) g += '<polyline class="hv-last-line" points="' + B.map((v, k) => x0(k).toFixed(1) + ',' + y(v).toFixed(1)).join(' ') + '"/>';
   if (empty) g += '<text x="' + (ml + iw / 2) + '" y="' + (mt + ih / 2) + '" text-anchor="middle" class="hv-none">ยังไม่มียอดขายในช่วงนี้</text>';
   g += '<line id="hv-guide" class="hv-guide" x1="0" x2="0" y1="' + mt + '" y2="' + (mt + ih) + '" style="display:none"/>';
   const tot = rawA.reduce((a, b) => a + b, 0);
@@ -5644,8 +5647,8 @@ function hvDrawDaily(){
     const dn = idx + 1;
     /* ★ เดือนก่อนอาจสั้นกว่า (30/28 วัน) — วันที่ไม่มีอยู่จริงห้ามโผล่เป็น "31 พ.ย." */
     let h = '<b>' + (cum ? 'สะสมถึง ' : '') + dn + ' ' + hvMonthName(R.thisFrom) + (idx < d.lastDays ? ' / ' + dn + ' ' + hvMonthName(R.lastFrom) : '') + '</b>';
+    h += '<div><i class="sw ' + (cum ? 'line' : 'bar last') + '"></i>เดือนก่อน ' + (idx < d.lastDays ? '฿' + baht(B[idx]) : '—') + '</div>';
     h += '<div><i class="sw bar"></i>เดือนนี้ ' + (idx < today ? '฿' + baht(A[idx]) : '—') + '</div>';
-    h += '<div><i class="sw line"></i>เดือนก่อน ' + (idx < d.lastDays ? '฿' + baht(B[idx]) : '—') + '</div>';
     tip.innerHTML = h; tip.hidden = false;
     const tw = tip.offsetWidth;
     tip.style.left = Math.max(2, Math.min(w - tw - 2, cx + 12 + tw > w ? cx - tw - 12 : cx + 12)).toFixed(0) + 'px';
