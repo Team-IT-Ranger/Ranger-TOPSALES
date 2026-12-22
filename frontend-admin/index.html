@@ -1194,6 +1194,12 @@
   .sb-item-standalone, .sb-action, .sb-subgroup-hd, .sb-group-hd, .sb-ctrl-btn, .btn, .kpi-link{ transition:none !important; }
   .kpi-link:hover, .kpi-link:active{ transform:none !important; }
 }
+
+/* ═══ Admin Batch 1b — เมนูกลุ่มใช้คีย์บอร์ดได้ (22 ธ.ค. 2026) ═══
+   โฟกัสของหัวกลุ่ม/กลุ่มย่อย (เพิ่งมี tabindex) — กรอบอยู่ด้านในเพราะ .sb-nav ตัดล้นแนวนอน · เมาส์คลิกไม่เข้า :focus-visible จึงไม่มีกรอบโผล่
+   · main.content รับโฟกัสด้วยโค้ดหลังเลือกเมนู (tabindex=-1) ไม่ต้องมีกรอบรอบทั้งหน้างาน */
+.sb-group-hd:focus-visible, .sb-subgroup-hd:focus-visible{ outline:2px solid var(--blue); outline-offset:-2px; }
+main.content:focus{ outline:none; }
 </style>
 </head>
 <!-- ★★ ต้องมี `sb-collapsed` ตั้งแต่ตอนโหลด — ฝั่ง JS ตั้ง `sbCollapsed = true` ไว้ แต่เดิมไม่มีใคร
@@ -3432,7 +3438,9 @@ function collapseSidebar(){
   if (openTimer){ clearTimeout(openTimer); openTimer = null; }
   if (closeTimer) clearTimeout(closeTimer);
   closeTimer = setTimeout(function(){
-    closeTimer = null; closeAllFlies();
+    closeTimer = null;
+    if (_kbNav && document.getElementById('sidebar').contains(document.activeElement)) return;   // คีย์บอร์ดยังอยู่ในเมนู — ห้ามหุบทับตัวที่โฟกัสอยู่
+    closeAllFlies();
     if (sbPinned) return;
     sbCollapsed = true; document.body.classList.add('sb-collapsed');
   }, SB_HOVER_DELAY);
@@ -3481,6 +3489,7 @@ function toggleGroup(id){
 function _setGroup(body, open){
   body.classList.toggle('sg-closed', !open);
   body.previousElementSibling.classList.toggle('is-open', open);
+  body.previousElementSibling.setAttribute('aria-expanded', open ? 'true' : 'false');
   const chev = body.previousElementSibling.querySelector('.sb-group-chev');
   if (chev) chev.style.transform = open ? 'rotate(0deg)' : 'rotate(-90deg)';
   if (!open) closeFliesIn(body);
@@ -3493,6 +3502,7 @@ function toggleSubgroup(id, hd){
   closeOtherFlies(id);
   fly.classList.toggle('sg-closed', !willOpen);
   hd.classList.toggle('is-open', willOpen);
+  hd.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
   if (willOpen) placeFly(fly, hd);
 }
 function placeFly(fly, hd){
@@ -3508,16 +3518,90 @@ function closeOtherFlies(keepId){
   document.querySelectorAll('.sb-fly').forEach(f => {
     if (f.id === keepId) return;
     f.classList.add('sg-closed');
-    if (f.previousElementSibling) f.previousElementSibling.classList.remove('is-open');
+    if (f.previousElementSibling){ f.previousElementSibling.classList.remove('is-open'); f.previousElementSibling.setAttribute('aria-expanded', 'false'); }
   });
 }
 function closeAllFlies(){ closeOtherFlies(null); }
 function closeFliesIn(groupBody){
   groupBody.querySelectorAll('.sb-fly').forEach(f => {
     f.classList.add('sg-closed');
-    if (f.previousElementSibling) f.previousElementSibling.classList.remove('is-open');
+    if (f.previousElementSibling){ f.previousElementSibling.classList.remove('is-open'); f.previousElementSibling.setAttribute('aria-expanded', 'false'); }
   });
 }
+
+/* ═══ เมนูซ้ายใช้คีย์บอร์ดได้ (Admin Batch 1b · 22 ธ.ค. 2026) ═══
+   เดิมหัวกลุ่ม/หัวกลุ่มย่อยเป็น <div> ที่เปิดด้วยเมาส์ล้วน (onclick/onmouseenter) ไม่มี tabindex — Tab ไม่ถึง
+   ผู้ใช้คีย์บอร์ดจึงเข้าเมนูย่อยไม่ได้เลย (เหลือแค่ปุ่มภาพรวม/รายการโปรด/ล่าสุด)
+   วิธีใช้: Tab ถึงหัวกลุ่ม → Enter/Space เปิด-ปิด · หัวกลุ่มย่อย → Enter/Space/→ เปิดเมนูย่อยแล้วไปรายการแรก
+           · ในเมนูย่อย ↑/↓/Home/End เลื่อน · Esc หรือ ← ปิดแล้วกลับหัวกลุ่มย่อย · Enter เลือกรายการ → โฟกัสไปเนื้อหา
+   ★ พฤติกรรมของเมาส์ไม่เปลี่ยน — ทุกอย่างที่ผูกกับโฟกัสทำเฉพาะตอนผู้ใช้เพิ่งกดแป้นพิมพ์ (_kbNav)
+     ไม่งั้นคลิกที่อื่นแล้วเมนูย่อยปิด/เมนูกางเอง ซึ่งเมาส์ไม่เคยเป็นแบบนั้น
+   ★ ตอนเมนูหุบ (ค่าเริ่มต้น) กลุ่มย่อยถูกซ่อนด้วย display:none — โฟกัสเข้าเมนูต้องกางทันที ไม่รอ 1 วินาทีแบบเมาส์ */
+let _kbNav = false;
+document.addEventListener('keydown', function(e){
+  const k = e.key;
+  if (k === 'Tab' || k === 'Enter' || k === ' ' || k === 'Escape' || k === 'Home' || k === 'End' || (k && k.indexOf('Arrow') === 0)) _kbNav = true;
+}, true);
+document.addEventListener('pointerdown', function(){ _kbNav = false; }, true);
+function expandSidebarNow(){
+  if (closeTimer){ clearTimeout(closeTimer); closeTimer = null; }
+  if (openTimer){ clearTimeout(openTimer); openTimer = null; }
+  if (sbPinned || !sbCollapsed) return;
+  sbCollapsed = false; document.body.classList.remove('sb-collapsed');
+}
+function navGroupKey(e, gid){
+  if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggleGroup(gid); }
+}
+function _navFlyItems(fly){ return Array.prototype.slice.call(fly.querySelectorAll('.sb-action:not(:disabled)')); }
+function navSubKey(e, flyId, hd){
+  const fly = document.getElementById(flyId); if (!fly) return;
+  const open = !fly.classList.contains('sg-closed');
+  if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight'){
+    e.preventDefault();
+    if (!open) toggleSubgroup(flyId, hd);
+    const items = _navFlyItems(fly); if (items.length) items[0].focus();
+  } else if ((e.key === 'Escape' || e.key === 'ArrowLeft') && open){
+    e.preventDefault(); toggleSubgroup(flyId, hd);
+  }
+}
+function navFlyKey(e, flyId){
+  const fly = document.getElementById(flyId); if (!fly) return;
+  const items = _navFlyItems(fly), i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault(); if (!items.length) return;
+    const n = e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1);
+    items[n].focus();
+  } else if (e.key === 'Home' || e.key === 'End'){
+    e.preventDefault(); if (items.length) items[e.key === 'Home' ? 0 : items.length - 1].focus();
+  } else if (e.key === 'Escape' || e.key === 'ArrowLeft'){
+    e.preventDefault();
+    const hd = fly.previousElementSibling;
+    if (hd){ toggleSubgroup(flyId, hd); hd.focus(); }
+  } else if ((e.key === 'Enter' || e.key === ' ') && i !== -1){
+    /* ปล่อยให้ปุ่มทำงานตามปกติ (gotoView) แล้วปิดเมนูย่อยและพาโฟกัสไปเนื้อหา — ไม่งั้นโฟกัสค้างอยู่ในแผงที่ลอยทับหน้างาน */
+    setTimeout(function(){ closeAllFlies(); navFocusContent(); }, 0);
+  }
+}
+function navFocusContent(){
+  const m = document.querySelector('main.content'); if (!m) return;
+  m.setAttribute('tabindex', '-1'); m.focus({ preventScroll:true });
+}
+(function bindNavKeyboard(){
+  document.addEventListener('DOMContentLoaded', function(){
+    const sb = document.getElementById('sidebar');
+    sb.addEventListener('focusin', function(){ if (_kbNav) expandSidebarNow(); });
+    sb.addEventListener('focusout', function(e){
+      if (!_kbNav) return;
+      const to = e.relatedTarget;
+      const sg = e.target.closest && e.target.closest('.sb-subgroup');   // โฟกัสออกจากกลุ่มย่อยนี้ → ปิดเมนูย่อยของมัน
+      if (sg && !(to && sg.contains(to))){
+        const fly = sg.querySelector('.sb-fly');
+        if (fly && !fly.classList.contains('sg-closed')) toggleSubgroup(fly.id, fly.previousElementSibling);
+      }
+      if (!(to && sb.contains(to))) collapseSidebar();   // ออกจากเมนูทั้งก้อน → หุบ (หน่วง 1 วินาทีตามเดิม)
+    });
+  });
+})();
 
 /* ข้อมูลบริษัทเจ้าของสินค้า (ตั้งที่เมนู ตั้งค่าระบบ → ข้อมูลบริษัท) — ใช้แทนคำว่า "บริษัทเจ้าของสินค้า" ทั้งระบบ */
 let COMPANY = { name: 'บริษัทเจ้าของสินค้า' };
@@ -3641,14 +3725,14 @@ function renderNav(){
           '</button>';
       }).join('');
       return '<div class="sb-subgroup">' +
-        '<div class="sb-subgroup-hd" onmouseenter="toggleSubgroup(\''+flyId+'\', this)" onclick="toggleSubgroup(\''+flyId+'\', this)">' +
+        '<div class="sb-subgroup-hd" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false" aria-controls="'+flyId+'" onmouseenter="toggleSubgroup(\''+flyId+'\', this)" onclick="toggleSubgroup(\''+flyId+'\', this)" onkeydown="navSubKey(event,\''+flyId+'\', this)">' +
           '<span class="sb-subgroup-num">'+sg.n+'</span><span class="sb-subgroup-lbl">'+esc(sg.label)+'</span><span class="sb-subgroup-chev">◂</span>' +
         '</div>' +
-        '<div class="sb-fly sg-closed" id="'+flyId+'" data-title="'+sg.n+' '+esc(sg.label)+'">'+itemsHtml+'</div>' +
+        '<div class="sb-fly sg-closed" id="'+flyId+'" role="group" aria-label="'+sg.n+' '+esc(sg.label)+'" onkeydown="navFlyKey(event,\''+flyId+'\')" data-title="'+sg.n+' '+esc(sg.label)+'">'+itemsHtml+'</div>' +
       '</div>';
     }).join('');
     return '<div class="sb-group">' +
-      '<div class="sb-group-hd" onclick="toggleGroup(\''+gid+'\')">' +
+      '<div class="sb-group-hd" role="button" tabindex="0" aria-expanded="false" aria-controls="'+gid+'" onclick="toggleGroup(\''+gid+'\')" onkeydown="navGroupKey(event,\''+gid+'\')">' +
         '<span class="sb-group-num">'+g.n+'</span><span class="sb-group-icon">'+navIcon(g.icon)+'</span>' +
         '<span class="sb-group-label">'+esc(g.label)+'</span><span class="sb-group-chev">▾</span>' +
       '</div>' +
