@@ -62,7 +62,7 @@ function _ahEmptyDays(n) { var a = []; for (var i = 0; i < n; i++) a.push(0); re
 function _ahFromFacts(facts, R, groupNames) {
   var thisDay = _ahEmptyDays(R.thisDays), lastDay = _ahEmptyDays(R.lastDays);
   var cur = 0, prevAll = 0, prevSame = 0;
-  var staff = {}, product = {}, group = {}, customer = {};
+  var staff = {}, product = {}, group = {}, customer = {}, staffDocs = {};
   function bump(map, key, label, extra, net, isPrevSame, isCur) {
     var r = map[key] || (map[key] = { key: key, label: label, revenue: 0, prevRevenue: 0 });
     if (extra) for (var k in extra) r[k] = extra[k];
@@ -81,7 +81,9 @@ function _ahFromFacts(facts, R, groupNames) {
 
     // พนักงานขาย: ติดป้ายเทียบเดือนก่อนบนการ์ดรายคน → ต้องรู้ช่วงเดียวกันของเดือนก่อนด้วย
     var sk = String(f.saleBy || '');
-    bump(staff, sk, f.saleByName || sk || '(ไม่ระบุ)', { saleBy: sk }, net, isPrevSame, isCur);
+    bump(staff, sk, f.saleByName || (typeof _saleByLabel === 'function' ? _saleByLabel(sk) : sk) || '(ไม่ระบุ)', { saleBy: sk }, net, isPrevSame, isCur);
+    // จำนวนใบของเดือนนี้ต่อพนักงาน (นับเลขเอกสารไม่ซ้ำ ทุกชนิด รวมใบลดหนี้ — วิธีเดียวกับ salesReportByStaff/_sfCountDocs) → การ์ดยอดขายเดือนนี้อ่านจากสรุปได้
+    if (isCur) (staffDocs[sk] || (staffDocs[sk] = {}))[String(f.docNo)] = 1;
 
     if (f.isFree) return;
     var pk = String(f.productId || '');
@@ -92,18 +94,21 @@ function _ahFromFacts(facts, R, groupNames) {
     bump(customer, ck, f.customerName || '(ลูกค้าทั่วไป)', { customerId: ck }, net, isPrevSame, isCur);
   });
 
-  function rank(map, limit) {
+  function rank(map, limit, keep) {
     var rows = Object.keys(map).map(function(k) { return map[k]; })
-      .filter(function(r) { return r.revenue !== 0 || r.prevRevenue !== 0; });
+      .filter(function(r) { return r.revenue !== 0 || r.prevRevenue !== 0 || (keep && keep(r)); });
     rows.sort(function(a, b) { return b.revenue - a.revenue; });
     var total = _money(rows.reduce(function(s, r) { return s + r.revenue; }, 0));
     rows.forEach(function(r) { r.pct = _ahPct(r.revenue, r.prevRevenue); });
     return { total: total, rows: limit ? rows.slice(0, limit) : rows, count: rows.length };
   }
+  /* ★ พนักงานที่ยอดสุทธิเป็นศูนย์แต่มีใบในเดือนนี้ (ขายแล้วลดหนี้เต็มจำนวน) ต้องยังอยู่ในรายการ — salesReportByStaff แสดงเขา การ์ดรายคนจึงต้องเท่ากัน */
+  var staffRank = rank(staff, 0, function(r) { return !!staffDocs[r.key]; }), monthBills = 0;
+  staffRank.rows.forEach(function(r) { r.bills = Object.keys(staffDocs[r.key] || {}).length; monthBills += r.bills; });
   return {
-    month: { from: R.thisFrom, to: R.today, total: cur, prevSame: prevSame, prevAll: prevAll, pct: _ahPct(cur, prevSame) },
+    month: { from: R.thisFrom, to: R.today, total: cur, bills: monthBills, prevSame: prevSame, prevAll: prevAll, pct: _ahPct(cur, prevSame) },
     daily: { thisMonth: thisDay, lastMonth: lastDay, today: R.day, thisDays: R.thisDays, lastDays: R.lastDays },
-    ranks: { staff: rank(staff, 0), product: rank(product, AH_TOP_N), group: rank(group, AH_TOP_N), customer: rank(customer, AH_TOP_N) }
+    ranks: { staff: staffRank, product: rank(product, AH_TOP_N), group: rank(group, AH_TOP_N), customer: rank(customer, AH_TOP_N) }
   };
 }
 

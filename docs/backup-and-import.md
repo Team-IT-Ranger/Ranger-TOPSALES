@@ -45,3 +45,11 @@
 
 ไม่มีฟังก์ชันกู้ backup กลับเข้า prod — ตั้งใจ เพราะเขียนทับข้อมูลจริงย้อนไม่ได้
 ถ้าต้องกู้จริง ชุดใน `backups/prod/` สมบูรณ์ในตัว ให้ทำเป็นงานแยกโดยมีคนตรวจ
+
+## 5. สถานะการรันจริง (22 ธ.ค. 2026)
+
+- backup prod รันแล้ว: `backups/prod/` มี 2 เวอร์ชัน (`2026-12-20_115337`, `2026-12-22_134134`) ไฟล์ตัวแทน 2 ไฟล์ (TNKI, BDC)
+- `previewImportBackup` บน UAT: tenants 2 · products 29 · customers 2,267 · admin_users 6 · liff_users 16 · price_lists 8 · ar_invoices 34 · gl_journals 326 · BDC บิลขาย 309 ใบ
+- `importBackupToUat` สำเร็จ → โฟลเดอร์ `db_uat/import_20261222_134843` · ชีตกลางใหม่ `1DijihDxvsZtDm6xA_e9dP9bZCkO8jzXYLWpFUMGfnhM`
+- **UAT ตอนนี้เป็นสำเนาข้อมูลจริงของ prod** — ชื่อผู้ใช้ที่ซ้ำกับ prod ใช้รหัสผ่านของ prod (ไม่มีบัญชีแอดมินเดิมของ UAT เหลือ) · สคริปต์ e2e ใน `.dev/uat-*` จะเขียนตัวแทน/บิลทดสอบลงสำเนานี้
+- ยังไม่ได้ทำ: แก้ Script Property `CENTRAL_SHEET_FILEID_UAT` ของบอท LINE (ข้ามได้ถ้ายังไม่ใช้บอทบน UAT)

@@ -3322,8 +3322,10 @@ function applyBootstrap(b, fromSnapshot){
   if (b.homeInsights && b.homeInsights.success) {
     HOME_INS = b.homeInsights; HOME_INS_KEY = snapKey(); HOME_INS_STALE = !!fromSnapshot; HOME_INS_ERR = '';
     if (!fromSnapshot) HOME_INS_TS = Date.now();
-    renderHomeVisuals(); paintMonthDeltas();
+    renderHomeVisuals();
+    if (!paintSoMonthCardsFromSummary()) paintMonthDeltas();       // วาดการ์ดจากสรุปแล้ว paintSoMonthCards เรียกทาปายให้เอง
   }
+  if (b.timings) { window.__bootTimings = b.timings; }               // ms รายส่วนของ getAdminBootstrap ฝั่งเซิร์ฟเวอร์ (ดูได้ใน console: __bootTimings)
 }
 let DASH_FRESH_TS = 0, BOOT_IN_FLIGHT = false;   // BOOT_IN_FLIGHT = กำลังรอ getAdminBootstrap (ซึ่งมีแดชบอร์ดมาด้วย)   // แดชบอร์ดมากับ bootstrap แล้วเมื่อไหร่ — กันหน้าแรกยิง getAdminDashboard ซ้ำอีกคำขอ
 
@@ -3376,7 +3378,8 @@ async function enterApp(){
   if (b && b.success) { applyBootstrap(b, false); snapSave(b); }
   else if (!snap) { const d = document.getElementById('dash-date'); if (d) d.textContent = (b && b.message) || 'โหลดข้อมูลไม่สำเร็จ'; }
   // bootstrap ไม่ได้พาสรุปหน้า Home มา (ตารางสรุปยังว่าง/เก่า/backend รุ่นเก่า) → ขอเอง (ฝั่ง backend คิดสดให้แล้วเขียนกลับตาราง)
-  if (!(b && b.success && b.homeInsights && b.homeInsights.success)) loadHomeInsights();
+  if (!(b && b.success && b.homeInsights && b.homeInsights.success)) { loadHomeInsights().then(() => { if (!soCardsFromSummary()) loadSoMonthCards(); }); }   // ได้สรุปแล้วค่อยวาดการ์ดจากสรุป · สรุปรุ่นเก่าไม่มีจำนวนใบ/ขอไม่สำเร็จ → การ์ดคิดสดเอง
+  else if (!soCardsFromSummary()) loadSoMonthCards();      // สรุปมาแล้วแต่เป็นรุ่นเก่าที่ไม่มีจำนวนใบ (แถวในตารางที่เขียนก่อน Deploy จนกว่า trigger รอบถัดไป) → การ์ดรายเดือนคิดสดเอง ห้ามปล่อยว่าง
 }
 
 /* ไอคอนเมนูเป็น inline SVG เส้นบาง (เดิมใช้ emoji ซึ่งหน้าตาต่างกันทุกเครื่อง/ทุก OS และดูไม่เข้าชุดกับธีม minimal)
@@ -5454,9 +5457,27 @@ const monthRange = m => {
 };
 const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
 
+/* ★ การ์ด "ยอดขายเดือนนี้" อ่านจากสรุปหน้า Home (HOME_INS) เมื่อมี — ตัวเลขชุดเดียวกับกราฟ จึงไม่มีทางขัดกัน และไม่ต้องยิง salesReportByStaff
+   (วัดจริงบน UAT 22 ธ.ค. 2026: คำขอนั้นใช้ 8.2 วินาที ช้าสุดของหน้า) · ใช้ได้เมื่อ: เป็นของสมุดนี้ · เป็นเดือนปัจจุบัน · เป็นสรุปรุ่นที่พก "จำนวนใบ" มาด้วย
+   ไม่เข้าเงื่อนไข (ตารางสรุปยังว่าง / backend รุ่นเก่า) → คิดสดผ่านคำขอเดิม ไม่ล้มเหลว */
+function soCardsFromSummary(){
+  const r = HOME_INS;
+  if (!r || HOME_INS_KEY !== snapKey() || !r.month || r.month.bills == null || !r.ranks || !r.ranks.staff) return null;
+  if (String(r.asOf || '').substr(0, 7) !== thisMonth()) return null;
+  return { success: true, totalRevenue: r.month.total, totalBills: r.month.bills,
+    data: r.ranks.staff.rows.map(x => ({ saleBy: x.saleBy, label: x.label, revenue: x.revenue, bills: x.bills || 0 })) };
+}
+function paintSoMonthCardsFromSummary(){
+  const box = document.getElementById('so-month-cards'), r = soCardsFromSummary();
+  if (!box || !r) return false;
+  paintSoMonthCards(box, thisMonth(), r);
+  return true;
+}
 async function loadSoMonthCards(){
   const box = document.getElementById('so-month-cards');
   if (!box) return;
+  if (BOOT_IN_FLIGHT) return;                          // bootstrap กำลังมาและพาสรุปมาด้วย → applyBootstrap วาดการ์ดให้ · ไม่มีสรุป enterApp จะเรียกตัวนี้ซ้ำเอง
+  if (paintSoMonthCardsFromSummary()) return;
   const m = thisMonth();
   if (!box.children.length) box.innerHTML = '<div class="form-hint" style="padding:4px 2px">กำลังรวมยอดขายเดือนนี้...</div>';
   const r = await callApi('salesReportByStaff',
@@ -5469,6 +5490,9 @@ async function loadSoMonthCards(){
       esc((r && r.message) || 'ไม่ได้รับคำตอบจากเซิร์ฟเวอร์') + '</div>';
     return;
   }
+  paintSoMonthCards(box, m, r);
+}
+function paintSoMonthCards(box, m, r){
   SO_MONTH = { month: m, data: r };
   // ใช้โครงเดียวกับ kpiLink() ทุกประการ ต่างแค่ onclick ที่ส่งเงื่อนไขของการ์ดใบนั้นไปด้วย
   const card = (cls, lbl, val, sub, onclick, key) =>
@@ -5547,13 +5571,14 @@ async function loadHomeInsights(force){
   if (HOME_INS && HOME_INS_KEY !== key) HOME_INS = null;                  // สลับบริษัท/ตัวแทน: ของเก่าเป็นของสมุดอื่น ห้ามวาด
   if (!HOME_INS) {
     const s = listSnapLoad('homeins');
-    if (s && s[0] && s[0].success) { HOME_INS = s[0]; HOME_INS_KEY = key; HOME_INS_STALE = true; HOME_INS_ERR = ''; renderHomeVisuals(); paintMonthDeltas(); }
+    if (s && s[0] && s[0].success) { HOME_INS = s[0]; HOME_INS_KEY = key; HOME_INS_STALE = true; HOME_INS_ERR = ''; renderHomeVisuals(); if (!paintSoMonthCardsFromSummary()) paintMonthDeltas(); }
   }
   const r = await callApi('getAdminHomeInsights', force ? { refresh: true } : {}, { quiet: true });
   if (key !== snapKey()) return;                                           // ระหว่างรอ ผู้ใช้สลับสมุดไปแล้ว
   if (!r || !r.success) { hvFail((r && r.message) || 'ไม่ได้รับคำตอบจากเซิร์ฟเวอร์'); return; }
   HOME_INS = r; HOME_INS_KEY = key; HOME_INS_STALE = false; HOME_INS_ERR = ''; HOME_INS_TS = Date.now();
-  renderHomeVisuals(); paintMonthDeltas();
+  renderHomeVisuals();
+  if (!paintSoMonthCardsFromSummary()) paintMonthDeltas();
   listSnapSave('homeins', [r]);
 }
 function hvFail(msg){

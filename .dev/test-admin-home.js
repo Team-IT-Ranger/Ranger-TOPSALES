@@ -366,5 +366,46 @@ setup(); out = ctx.getAdminHomeInsights(OWNER, {});
 const sz = JSON.stringify(out).length;
 ok('ก้อนผลลัพธ์เล็ก (' + sz + ' ไบต์ < 45,000 ที่เซลล์รับได้)', sz < 45000);
 
+// ───────────── 7) จำนวนใบต่อพนักงาน — ให้การ์ด "ยอดขายเดือนนี้" อ่านจากสรุปได้ ─────────────
+{
+  const F2 = (docNo, docDate, netEx, o) => Object.assign({ docNo, docDate, kind: 'ขาย', netEx, isFree: false, saleBy: 'U1', saleByName: 'สมชาย', productId: '10', productCode: 'P', productName: 'สินค้า', groupId: '1', customerId: '7', customerName: 'ร้านเอ' }, o || {});
+  const fb = [
+    F2('D1', '2026-12-03', 1000), F2('D1', '2026-12-03', 500),                       // ใบเดียวสองบรรทัด → นับ 1 ใบ
+    F2('D2', '2026-12-10', 300), F2('D2', '2026-12-10', 0, { isFree: true, productId: '30' }),   // บรรทัดของแถมอยู่ใบเดียวกัน → ไม่นับเพิ่ม
+    F2('D3', '2026-12-11', 700, { saleBy: 'U2', saleByName: 'สมหญิง' }),
+    F2('D4', '2026-12-12', 400, { saleBy: 'U3', saleByName: 'วิชัย' }), F2('CN1', '2026-12-13', -400, { saleBy: 'U3', saleByName: 'วิชัย', kind: 'ลดหนี้' }),   // ขายแล้วลดหนี้เต็ม → ยอดสุทธิ 0 แต่มี 2 ใบ
+    F2('N1', '2026-11-05', 900, { saleBy: 'U4', saleByName: 'ไม่มียอดเดือนนี้' }),         // มีแต่เดือนก่อน → ไม่มีใบเดือนนี้
+    F2('N2', '2026-11-30', 50)                                                            // ไม่ใช่เดือนนี้ → ไม่นับใบ
+  ];
+  const g2 = run('_ahFromFacts(' + JSON.stringify(fb) + ', _ahRanges("2026-12-22"), {})');
+  const byKey = {}; g2.ranks.staff.rows.forEach(r => { byKey[r.saleBy] = r; });
+  eq('ใบต่อพนักงาน: นับเลขเอกสารไม่ซ้ำ (ใบเดียวหลายบรรทัด/มีของแถม = 1 ใบ)', [byKey.U1.bills, byKey.U2.bills], [2, 1]);
+  eq('★ ขายแล้วลดหนี้เต็ม: ยอดสุทธิ 0 แต่ยังอยู่ในรายการ และนับ 2 ใบ (salesReportByStaff แสดงเขา)', [byKey.U3 && byKey.U3.revenue, byKey.U3 && byKey.U3.bills], [0, 2]);
+  eq('พนักงานที่มียอดแต่เดือนก่อน: อยู่ในรายการ (ไว้เทียบ) แต่ 0 ใบในเดือนนี้', [!!byKey.U4, byKey.U4 && byKey.U4.bills, byKey.U4 && byKey.U4.revenue], [true, 0, 0]);
+  eq('ใบรวมของเดือน = ผลรวมใบรายพนักงาน (เหมือน totalBills ของรายงาน)', g2.month.bills, 2 + 1 + 2);
+  eq('ยอดรวมของเดือน = ผลรวมรายพนักงาน', [g2.month.total, g2.ranks.staff.rows.reduce((a, r) => a + r.revenue, 0)], [2500, 2500]);
+  eq('เรียงตามยอดมากไปน้อย (การ์ดรายคนเรียงเหมือนเดิม)', g2.ranks.staff.rows.map(r => r.saleBy), ['U1', 'U2', 'U3', 'U4']);
+  const g3 = run('_ahFromFacts([], _ahRanges("2026-12-22"), {})');
+  eq('ไม่มีข้อมูล: ใบรวม 0 ไม่ใช่ undefined (หน้าเว็บใช้ตัดสินว่าสรุปนี้ใช้วาดการ์ดได้)', [g3.month.bills, g3.ranks.staff.rows.length], [0, 0]);
+}
+
+// ───────────── 8) bootstrap: จับเวลารายส่วน + พาสรุปมา ─────────────
+{
+  const bctx = { console, JSON, String, Number, Object, Array, Date, Math, Logger: { log() {} }, nowStr: () => 'x',
+    getMyPermissions: () => ({ success: true, roleCode: 'super_admin', roleLabel: 'U', isSuperAdmin: true, permissions: {}, modules: [] }),
+    getCompanyProfile: () => ({ success: true, company: { name: 'c' }, canEdit: true }),
+    listTenants: () => ({ success: true, data: [] }), getAdminDashboard: () => ({ success: true, bills: 0 }),
+    getAdminHomeInsightsCached: () => ({ success: true, fromSummary: true }) };
+  vm.createContext(bctx);
+  vm.runInContext(B('32_admin_bootstrap.gs'), bctx);
+  const bo = bctx.getAdminBootstrap({ role_code: 'super_admin' }, {});
+  eq('bootstrap: timings มีครบทุกส่วนและ total', Object.keys(bo.timings).sort(), ['company', 'dashboard', 'homeInsights', 'perms', 'tenants', 'total']);
+  ok('bootstrap: ทุกค่าเป็นตัวเลข ms ไม่ติดลบ', Object.values(bo.timings).every(v => typeof v === 'number' && v >= 0));
+  ok('bootstrap: พา homeInsights มาด้วย', bo.homeInsights && bo.homeInsights.fromSummary === true);
+  bctx.getAdminHomeInsightsCached = () => { throw new Error('boom'); };
+  const bo2 = bctx.getAdminBootstrap({ role_code: 'super_admin' }, {});
+  ok('★ สรุปพังต้องไม่ล้ม bootstrap (ไม่มี homeInsights แต่ส่วนอื่นยังมา)', bo2.success && !bo2.homeInsights && !!bo2.dashboard && !!bo2.timings);
+}
+
 console.log('\nผ่าน ' + pass + ' · ไม่ผ่าน ' + fail);
 process.exit(fail ? 1 : 0);
