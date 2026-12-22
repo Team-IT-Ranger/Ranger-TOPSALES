@@ -1141,6 +1141,59 @@
 .pgr-pane .pgr-head,.pgr-pane .pgr-foot{flex:none}
 .pgr-pane .pgr-scroll{flex:1;min-height:0;overflow:auto;border:1px solid var(--border);border-radius:8px}
 .cat-filter{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 10px}.cat-filter select{margin-left:4px}
+/* ═══ Admin Batch 1 — Foundation polish (22 ธ.ค. 2026) · "Refine, Don't Reinvent" ═══
+   แก้หน้าตาล้วนๆ ไม่แตะ JS / markup / สิทธิ์ / เมนู · ร่างเดิมมาจากแพ็กเกจ Batch1-Handoff แต่ **เขียนใหม่ให้แคบลง**:
+   ร่างใช้ `#dash-kpis .kpi{display:flex;min-height…}` ซึ่งมีน้ำหนักชนะธีมพรีเมียมกับโหมดกระชับทั้งหมด
+   (วัดแล้ว: การ์ดสูง 128→146px · ช่องชื่อว่าง 18px · ตัวเลข 21→23px ทั้งที่โหมดกระชับตั้งใจให้เล็กลง)
+   จึงไม่เอากฎระดับการ์ด KPI มาใช้ — เหลือเฉพาะของที่ตรวจแล้วว่าไม่ชนกับธีม/ความแน่นหน้าจอ
+   ★ ตัวเลือก `.sb-group-hd` / `.sb-subgroup-hd` ในร่างใช้ไม่ได้จริง: เป็น <div> ไม่มี tabindex
+     โฟกัสด้วยคีย์บอร์ดไม่ถึง (แก้จริงต้องแก้มาร์กอัป+JS — แยกเป็นงานที่ต้องขออนุมัติต่างหาก) */
+
+/* 1) เมนู — รายการที่เลือกอยู่มีแถบฟ้าด้านซ้าย (พื้นฟ้าอ่อนอย่างเดียวจางบนจอสว่าง/จอที่ปรับสีไม่ดี)
+      และโฟกัสคีย์บอร์ดเห็นชัดภายในกรอบ (nav ตัดล้นแนวนอน วงโฟกัสด้านนอกเลยโดนตัด) */
+.sb-action.active, .sb-item-standalone.active{ box-shadow:inset 3px 0 0 var(--blue); }
+.sb-action:focus-visible, .sb-item-standalone:focus-visible, .sb-ctrl-btn:focus-visible{
+  outline:2px solid var(--blue); outline-offset:-2px; }
+
+/* 2) หัวหน้าแดชบอร์ด — เส้นคั่นบางๆ ให้แยกจากแถวการ์ด */
+#view-dashboard .view-head{ padding-bottom:12px; border-bottom:1px solid var(--border); }
+
+/* 3) จอแคบ (≤600px) — เมนูซ้ายกิน 76px เหลือที่ ~314px การ์ดคอลัมน์เดียว 6 ใบยาวมาก → สองคอลัมน์
+      · ชื่อหน้าปัจจุบันต้องเห็นก่อนคำนำหน้า "TOPSALES Admin /" (เดิมคำนำหน้ากินที่จนชื่อหน้าถูกตัด)
+      · ยอดเงินยาวๆ ขึ้นบรรทัดใหม่ได้ ไม่ล้นการ์ด · ชื่อการ์ดขึ้นหลายบรรทัดได้ (ชื่อเขียนว่า "ก่อนภาษี" ห้ามถูกตัด) */
+@media (max-width:600px){
+  .crumb{ display:flex; align-items:center; min-width:0; font-size:0; }
+  .crumb b{ font-size:13px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .crumb .busy-chip{ flex:none; }
+  #dash-kpis.kpi-row, #so-month-cards.kpi-row{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  #so-month-cards .kpi.kpi-total{ grid-column:1 / -1; }
+  /* การ์ดแรก (ยอดขาย) กินเต็มสองคอลัมน์ — ยอดเงินหลักล้านครึ่งความกว้างต้องหักกลางตัวเลข อ่านยาก · ลำดับการ์ดไม่เปลี่ยน */
+  #dash-kpis > .kpi:first-child{ grid-column:1 / -1; }
+  #dash-kpis > .kpi:first-child .val{ font-size:20px; }
+  #dash-kpis .kpi .val, #so-month-cards .kpi .val{ font-size:17px; overflow-wrap:anywhere; }
+  body.theme-premium #dash-kpis .kpi .lbl, body.theme-premium #so-month-cards .kpi .lbl{ white-space:normal; }
+  body.theme-premium #dash-kpis .kpi .kpi-face{ padding:9px 8px; }
+}
+
+/* 3.5) ตัวเลขเงินหลักล้านล้นการ์ด (บั๊กเดิม ไม่เกี่ยวกับ Batch นี้ แต่เป็นเรื่อง "อ่านตัวเลขผิด")
+      วัดจริง: ธีมอินไซต์ ฿1,388,895.56 กว้าง 206px ในที่ว่าง 160px → หลักสุดท้ายโดนการ์ดข้างๆ บัง อ่านเป็น ".5"
+      แก้ด้วย container query — ย่อเฉพาะตอนการ์ดแคบ (จอ ~1366 หรือคอลัมน์กลาง 1320px) การ์ดกว้างยังขนาดเดิมทุกธีม
+      ★ ขนาดบนสุดของแต่ละธีมคัดลอกจากกฎเดิม (classic 24/19 · insight 27/19 · premium 21) — เปลี่ยนที่ต้นทางแล้วต้องมาแก้ที่นี่ด้วย
+      ★ ต้องเรียงลำดับตามนี้ (น้ำหนักเท่ากันตัวหลังชนะ) และห่อ min-width:601px เพื่อไม่ชนกฎจอแคบข้อ 3 */
+@media (min-width:601px){
+  #dash-kpis .kpi{ container-type:inline-size; }
+  #dash-kpis .kpi .val{ font-size:min(24px,12.4cqw); }
+  body.density-compact #dash-kpis .kpi .val{ font-size:min(19px,12.4cqw); }
+  body.theme-insight #dash-kpis .kpi .val{ font-size:min(27px,12.4cqw); }
+  body.theme-insight.density-compact #dash-kpis .kpi .val{ font-size:min(19px,12.4cqw); }
+  body.theme-premium #dash-kpis .kpi .val{ font-size:min(21px,10.5cqw); }
+}
+
+/* 4) ลดการเคลื่อนไหว — ของเดิมครอบเฉพาะบางตัว เติมให้ครบตามที่ผู้ใช้ตั้งไว้ในระบบปฏิบัติการ */
+@media (prefers-reduced-motion:reduce){
+  .sb-item-standalone, .sb-action, .sb-subgroup-hd, .sb-group-hd, .sb-ctrl-btn, .btn, .kpi-link{ transition:none !important; }
+  .kpi-link:hover, .kpi-link:active{ transform:none !important; }
+}
 </style>
 </head>
 <!-- ★★ ต้องมี `sb-collapsed` ตั้งแต่ตอนโหลด — ฝั่ง JS ตั้ง `sbCollapsed = true` ไว้ แต่เดิมไม่มีใคร
