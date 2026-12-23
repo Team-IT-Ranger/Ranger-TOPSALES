@@ -12688,6 +12688,15 @@ async function voidAdjustNote(id, kind){
   listSnapDrop('adjnotes'); adjCache = []; loadAdjNotes();
 }
 
+/* ★★ ใบลดหนี้ที่ออกจากใบรับคืนไม่ได้ขยับสต็อกเอง (ของเข้าคลังตอนรับคืนแล้ว) ธง stockReturned จึงเป็นเท็จ
+   และคอลัมน์ "ของ" เคยขึ้นขีดทั้งที่มีของคืน (ผู้ใช้แจ้ง 23 ธ.ค. 2026) → ดูจากใบรับคืนที่ผูกกับใบแทน
+   ★ ห้ามแก้ด้วยการตั้งธงใน backend — การยกเลิกใบใช้ธงนั้นตัดสินว่าต้องหักของออกจากคลังไหม
+   ★ อ่านใบรับคืนไม่ได้ (ไม่มีสิทธิ์งานขาย) = แสดงแบบเดิม ไม่ทำให้หน้าพัง */
+function adjMarkReturns(rows, gr){
+  const back = {};
+  ((gr && gr.success && gr.data) || []).forEach(g => { if (g.creditNoteId && g.status !== 'cancelled') back[String(g.creditNoteId)] = g.returnNo; });
+  rows.forEach(n => { if (n.kind === 'credit' && back[String(n.id)]) n.returnNo = back[String(n.id)]; });
+}
 async function loadAdjNotes(){
   const body = document.getElementById('adj-body');
   if (!adjCache.length) adjCache = listSnapLoad('adjnotes') || [];
@@ -12695,12 +12704,13 @@ async function loadAdjNotes(){
   adjWarm();      // ★ อุ่นรายการใบแจ้งหนี้/ใบรับคืนไว้ตั้งแต่เปิดหน้า (ขนานกับรายการใบ) — กดออกใบลดหนี้แล้วทุกขั้นไม่ต้องรอดึงใหม่
   /* ยิงสองคำขอขนานกัน — วัดแล้วราคาเท่าคำขอเดียว (ดู blueprint แผ่น 02)
      รวมเป็น action เดียวไม่ช่วยอะไร และจะทำให้ฝั่ง backend ต้องมีทางที่สาม */
-  const [cn, dn] = await Promise.all([
-    callApi('listArCreditNotes', {}), callApi('listArDebitNotes', {})
+  const [cn, dn, gr] = await Promise.all([
+    callApi('listArCreditNotes', {}), callApi('listArDebitNotes', {}), callApi('listGoodsReturns', {}, { quiet: true })
   ]);
   if (!cn.success || !dn.success) { toast((cn.message || dn.message), true); return; }
   adjCache = [...(cn.data || []), ...(dn.data || [])]
     .sort((a, b) => String(b.creditDate).localeCompare(String(a.creditDate)) || (b.id - a.id));
+  adjMarkReturns(adjCache, gr);
   listSnapSave('adjnotes', adjCache);
   renderAdjNotes();
 }
@@ -12717,7 +12727,8 @@ function renderAdjNotes(){
       '<td class="mono-data">฿'+bahtPlain(n.subtotalExVat)+'</td><td class="mono-data">฿'+bahtPlain(n.vatAmount)+'</td>' +
       /* ★ ใส่เครื่องหมายให้เห็นทิศทาง — ตัวเลขเปล่าสองชนิดปนกันในตารางเดียวอ่านผิดได้ง่าย */
       '<td class="mono-data"><b>'+(n.kind === 'debit' ? '+' : '−')+'฿'+bahtPlain(n.total)+'</b></td>' +
-      '<td>'+(n.stockReturned ? '<span class="tag">'+(n.kind === 'debit' ? 'ตัดออก' : 'รับคืน')+'</span>' : '—')+'</td>' +
+      '<td>'+(n.stockReturned || n.returnNo ? '<span class="tag"'+(n.returnNo ? ' title="ใบรับคืน '+esc(n.returnNo)+'"' : '')+'>'+
+        (n.kind === 'debit' ? 'ตัดออก' : 'รับคืน')+'</span>' : '—')+'</td>' +
       '<td>'+pill2(ADJ_ST, n.status)+'</td>' +
       '<td style="white-space:nowrap"><button class="btn btn-sm" onclick="printAdjustNoteById('+n.id+',\''+n.kind+'\')">พิมพ์</button>' +
         /* ★ ใบที่ยกเลิกแล้วยังพิมพ์ได้ (ลูกค้าอาจถือสำเนาอยู่ ต้องพิมพ์ซ้ำให้ดูได้) แต่ยกเลิกซ้ำไม่ได้ */
