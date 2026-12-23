@@ -13101,6 +13101,13 @@ function cnRecalc(){
   });
   const manual = document.getElementById('cn-manual');
   if (manual) total = parseFloat(manual.value) || 0;
+  /* ★ เกินเพราะเศษปัดของราคาต่อหน่วย backend จะหักให้เท่ายอดที่ลดได้ (_cnRoundingGap) — จอต้องโชว์ยอดเดียวกับที่จะบันทึก */
+  if (K.capped && !manual) {
+    let tol = 0.01;
+    document.querySelectorAll('.cn-qty').forEach(inp => { tol += (parseFloat(inp.value) || 0) * 0.005; });
+    const cap = CN_DRAFT.invoice.creditable;
+    if (total > cap && total - cap <= tol + 0.0001) total = cap;
+  }
   const box = document.getElementById('cn-total');
   if (box) {
     const over = K.capped && total > CN_DRAFT.invoice.creditable + 0.009;

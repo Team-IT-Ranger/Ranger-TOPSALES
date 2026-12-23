@@ -362,18 +362,28 @@ function _arAdjustNote(session, payload, K) {
       Number(underPriced).toLocaleString() + ' ต่อหน่วย) ลูกค้าไม่ได้เลือกลดจำนวนเอง · ' +
       'ถ้าตกลงกับร้านไว้แล้วจริง ให้ติ๊ก "ปรับราคาเอง" เพื่อบันทึกไว้ในใบ' };
 
+    var credited = _arAdjSumOf(AR_ADJ.credit, iv);
+    var debited = _arAdjSumOf(AR_ADJ.debit, iv);
+    var creditable = _money((Number(iv.total) || 0) + debited - credited);
+    if (K.capped) {
+      var gap = _cnRoundingGap(creditable, lines, soldQtyLeft, soldCap);
+      if (gap) {
+        // ลงส่วนต่างที่บรรทัดยอดมากที่สุด — ยอดรายบรรทัดบนใบต้องบวกกันได้เท่ายอดรวม
+        var big = lines.reduce(function(a, b) { return b.amount > a.amount ? b : a; });
+        if (_money(big.amount + gap) > 0) {
+          big.amount = _money(big.amount + gap);
+          if (big.taxStatus === TAX_VAT) taxable += gap; else exempt += gap;
+        }
+      }
+    }
+
     var sv = splitVat(_money(taxable), rate);
     var total = _money(taxable + exempt);
     var exVat = _money(sv.exVat + exempt), vat = _money(sv.vat);
 
-    var credited = _arAdjSumOf(AR_ADJ.credit, iv);
-    var debited = _arAdjSumOf(AR_ADJ.debit, iv);
     /* ★ ลดหนี้มีเพดาน: ลดได้ไม่เกินยอดที่ยังไม่ถูกลด · เพิ่มหนี้ไม่มีเพดาน (คิดเงินขาดเท่าไรก็เพิ่มได้เท่านั้น) */
-    if (K.capped) {
-      var creditable = _money((Number(iv.total) || 0) + debited - credited);
-      if (total > creditable + 0.009) {
-        return { success: false, message: 'ลดหนี้ได้ไม่เกิน ' + creditable.toLocaleString() + ' บาท (ใบนี้ลดไปแล้ว ' + credited.toLocaleString() + ')' };
-      }
+    if (K.capped && total > creditable + 0.009) {
+      return { success: false, message: 'ลดหนี้ได้ไม่เกิน ' + creditable.toLocaleString() + ' บาท (ใบนี้ลดไปแล้ว ' + credited.toLocaleString() + ')' };
     }
 
     var customer = null;
@@ -500,6 +510,30 @@ function _arAdjustNote(session, payload, K) {
     if (K.kind === 'credit') { out.creditNoteId = noteId; out.creditNoteNo = noteNo; }
     return out;
   });
+}
+
+/* ★★ เศษปัดของราคาต่อหน่วย (ผู้ใช้แจ้ง 23 ธ.ค. 2026 — SO-202612-0037 คืนของแล้วถูกปฏิเสธ "ลดหนี้ได้ไม่เกิน")
+   ราคาต่อหน่วย = ยอดสุทธิของบรรทัด ÷ จำนวน แล้วปัดเป็นสตางค์ · คูณกลับจึงเกิน/ขาดยอดจริงได้ไม่เกินครึ่งสตางค์ต่อหน่วย
+   คืนค่า = เงินที่ต้องบวกให้ใบลดหนี้ (ติดลบ = หักออก) · 0 = ไม่ใช่เรื่องเศษปัด ปล่อยให้ด่านเพดานตัดสินตามเดิม
+   · เกินเพราะปัดขึ้น → หักลงมาเท่ายอดที่ยังลดได้ (คืนเกินที่เก็บมาไม่ได้อยู่แล้ว)
+   · ขาดเพราะปัดลง → ดันขึ้นเฉพาะตอนคืนครบทุกบรรทัดที่คิดเงินในราคาเต็ม ไม่งั้นใบแจ้งหนี้ค้างเศษไว้ตลอดไป */
+function _cnRoundingGap(creditable, lines, soldQtyLeft, soldCap) {
+  var sum = 0, tol = 0.01, returned = {}, fullPrice = true;
+  lines.forEach(function(l) {
+    var k = String(l.itemId || '');
+    sum += l.amount;
+    tol += l.qty * 0.005;
+    returned[k] = (returned[k] || 0) + l.qty;
+    if (soldCap && soldCap[k] !== undefined && l.unitPrice < soldCap[k] - 0.009) fullPrice = false;
+  });
+  var gap = _money(creditable - _money(sum));
+  if (!gap || Math.abs(gap) > tol + 0.0001) return 0;
+  if (gap < 0) return gap;
+  if (!soldCap || !fullPrice) return 0;
+  var all = Object.keys(soldCap).every(function(k) {
+    return !(soldCap[k] > 0) || (returned[k] || 0) >= (soldQtyLeft[k] || 0) - 0.0001;
+  });
+  return all ? gap : 0;
 }
 
 /* เหตุผลสองชุดนี้ไม่ตรงกันทุกตัว (ใบลดหนี้มี "คิดราคาผิด" ซึ่งไม่ใช่เหตุผลของการรับของคืน)

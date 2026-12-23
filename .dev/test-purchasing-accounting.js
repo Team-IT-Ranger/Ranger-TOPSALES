@@ -2236,5 +2236,65 @@ console.log('\n── เงินของบิลชุดเดียว + �
   eq('★ เลขบิลซ้ำของตัวแทนอื่นไม่โผล่ในแฟ้ม', [f.money.hasInvoices, f.rows.filter(x => x.kind === 'invoice').length], [false, 0]);
 }
 
+/* ══ ใบลดหนี้: เศษปัดของราคาต่อหน่วยต้องไม่ทำให้คืนของครบแล้วถูกปฏิเสธ (SO-202612-0037 · 23 ธ.ค. 2026) ══ */
+console.log('\n── ใบลดหนี้: เศษปัดราคาต่อหน่วย ──');
+{
+  const bill = (id, lines) => {
+    const total = Math.round(lines.reduce((s, l) => s + l[1], 0) * 100) / 100;
+    const ex = Math.round(total / 1.07 * 100) / 100;
+    append(tenantSheets.sales_orders, { record_id: id, order_code: 'SO-RND-' + id, customer_id: 500, subtotal: total,
+      discount: 0, total, payment_method: 'credit_term', status: 'completed', created_at: '2027-03-01 09:00:00',
+      apply_vat: 'TRUE', vat_type: 'inclusive', vat_rate: 0.07, subtotal_ex_vat: ex,
+      vat_amount: Math.round((total - ex) * 100) / 100, exempt_amount: 0 });
+    lines.forEach((l, i) => append(tenantSheets.order_items, { record_id: id * 100 + i, order_id: id, product_id: '20',
+      unit_code: 'CT', unit_factor: 10, qty: l[0], base_qty: l[0] * 10, price: l[1] / l[0], line_total: l[1],
+      line_discount: 0, is_free: 0, tax_status: 'vat' }));
+    const inv = ctx.createArInvoice(FIN, { tenantId: 'T1', salesOrderId: id, invoiceDate: '2027-03-01', dueDays: 30 });
+    ok('ตั้งลูกหนี้บิลทดสอบเศษปัด ' + id, inv);
+    return inv.invoiceId;
+  };
+  const note = (iv, lines, extra) => ctx.createArCreditNote(FIN, Object.assign({ invoiceId: iv, reasonCode: 'return',
+    creditDate: '2027-03-05', returnStock: false, vatRate: 0.07,
+    lines: lines.map(l => ({ itemId: l[0], productId: '20', unitCode: 'CT', unitFactor: 10, qty: l[1], unitPrice: l[2], taxStatus: 'vat' })) }, extra || {}));
+  const row = iv => ctx.listArInvoices(FIN, {}).data.find(x => x.id === iv);
+  const lastAmounts = () => {
+    const n = ctx.centralObjects('ar_credit_notes').slice(-1)[0];
+    return [Number(n.total), Math.round((Number(n.subtotal_ex_vat) + Number(n.vat_amount)) * 100) / 100,
+      Math.round(ctx.centralObjects('ar_credit_note_items').filter(i => String(i.note_id) === String(n.record_id))
+        .reduce((s, i) => s + Number(i.amount), 0) * 100) / 100];
+  };
+
+  // ปัดขึ้น: 57,063.45 ÷ 50 = 1,141.269 → 1,141.27 × 50 = 57,063.50
+  let iv = bill(771, [[50, 57063.45]]);
+  eq('ร่างเสนอราคาหน่วยที่ปัดขึ้น', ctx.getArCreditNoteDraft(FIN, { invoiceId: iv }).lines[0].unitPrice, 1141.27);
+  let r = note(iv, [[77100, 50, 1141.27]]);
+  eq('★★★ คืนครบแม้ปัดราคาขึ้น → ออกได้ ยอดเท่าบิลเป๊ะ', [r.success, r.total], [true, 57063.45]);
+  eq('  ยอดหัวใบ = ก่อนภาษี+ภาษี = ผลรวมรายบรรทัด', lastAmounts(), [57063.45, 57063.45, 57063.45]);
+  eq('  ใบแจ้งหนี้ปิด ไม่เหลือเศษ', [row(iv).status, row(iv).outstanding], ['credited', 0]);
+
+  // ปัดลง: 1,000 ÷ 3 = 333.33 × 3 = 999.99
+  iv = bill(772, [[3, 1000]]);
+  r = note(iv, [[77200, 3, 333.33]]);
+  eq('★ คืนครบแม้ปัดราคาลง → ได้ยอดเต็มบิล', [r.success, r.total, row(iv).outstanding], [true, 1000, 0]);
+
+  // ลดทีละส่วน: เศษไปตกที่ใบสุดท้าย
+  iv = bill(773, [[3, 2000]]);
+  r = note(iv, [[77300, 1, 666.67]]);
+  eq('คืนบางส่วน ไม่ถูกปรับยอด', [r.success, r.total], [true, 666.67]);
+  r = note(iv, [[77300, 2, 666.67]]);
+  eq('★ คืนส่วนที่เหลือ → ได้ยอดที่เหลือพอดี (666.67 + 1,333.33 = 2,000)', [r.success, r.total, row(iv).outstanding], [true, 1333.33, 0]);
+
+  // สองบรรทัด คืนบรรทัดเดียวที่ปัดลง ต้องไม่ดูดยอดของอีกบรรทัดมา
+  iv = bill(774, [[3, 1000], [1, 0.01]]);
+  r = note(iv, [[77400, 3, 333.33]]);
+  eq('★ คืนไม่ครบทุกบรรทัด ไม่ดันยอดขึ้น', [r.success, r.total, row(iv).outstanding], [true, 999.99, 0.02]);
+
+  // เกินกว่าเศษปัด ยังปฏิเสธเหมือนเดิม
+  iv = bill(775, [[3, 1000]]);
+  note(iv, [[77500, 1, 333.33]]);
+  fails('เกินยอดที่เหลือมากกว่าเศษปัด → ยังปฏิเสธ',
+    note(iv, [['', 1, 700]]), /ไม่เกิน/);
+}
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);
