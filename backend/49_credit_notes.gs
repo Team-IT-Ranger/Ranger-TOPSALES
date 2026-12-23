@@ -621,12 +621,31 @@ function getArCreditNote(session, payload) {
       }
     }
   }
+  /* ★★ มูลค่าตามใบกำกับภาษีเดิม (ม.86/10 บังคับ) — บิลเครดิตอ่านจากใบแจ้งหนี้ · **บิลขายสดไม่มีใบแจ้งหนี้**
+     ต้องอ่านจากบิล/รอบจัดส่งที่ออกใบกำกับ (ผู้ใช้แจ้ง 23 ธ.ค. 2026 — พิมพ์ได้ 0.00 และ "มูลค่าที่ถูกต้อง" ติดลบ)
+     ใช้ `_cashAdjSource` ตัวเดียวกับตอนออกใบ ตัวเลขจึงมาจากที่เดียวกัน · คิดตอนพิมพ์ ใบที่ออกไปแล้วพิมพ์ใหม่ถูกเลย */
+  var orig = iv, taxInvoiceDate = '';
+  if (!iv.record_id && n.tenant_id && n.sales_order_id) {
+    var cash = _cashAdjSource(session, { salesOrderId: n.sales_order_id, deliveryRoundId: n.delivery_round_id }, _normBook(n.tenant_id));
+    if (cash) {
+      orig = cash;
+      var src = cash._order;
+      if (n.delivery_round_id) {
+        src = tenantObjectsIfExists(n.tenant_id, 'delivery_rounds')
+          .filter(function(r) { return String(r.record_id) === String(n.delivery_round_id); })[0] || src;
+      }
+      taxInvoiceDate = _dOnly(src.tax_invoice_at);
+    }
+  }
+  var originalExVat = Number(orig.subtotal_ex_vat) || _money((Number(orig.total) || 0) - (Number(orig.vat_amount) || 0));
   var note = { id: n.record_id, kind: K.kind, label: K.label, noteNo: n[K.noField], creditNoteNo: n[K.noField],
     creditDate: _dOnly(n.credit_date), reason: n.reason || '', reasonCode: n.reason_code || '',
     vatRate: Number(n.vat_rate) || currentVatRate(), subtotalExVat: Number(n.subtotal_ex_vat) || 0,
     vatAmount: Number(n.vat_amount) || 0, total: Number(n.total) || 0,
     stockReturned: isFlagOn(n.stock_returned), status: n.status || 'posted',
-    invoiceNo: n.invoice_no || '', invoiceDate: _dOnly(iv.invoice_date), invoiceTotal: Number(iv.total) || 0,
+    // ★ เลขใบแจ้งหนี้ส่งเฉพาะใบที่มีใบแจ้งหนี้จริง — บิลขายสดเก็บเลขใบกำกับไว้ในช่องเดียวกัน
+    invoiceNo: n.ar_invoice_id ? (n.invoice_no || '') : '', invoiceDate: _dOnly(iv.invoice_date),
+    invoiceTotal: Number(orig.total) || 0, originalExVat: originalExVat, taxInvoiceDate: taxInvoiceDate,
     taxInvoiceNo: taxInvoiceNo, orderCode: orderCode, tenantId: n.tenant_id || '' };
   return { success: true, kind: K.kind, creditNote: note, note: note,
     customer: customer ? { name: customerFullName(customer), code: customer.customer_code || '',

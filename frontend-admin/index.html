@@ -13169,12 +13169,16 @@ async function printAdjustNoteById(id, kind){
   const vatPct = Math.round((cn.vatRate || 0.07) * 100);
   /* ★ ม.86/10 (ลดหนี้) และ ม.86/9 (เพิ่มหนี้) บังคับให้แสดง "มูลค่าตามใบเดิม · มูลค่าที่ถูกต้อง · ผลต่าง"
      คำนวณจากใบเดิมที่อ้างถึง ไม่ใช่แค่โชว์ยอดที่ปรับ ไม่งั้นใบนี้ใช้เป็นหลักฐานทางภาษีไม่ได้ */
-  const was = cn.invoiceTotal || 0, now = Math.round((was + K.sign * cn.total) * 100) / 100;
+  /* ★ สามช่องนี้ต้องเป็นฐานเดียวกันคือ "ก่อนภาษี" เพราะช่องผลต่างกับภาษีแยกบรรทัดกันอยู่ — เดิมสองช่องแรก
+     รวมภาษี จึงลบกันแล้วไม่เท่าผลต่าง · backend รุ่นเก่าไม่ส่ง originalExVat ก็พิมพ์แบบเดิมไปก่อน */
+  const exBase = cn.originalExVat !== undefined;
+  const was = (exBase ? cn.originalExVat : cn.invoiceTotal) || 0;
+  const now = Math.round((was + K.sign * (exBase ? cn.subtotalExVat : cn.total)) * 100) / 100;
   DocPrint.doc({
     title: K.label + ' / ใบกำกับภาษี (' + K.en + ')', docNo: cn.noteNo || cn.creditNoteNo, issuer: iss,
     subLabel: cn.reason,
     metaRight: [['เลขที่', cn.noteNo || cn.creditNoteNo], ['วันที่', cn.creditDate]]
-      .concat(cn.taxInvoiceNo ? [['อ้างอิงใบกำกับภาษีเดิม', cn.taxInvoiceNo]] : [])
+      .concat(cn.taxInvoiceNo ? [['อ้างอิงใบกำกับภาษีเดิม', cn.taxInvoiceNo + (cn.taxInvoiceDate ? ' (' + cn.taxInvoiceDate + ')' : '')]] : [])
       .concat(cn.invoiceNo ? [['อ้างอิงใบแจ้งหนี้', cn.invoiceNo + (cn.invoiceDate ? ' (' + cn.invoiceDate + ')' : '')]] : [])
       .concat(cn.orderCode ? [['อ้างอิงใบสั่งขาย', cn.orderCode]] : []),
     parties: [{ label: 'ลูกค้า', name: c.name, code: c.code, address: c.address, taxId: c.taxId,
@@ -13190,8 +13194,8 @@ async function printAdjustNoteById(id, kind){
     ],
     lines: r.items,
     totals: [
-      ['มูลค่าตามใบกำกับภาษีเดิม', DocPrint.money(was)],
-      ['มูลค่าที่ถูกต้อง', DocPrint.money(now)],
+      ['มูลค่าตามใบกำกับภาษีเดิม' + (exBase ? ' (ก่อนภาษี)' : ''), DocPrint.money(was)],
+      ['มูลค่าที่ถูกต้อง' + (exBase ? ' (ก่อนภาษี)' : ''), DocPrint.money(now)],
       [K.diffLabel, DocPrint.money(cn.subtotalExVat)],
       ['ภาษีมูลค่าเพิ่ม ' + vatPct + '% ' + K.vatLabel, DocPrint.money(cn.vatAmount)],
       [K.sumLabel, DocPrint.money(cn.total), 'grand']

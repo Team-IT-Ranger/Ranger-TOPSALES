@@ -1677,6 +1677,8 @@ console.log('\n── ใบรับคืนสินค้า ──');
     if (typeof ctx._docIssuer !== 'function') ctx._docIssuer = () => ({});   // อยู่ใน 19_sales_admin.gs ซึ่งชุดนี้ไม่โหลด
     const pr = ctx.getArCreditNote(FIN, { tenantId: 'T1', id: cf.creditNoteId, kind: 'credit' });
     eq('  และใบที่พิมพ์ได้เลขเดิมครบ', [pr.success, pr.note.orderCode, pr.note.taxInvoiceNo], [true, 'SO-CASH-1', 'TAX-CASH-001']);
+    eq('★★★ ใบของบิลขายสดมีมูลค่าตามใบกำกับเดิม ไม่ใช่ 0 · ไม่อ้างใบแจ้งหนี้ที่ไม่มีจริง',
+      [pr.note.originalExVat, pr.note.invoiceTotal, pr.note.invoiceNo, pr.note.taxInvoiceDate], [1000, 1070, '', '2026-10-22']);
     eq('  ออกซ้ำจากใบรับคืนเดิมไม่ได้',
       ctx.createCreditNoteFromReturn(FIN, { tenantId: 'T1', returnId: cg.returnId }).success, false);
   }
@@ -2271,6 +2273,10 @@ console.log('\n── ใบลดหนี้: เศษปัดราคา�
   eq('★★★ คืนครบแม้ปัดราคาขึ้น → ออกได้ ยอดเท่าบิลเป๊ะ', [r.success, r.total], [true, 57063.45]);
   eq('  ยอดหัวใบ = ก่อนภาษี+ภาษี = ผลรวมรายบรรทัด', lastAmounts(), [57063.45, 57063.45, 57063.45]);
   eq('  ใบแจ้งหนี้ปิด ไม่เหลือเศษ', [row(iv).status, row(iv).outstanding], ['credited', 0]);
+  if (typeof ctx._docIssuer !== 'function') ctx._docIssuer = () => ({});
+  const printed = ctx.getArCreditNote(FIN, { id: r.noteId, kind: 'credit' }).note;
+  eq('★ บิลเครดิต: มูลค่าตามใบเดิมก่อนภาษี และยังอ้างใบแจ้งหนี้ตามเดิม',
+    [printed.originalExVat, printed.invoiceTotal, !!printed.invoiceNo], [53330.33, 57063.45, true]);
 
   // ปัดลง: 1,000 ÷ 3 = 333.33 × 3 = 999.99
   iv = bill(772, [[3, 1000]]);
