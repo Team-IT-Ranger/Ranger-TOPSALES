@@ -1271,13 +1271,9 @@ function netBusy(delta){
 }
 
 async function _apiSend(action, payload, timeoutMs = 45000, retriedAuth = false){
-  /* token หมดอายุแล้ว (หรือเหลือไม่ถึง 20 วินาที) → ต่ออายุก่อนยิง เพราะคำขอนี้ backend จะปฏิเสธแน่ — ประหยัดคำขอที่ล้ม ~2 วิ
-     และตะกร้าถูกเก็บไว้ก่อนพาไปล็อกอิน (ดู reloginNow) · ตัวกันวนปล่อยให้ยิงต่อถ้าเพิ่งล็อกอินไปเมื่อกี้ */
-  if (IN_LIFF && ID_TOKEN && !retriedAuth) {
-    const left = tokenSecondsLeft();
-    if (left !== null && left < 20 && await refreshIdToken()) { /* ได้ token ใหม่แล้ว ยิงต่อ */ }
-    else if (left !== null && left < 20 && RELOGIN) return { success: false, needLogin: true, message: 'กำลังต่ออายุการเข้าสู่ระบบ LINE…' };
-  }
+  /* ★★ ไม่ดูอายุ token แล้วพาไปล็อกอิน "ก่อนยิง" — ให้ backend ตอบ needLogin ก่อนเสมอ (ดูท้ายฟังก์ชัน)
+     เดิมดูอายุแล้ว logout ทันทีโดยไม่รู้ว่าเน็ตถึงไหม: สัญญาณอ่อน + token หมดอายุ แค่กดเพิ่มจำนวนสินค้าแอปก็ค้าง (23 ธ.ค. 2026)
+     คำตอบจาก backend คือหลักฐานว่าเน็ตถึง จึงพาไปล็อกอินได้ — ยอมเสียคำขอที่ถูกปฏิเสธหนึ่งครั้ง */
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), timeoutMs);
   let out;
   netBusy(1);
@@ -1294,7 +1290,8 @@ async function _apiSend(action, payload, timeoutMs = 45000, retriedAuth = false)
 
 /* ══════════════ ต่ออายุการล็อกอิน LINE (ID token อายุ ~1 ชม.) ══════════════
    ★ LIFF ไม่มีการต่ออายุเงียบๆ — ต้อง logout+login ซึ่งเป็นการเปลี่ยนหน้าทั้งหน้า จึงต้องทำ "ให้น้อยครั้งที่สุดและไม่เสียงาน":
-     1) ดูอายุ token จากตัว token เอง (exp) ก่อนเข้าแอป/ก่อนยิงคำขอ — ไม่ต้องเสียคำขอที่ล้มเหลวแล้วค่อยรู้
+     1) ดูอายุ token จากตัว token เอง (exp) เฉพาะตอนเปิดแอป · ระหว่างใช้งานรอ backend ตอบ needLogin ก่อน (ดู _apiSend)
+     ★ หน้ารอต้องมีทางออกเสมอ (loginWaitScreen) · เบราว์เซอร์ของแอป LINE เรียก liff.login() ไม่ได้ ใช้ logout + โหลดหน้าใหม่
      2) มีทางเข้าเดียว (reloginNow): เรียกซ้อนจากหลายคำขอพร้อมกันได้ แต่พาไปล็อกอินครั้งเดียว
      3) กันวน: เพิ่งล็อกอินใหม่ไปภายใน 30 วินาทีแต่ token ยังใช้ไม่ได้ (นาฬิกาเครื่องเพี้ยน/ไม่มี scope openid) จะไม่พาไปอีก
      4) เก็บตะกร้าที่กรอกค้างไว้ก่อนไป แล้วกู้คืนตอนกลับมา (saveCartDraft/restoreCartDraft)
@@ -1306,7 +1303,9 @@ function tokenSecondsLeft(){
 function saveCartDraft(){
   try {
     if (!CART.length || EDIT_ORDER_CODE) return;   // ใบที่กำลังแก้ทับของเดิม ไม่เก็บ — กู้แล้วจะเผลอทับผิดใบ
-    lsSet('cart_draft', { uid: ME.lineUserId, t: Date.now(), cart: CART, cust: $('s-cust').value, pay: PAY, office: OFFICE, deliv: ($('s-deliv') || {}).value || '' });
+    lsSet('cart_draft', { uid: ME.lineUserId, t: Date.now(), cart: CART, cust: $('s-cust').value, pay: PAY, office: OFFICE, deliv: ($('s-deliv') || {}).value || '',
+      // ★ ต้องเก็บครบทุกอย่างที่มีผลกับบิล ไม่งั้นกู้แล้วกดบันทึกจะได้ของแถมที่ติ๊กออกไว้กลับมา / ส่งผิดที่ / แผนแยกส่งหาย
+      freeOff: [...FREE_OFF], ship: SHIP, split: SPLIT });
   } catch (e) {}
 }
 function restoreCartDraft(){
@@ -1321,6 +1320,10 @@ function restoreCartDraft(){
   if ([...$('s-cust').options].some(o => o.value === String(d.cust))) $('s-cust').value = String(d.cust);
   setPay(d.pay || 'cash'); setFulfil(d.office ? 'office' : 'immediate');
   const dv = $('s-deliv'); if (dv && d.deliv) dv.value = d.deliv;
+  FREE_OFF = new Set(d.freeOff || []);
+  /* ที่อยู่ส่ง + แผนแยกส่ง ต้องใส่ "หลัง" setPay/setFulfil และตั้ง SHIP_CUST ให้ตรงร้าน — ไม่งั้น shipSync คิดว่าเพิ่งเปลี่ยนร้านแล้วล้างทิ้ง
+     ★ คืนเฉพาะเมื่อร้านที่เลือกกลับมาตรงกับร้านเดิม (ร้านหายจากทะเบียน = ที่อยู่ของร้านนั้นใช้ไม่ได้) */
+  if (d.ship && $('s-cust').value === String(d.cust)) { SHIP_CUST = shipCustId(); SHIP = d.ship; SPLIT = d.split || null; renderShipBox(); }
   renderProducts(); cartChanged();
   toast('กู้ตะกร้าที่ค้างไว้คืนแล้ว — ตรวจรายการแล้วกดบันทึกอีกครั้ง', 'ok');
 }
@@ -1333,12 +1336,35 @@ function reloginNow(loginOnly){
   RELOGIN = true;
   saveCartDraft();
   try {
-    setLoad('กำลังต่ออายุการเข้าสู่ระบบ LINE...');
-    if (!loginOnly) liff.logout();
-    liff.login({ redirectUri: location.href });
+    loginWaitScreen('กำลังต่ออายุการเข้าสู่ระบบ LINE...');
+    if (inLineBrowser()) {   // ★ liff.login() ใช้ในเบราว์เซอร์ของแอป LINE ไม่ได้ (เอกสาร LINE) — liff.init ตอนโหลดหน้าใหม่ล็อกอินให้เอง
+      try { sessionStorage.setItem('relogin_inapp', '1'); } catch (e) {}   // โหลดใหม่แล้วไม่ต้องถาม "เปิดแบบไหน" ซ้ำ
+      liff.logout(); location.reload();
+    } else {
+      if (!loginOnly) liff.logout();
+      liff.login({ redirectUri: location.href });
+    }
   } catch (e) { RELOGIN = false; return false; }
   return true;
 }
+function inLineBrowser(){ try { return !!liff.isInClient(); } catch (e) { return false; } }
+/* หน้ารอระหว่างล็อกอิน — ถ้ายังค้างอยู่หลัง 8 วินาที (ไปหน้าล็อกอินไม่ถึง/คำสั่งไม่ทำงาน) ต้องมีปุ่มให้ออกได้ */
+let LOGIN_WAIT_T = null;
+function loginWaitScreen(msg){
+  const back = ['scr-app', 'scr-approve', 'scr-blitz', 'scr-director'].find(id => !$(id).classList.contains('hidden')) || '';
+  setLoad(msg);
+  clearTimeout(LOGIN_WAIT_T);
+  LOGIN_WAIT_T = setTimeout(() => {
+    if ($('scr-loading').classList.contains('hidden') || $('load-txt').textContent !== msg) return;   // ไปหน้าอื่นแล้ว
+    $('load-txt').textContent = 'เข้าสู่ระบบ LINE ยังไม่สำเร็จ — ตรวจสัญญาณเน็ตแล้วลองใหม่';
+    $('load-spin').classList.add('hidden');
+    $('load-extra').innerHTML = '<div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">' +
+      '<button class="btn btn-primary btn-block" onclick="location.reload()">ลองใหม่</button>' +
+      (back ? '<button class="btn btn-block" onclick="loginWaitBack(\'' + back + '\')">กลับเข้าแอป</button>' : '') +
+      (inLineBrowser() ? '<button class="btn btn-block" onclick="liff.closeWindow()">ปิดหน้านี้ แล้วเปิดแอปใหม่</button>' : '') + '</div>';
+  }, 8000);
+}
+function loginWaitBack(id){ RELOGIN = false; show(id); }
 // ขอ ID token ใหม่จาก LIFF — ได้ token ใหม่ = true · ต้องล็อกอิน LINE ใหม่ = พาไปหน้าล็อกอินแล้วคืน false
 async function refreshIdToken(){
   if (!IN_LIFF || !window.liff) return false;
@@ -1698,14 +1724,17 @@ async function boot(){
       const initP = liff.init({ liffId: CFG.LIFF_ID });
       initP.catch(() => {});   // กัน unhandled rejection ระหว่างรอผู้ใช้เลือก — ผลจริงถูกจับตอน await ด้านล่าง
       let mode = null;
-      if (WANT_EXTERNAL && LINE_UA) { mode = await askOpenMode(); setLoad('เชื่อมต่อ LINE...'); }
+      /* ★ โหลดใหม่เพื่อต่ออายุล็อกอินในแอป LINE ไม่ใช่การ "เปิดแอป" — ใช้ในแอปต่อเลย ไม่ถาม
+         (ถ้าถามแล้วเลือกเบราว์เซอร์ภายนอก ตะกร้าที่เก็บไว้อยู่คนละเบราว์เซอร์ หายทันที) · ใช้ครั้งเดียว */
+      try { if (sessionStorage.getItem('relogin_inapp')) { sessionStorage.removeItem('relogin_inapp'); mode = 'inapp'; } } catch (e) {}
+      if (WANT_EXTERNAL && LINE_UA && mode === null) { mode = await askOpenMode(); setLoad('เชื่อมต่อ LINE...'); }
       await initP;
       if (WANT_EXTERNAL && liff.isInClient()) {   // เปิดในแอป LINE → ถามครั้งแรก/ตามที่ผู้ใช้เลือกไว้ แล้วส่งต่อไปเบราว์เซอร์ภายนอกถ้าเลือก (ดูคอมเมนต์ด้านบน)
         if (mode === null) mode = await askOpenMode();
         if (mode === 'external' && handoffExternal()) return;
         setLoad('เชื่อมต่อ LINE...');
       }
-      if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+      if (!liff.isLoggedIn()) { loginWaitScreen('กำลังเข้าสู่ระบบ LINE...'); liff.login({ redirectUri: location.href }); return; }
       IN_LIFF = true;
       ID_TOKEN = liff.getIDToken() || '';
       if (!ID_TOKEN) {   // ล็อกอินค้างจากรุ่นก่อนที่ยังไม่มี openid
@@ -1715,7 +1744,7 @@ async function boot(){
       /* ★ token หมดอายุแล้ว/ใกล้หมด → ต่ออายุตอนนี้ ขณะที่ยังอยู่หน้า "กำลังเชื่อมต่อ" ไม่ต้องเข้าแอปไปก่อนแล้วโดนเด้งกลางทาง
          (ของเดิม: เข้าหน้าแรก → คำขอแรกถูกปฏิเสธ → เด้งไปล็อกอินทั้งหน้า) */
       const left = tokenSecondsLeft();
-      if (left !== null && left < 90 && reloginNow()) return;
+      if (left !== null && left < 90 && navigator.onLine && reloginNow()) return;   // ออฟไลน์ไม่พาไป — เปิดแอปจากของที่จำไว้แล้วขายเข้าคิวได้
       /* ★ อ่านตัวตนจาก ID token ที่ถอดแล้ว (ทันที ไม่ต้องยิงเน็ต) แทน liff.getProfile() ที่เป็นคำขอไป LINE อีกรอบ
          — token ได้มาแล้วด้านบน และ backend ยึด `sub` ของ token นี้เป็นตัวตนจริงอยู่แล้ว · ไม่มีข้อมูลใน token ค่อยถอยไปใช้ getProfile */
       let dec = null; try { dec = liff.getDecodedIDToken(); } catch (e) {}
@@ -3505,6 +3534,9 @@ async function flushQueue(){
     const s = q[i];
     try {
       const r = await api('recordSale', s);
+      /* ล็อกอินหมดอายุ / กำลังบันทึกใบอื่นอยู่ = เซิร์ฟเวอร์ยังไม่ได้ตัดสินบิลนี้ — เก็บไว้ตามเดิมแล้วหยุด
+         ★ ห้ามติดป้าย "ส่งไม่ผ่าน" เพราะป้ายนั้นมีปุ่มลบ พนักงานอาจลบบิลที่ขายจริงทิ้ง */
+      if (r.needLogin || r.busy) { keep.push(...q.slice(i)); break; }
       // duplicate = เคยบันทึกไปแล้วตั้งแต่รอบก่อน (requestId เดิม) — ถือว่าสำเร็จ เอาออกจากคิวได้
       if (r.success || r.duplicate) ok++; else { bad++; keep.push(Object.assign({}, s, { lastError: r.message || 'บันทึกไม่สำเร็จ' })); }
     } catch (e) { keep.push(...q.slice(i)); break; }
@@ -4014,6 +4046,7 @@ function afterSale(){
   if (!OFFICE && !isBlitzSeller()) CART.forEach(c => { const p = prodById(c.productId); if (p) p.vanStock -= c.qty * unitOf(p, c.unitCode).unitFactor; });
   const bought = DATA.customers.find(x => Number(x.id) === Number($('s-cust').value)); if (bought) bought.lastSaleAt = ymd(new Date());
   lsSet('boot_' + ME.lineUserId, Object.assign(lsGet('boot_' + ME.lineUserId, { ts: Date.now() }), { data: DATA }));
+  lsSet('cart_draft', null);   // ★ บิลนี้บันทึก/เข้าคิวแล้ว — ร่างที่เก็บไว้ตอนต่ออายุล็อกอินต้องไม่กู้ตะกร้าเดิมกลับมาให้ขายซ้ำ
   if (EDIT_ORDER_CODE) sdDrop(EDIT_ORDER_CODE);   // ใบที่เพิ่งแก้ ของที่จำไว้ใช้ไม่ได้แล้ว
   EDIT_ORDER_CODE = null; renderEditBanner();   // ออกจากโหมดแก้ไขเมื่อบันทึกเสร็จ
   const dv = $('s-deliv'); if (dv) dv.value = '';   // ไม่ให้บิลถัดไปติดวันนัดส่งของบิลก่อนมา
