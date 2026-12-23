@@ -1679,6 +1679,10 @@ console.log('\n── ใบรับคืนสินค้า ──');
     eq('  และใบที่พิมพ์ได้เลขเดิมครบ', [pr.success, pr.note.orderCode, pr.note.taxInvoiceNo], [true, 'SO-CASH-1', 'TAX-CASH-001']);
     eq('★★★ ใบของบิลขายสดมีมูลค่าตามใบกำกับเดิม ไม่ใช่ 0 · ไม่อ้างใบแจ้งหนี้ที่ไม่มีจริง',
       [pr.note.originalExVat, pr.note.invoiceTotal, pr.note.invoiceNo, pr.note.taxInvoiceDate], [1000, 1070, '', '2026-10-22']);
+    const inList = () => ctx.listArCreditNotes(FIN, { tenantId: 'T1' }).data.find(x => x.id === cf.creditNoteId).orderCode;
+    eq('★ รายการใบลดหนี้ส่งเลขบิลขาย (SO) มาด้วย', inList(), 'SO-CASH-1');
+    ctx.centralUpdate('ar_credit_notes', cf.creditNoteId, { order_code: '' });
+    eq('★ ใบเก่าที่ไม่ได้เก็บเลขบิลไว้ ยังหาเลข SO จากบิลให้', inList(), 'SO-CASH-1');
     eq('  ออกซ้ำจากใบรับคืนเดิมไม่ได้',
       ctx.createCreditNoteFromReturn(FIN, { tenantId: 'T1', returnId: cg.returnId }).success, false);
   }

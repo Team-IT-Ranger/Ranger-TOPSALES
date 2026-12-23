@@ -12713,7 +12713,7 @@ function renderAdjNotes(){
     return '<tr><td><span class="tag '+(n.kind === 'debit' ? 'tag-info' : 'tag-warn')+'">'+esc(K.label)+'</span></td>' +
       '<td class="mono-data">'+esc(n.noteNo)+'</td><td class="mono-data">'+esc(n.creditDate)+'</td>' +
       '<td class="wrap">'+esc(n.customerName)+'</td><td class="mono-data">'+dash(n.invoiceNo)+'</td>' +
-      '<td class="mono-data">'+dash(n.salesOrderId)+'</td><td class="wrap">'+dash(n.reason)+'</td>' +
+      '<td class="mono-data">'+dash(n.orderCode)+'</td><td class="wrap">'+dash(n.reason)+'</td>' +   // ★ เลข SO ไม่ใช่เลขแถวภายใน
       '<td class="mono-data">฿'+bahtPlain(n.subtotalExVat)+'</td><td class="mono-data">฿'+bahtPlain(n.vatAmount)+'</td>' +
       /* ★ ใส่เครื่องหมายให้เห็นทิศทาง — ตัวเลขเปล่าสองชนิดปนกันในตารางเดียวอ่านผิดได้ง่าย */
       '<td class="mono-data"><b>'+(n.kind === 'debit' ? '+' : '−')+'฿'+bahtPlain(n.total)+'</b></td>' +

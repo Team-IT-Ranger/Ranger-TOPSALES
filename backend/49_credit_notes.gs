@@ -568,13 +568,33 @@ function _listArAdjustNotes(session, payload, K) {
     return { id: n.record_id, kind: K.kind, noteNo: n[K.noField], creditNoteNo: n[K.noField],
       creditDate: _dOnly(n.credit_date), invoiceId: n.ar_invoice_id, invoiceNo: n.invoice_no || '',
       customerId: n.customer_id, customerName: customers[String(n.customer_id)] || '',
-      salesOrderId: n.sales_order_id || '', reason: n.reason || '', reasonCode: n.reason_code || '',
+      salesOrderId: n.sales_order_id || '', orderCode: n.order_code || '', tenantId: n.tenant_id || '',
+      reason: n.reason || '', reasonCode: n.reason_code || '',
       subtotalExVat: Number(n.subtotal_ex_vat) || 0, vatAmount: Number(n.vat_amount) || 0,
       total: Number(n.total) || 0, stockReturned: isFlagOn(n.stock_returned),
       status: n.status || 'posted', journalId: n.journal_id || '' };
   });
   rows.sort(function(a, b) { return String(b.creditDate).localeCompare(String(a.creditDate)) || (b.id - a.id); });
-  return { success: true, kind: K.kind, data: rows.slice(0, _int(payload.limit) || 200) };
+  rows = rows.slice(0, _int(payload.limit) || 200);
+  _fillAdjOrderCodes(rows);
+  return { success: true, kind: K.kind, data: rows };
+}
+/* ★ เลขบิลขาย (SO-…) ของใบในรายการ — ใบใหม่เก็บ `order_code` ไว้กับใบแล้ว · ใบเก่าที่ไม่มีค่อยเปิดไฟล์ตัวแทน
+   อ่านรวดเดียวต่อตัวแทน · เปิดไม่ได้ = เว้นว่าง ห้ามทำให้ทั้งรายการพัง */
+function _fillAdjOrderCodes(rows) {
+  var need = {};
+  rows.forEach(function(r) {
+    if (!r.orderCode && r.tenantId && r.salesOrderId) (need[r.tenantId] = need[r.tenantId] || []).push(r.salesOrderId);
+  });
+  Object.keys(need).forEach(function(t) {
+    var code = {};
+    try {
+      tenantRowsWhereIn(t, 'sales_orders', 'record_id', need[t]).forEach(function(o) { code[String(o.record_id)] = o.order_code || ''; });
+    } catch (e) { return; }
+    rows.forEach(function(r) {
+      if (!r.orderCode && r.tenantId === t) r.orderCode = code[String(r.salesOrderId)] || '';
+    });
+  });
 }
 function listArCreditNotes(session, payload) {
   var err = _requirePermission(session, 'accounting', 'view'); if (err) return err;
