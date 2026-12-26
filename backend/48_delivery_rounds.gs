@@ -91,6 +91,10 @@ function _drItemsOf(tenantId, orderId) {
 function _drStageNormalize(order, rounds) {
   var os = _soStatusOf(order);
   if (os !== SO_READY && os !== SO_DELIVERING) return;
+  /* ★★★ เดาได้เฉพาะบิลรุ่นเก่าที่ "ไม่เคย" มีครั้งไหนถูกกดตามโมเดลใหม่ (ไม่มีเวลาประทับเลยสักครั้ง) · บั๊ก prod SO-202612-0067 (25 ธ.ค. 2026):
+     ครั้งก่อนหน้าเพิ่งส่งสำเร็จ สถานะบิลยังไม่ทันคำนวณใหม่ เหลือครั้งเดียวที่ยังเตรียมจัด → ถูกเดาว่า "กำลังจัดส่ง"
+     แล้วกดส่งสำเร็จได้โดยไม่ตัดสต็อก ไม่ออกใบกำกับ ไม่ตั้งลูกหนี้ · เกิดตอนย้อนครั้งเดียวที่พร้อมจัดส่งกลับด้วย */
+  if (rounds.some(function(r) { return !!(String(r.ready_at || '') || String(r.delivering_at || '')); })) return;
   var moved = rounds.some(function(r) { return String(r.status) === DR_READY || String(r.status) === DR_DELIVERING; });
   if (moved) return;
   var open = rounds.filter(function(r) { return String(r.status) === DR_OPEN; });
@@ -897,4 +901,98 @@ function getSaleDeliveryPlan(session, payload) {
     shipTos: (String(order.customer_id || '') !== '' && String(order.customer_id) !== '0') ? (shipTosByCustomer(tenantId)[String(order.customer_id)] || []) : [],
     pendingPlans: shipPlanView(tenantId, order, products).filter(function(p) { return p.status === DP_PENDING; }),
     canPlan: ['confirmed', 'pending_delivery', 'accepted'].indexOf(_soStatusOf(order)) !== -1 && hasPermission(session, 'sales', 'edit') };
+}
+
+/* ═══════════ ซ่อมครั้งส่งที่ถูกข้ามขั้น "พร้อมจัดส่ง" (บั๊ก SO-202612-0067) — รันจาก Apps Script editor เท่านั้น ═══════════
+ * อาการ: ครั้งส่งอยู่ พร้อมจัดส่ง/กำลังจัดส่ง/ส่งสำเร็จ แต่ไม่มีใบกำกับและยอดของครั้ง ทั้งที่ครั้งอื่นในบิลเดียวกันเดินตามขั้นปกติ
+ * ซ่อม = ตัดสต็อกของครั้งนั้น (ถ้าประวัติบิลบอกว่ายังไม่ได้ตัด) + ออกใบกำกับ/ตั้งลูกหนี้ (ขายสด: ลงบัญชี) · สถานะไม่ถูกขยับ
+ * ★ ใบกำกับลงวันที่วันที่ซ่อม ไม่ใช่วันส่งของจริง — ให้บัญชีรับทราบก่อน
+ * ★ ต้องมีครั้งอื่นในบิลที่ผ่าน "พร้อมจัดส่ง" ตามโมเดลใหม่แล้ว (บิลรุ่นเก่าตัดของที่ระดับบิลไปแล้ว ซ่อมจะกลายเป็นตัดซ้ำ) */
+var REPAIR_ROUND = { tenantId: 'BDC', orderCode: 'SO-202612-0067' };
+
+/** ประวัติบิลบอกว่าของครั้งนี้ถูกตัดออกจากคลังอยู่หรือไม่ (ตัด หัก คืน) */
+function _drStockWasCut(tenantId, orderId, roundNo) {
+  var net = 0;
+  tenantRowsWhere(tenantId, 'order_status_log', 'order_id', orderId).forEach(function(l) {
+    var note = String(l.note || '');
+    if (note.indexOf('ครั้งที่ ' + roundNo + ':') === -1) return;
+    if (note.indexOf('ตัดสต็อกของครั้งนี้') !== -1) net++;
+    if (note.indexOf('คืนของครั้งนี้') !== -1) net--;
+  });
+  return net > 0;
+}
+
+/** opts: { orderCode?, commit? } · ไม่ส่ง commit = ดูอย่างเดียว ไม่เขียนอะไร · commit ต้องระบุเลขบิล */
+function repairSkippedRounds(tenantId, opts) {
+  opts = opts || {};
+  var want = String(opts.orderCode || '');
+  if (opts.commit && !want) return { success: false, message: 'ซ่อมจริงต้องระบุเลขบิล', found: [], fixed: [], errors: [] };
+  if (opts.commit) ensureTenantSheetsCurrent(tenantId);
+  var session = { adminUserId: 'repair', username: 'repair', displayName: 'ซ่อมระบบ', role_code: 'super_admin', tenant_id: '' };
+
+  var run = function() {
+    var found = [], fixed = [], errors = [];
+    var rounds = tenantObjectsIfExists(tenantId, 'delivery_rounds');
+    var walked = {};   // บิล → ครั้งที่เคยผ่าน "พร้อมจัดส่ง" ตามโมเดลใหม่
+    rounds.forEach(function(r) {
+      if (String(r.ready_at || '')) (walked[String(r.order_id)] = walked[String(r.order_id)] || []).push(String(r.record_id));
+    });
+    rounds.forEach(function(r) {
+      var st = String(r.status);
+      if (st !== DR_READY && st !== DR_DELIVERING && st !== DR_SHIPPED) return;
+      if (String(r.tax_invoice_no || '').trim() || String(r.total || '') !== '') return;
+      if (!(walked[String(r.order_id)] || []).some(function(id) { return id !== String(r.record_id); })) return;
+      var order = tenantRowById(tenantId, 'sales_orders', r.order_id);
+      if (!order || _soStatusOf(order) === 'cancelled') return;
+      if (want && String(order.order_code) !== want) return;
+
+      var roundNo = parseInt(r.round_no) || 1;
+      var plan = saleDeliveryPlan(tenantId, order);
+      var round = _drRoundById(plan, r.record_id);
+      var needStock = !_drStockWasCut(tenantId, order.record_id, roundNo);
+      var item = { orderCode: order.order_code, roundNo: roundNo, status: st, needStock: needStock,
+        total: deliveryRoundAmounts(tenantId, order, plan, round).total };
+      found.push(item);
+      if (!opts.commit) return;
+
+      var label = 'ครั้งที่ ' + roundNo + ': ' + DR_STATUS_LABELS[st] + ' (ซ่อมครั้งส่งที่ข้ามขั้นพร้อมจัดส่ง)';
+      var log = function(note) {
+        logOrderStatus(tenantId, order.record_id, _soStatusOf(order), _soStatusOf(order),
+          orderPaymentStatus(order), orderPaymentStatus(order), note, session.displayName, 'ระบบ');
+      };
+      if (needStock) {
+        var mv = applySaleWarehouseStock(tenantId, order, -1, 'บิล ' + order.order_code + ' ครั้งที่ ' + roundNo + ' (ซ่อม: ตัดของที่ตกหล่น)',
+          session.adminUserId, { need: saleRoundBaseByProduct(plan, round.record_id), roundNo: roundNo });
+        if (!mv.success) { errors.push(order.order_code + ' ครั้งที่ ' + roundNo + ': ' + mv.message); return; }
+        log('ตัดสต็อกของครั้งนี้ออกจากคลังแล้ว · ' + label);   // เขียนทันที รันซ้ำจะได้ไม่ตัดซ้ำ
+        tenantUpdate(tenantId, 'delivery_rounds', round.record_id, { ready_at: nowStr(), updated_at: nowStr(), updated_by: session.displayName });
+      }
+      var inv = issueRoundInvoices(session, tenantId, order, plan, round);
+      if (inv.taxInvoiceNo && !String(order.tax_invoice_no || '').trim()) {
+        _updateOrderRow(tenantId, order.record_id, { tax_invoice_no: inv.taxInvoiceNo, tax_invoice_at: nowStr() });
+      }
+      if (inv.warning) errors.push(order.order_code + ': ' + inv.warning);
+      log(inv.changes.concat([label]).join(' · '));
+      item.taxInvoiceNo = inv.taxInvoiceNo;
+      item.arInvoiceNo = inv.arInvoiceNo;
+      fixed.push(item);
+    });
+    return { success: !errors.length, found: found, fixed: fixed, errors: errors };
+  };
+  return opts.commit ? _withDocLock(run) : run();
+}
+
+/** ดูอย่างเดียว: ทุกตัวแทน มีครั้งส่งไหนตกหล่นบ้าง — ผลอยู่ที่ Execution log */
+function runCheckSkippedRounds() {
+  centralObjects('tenants').filter(function(t) { return isFlagOn(t.is_active); }).forEach(function(t) {
+    try {
+      var r = repairSkippedRounds(String(t.tenant_id), {});
+      Logger.log(t.tenant_id + ': ' + (r.found.length ? JSON.stringify(r.found) : 'ไม่พบ'));
+    } catch (e) { Logger.log(t.tenant_id + ': อ่านไม่ได้ — ' + e); }
+  });
+}
+
+/** ★ ซ่อมจริง บิลเดียวตาม REPAIR_ROUND ด้านบน (ตัดสต็อก + ออกใบกำกับ + ตั้งลูกหนี้) */
+function runRepairSkippedRound() {
+  Logger.log(JSON.stringify(repairSkippedRounds(REPAIR_ROUND.tenantId, { orderCode: REPAIR_ROUND.orderCode, commit: true })));
 }

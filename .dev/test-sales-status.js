@@ -1210,5 +1210,67 @@ console.log('\n══ ที่อยู่ส่งของ + แผนแย�
   eq('  เพิ่มครั้งด้วยมือเหมือนเดิม → ครั้งรับที่อยู่หลักของบิล (ว่างก็ว่าง)', t.delivery_rounds.filter(x => String(x.order_id) === '9594')[0].ship_to_address, '');
 }
 
+/* ══════════ บั๊ก prod SO-202612-0067 (25 ธ.ค. 2026): ครั้งสุดท้ายข้ามขั้น "พร้อมจัดส่ง" เอง ══════════
+   แยก 3 ครั้ง · พอครั้งที่ 2 ส่งสำเร็จ เหลือครั้งเดียวที่ยังเตรียมจัด ขณะสถานะบิลยังเป็น "กำลังจัดส่ง"
+   ตัวรองรับบิลรุ่นเก่า (_drStageNormalize) เลยเดาว่าครั้งที่ 3 กำลังจัดส่งอยู่ → กดส่งสำเร็จได้โดยไม่ตัดสต็อก
+   ไม่ออกใบกำกับ ไม่ตั้งลูกหนี้ */
+console.log('\n══ แยกส่ง: ครั้งที่ยังไม่เริ่มต้องไม่ถูกเลื่อนขั้นเอง ══');
+{
+  WH.warehouse_stock.push({ tenant_id: 'T1', warehouse_id: 'W1', product_id: '601', qty: 100, avg_cost: 1 });
+  const seedSplit = (id, n) => {
+    t.sales_orders.push({ record_id: id, order_code: 'SO-' + id, customer_id: 1, subtotal: 1000 * n, discount: 0, total: 1000 * n,
+      payment_method: 'credit_term', fulfillment_type: 'office_delivery', status: 'accepted',
+      payment_status: 'unpaid', paid_amount: 0, created_at: '2026-12-25 09:00:00' });
+    t.order_items.push({ record_id: id * 10, order_id: id, product_id: '601', unit_code: 'CT', unit_factor: 1, qty: n, base_qty: n,
+      price: 1000, line_total: 1000 * n, line_discount: 0, is_free: 0, tax_status: 'vat' });
+    ctx.reserveStockForSale('T1', 'W1', { '601': n }, id);
+    for (let i = 0; i < n; i++) ctx.saveDeliveryRound(S, { id: id, lines: [{ itemId: id * 10, qty: 1 }] });
+  };
+  const rds = id => t.delivery_rounds.filter(x => String(x.order_id) === String(id));
+  const go = (id, i, status) => ctx.updateDeliveryRoundStatus(S, { id: id, roundId: rds(id)[i].record_id, status: status });
+  const through = (id, i) => ['ready', 'delivering', 'shipped'].forEach(st => go(id, i, st));
+
+  seedSplit(670, 3);
+  const w0 = whQty(601);
+  through(670, 0); through(670, 1);
+  eq('★ ครั้งที่ 1-2 ส่งครบ → บิลกลับมาขั้นรับงาน · ครั้งที่ 3 ยังเตรียมจัด ยังไม่ตัดของ',
+    [row(670).status, rds(670)[2].status, ctx.getSaleDeliveryPlan(S, { id: 670 }).rounds[2].status, w0 - whQty(601)], ['accepted', 'open', 'open', 2]);
+  fails('★★ ครั้งที่ 3 กด "จัดส่งสำเร็จ" ข้ามขั้นไม่ได้', go(670, 2, 'shipped'), /เดินทีละขั้น/);
+  const r3 = go(670, 2, 'ready');
+  eq('  เดินตามขั้น → ตัดของครั้งที่ 3 · ออกใบกำกับ · บิลพร้อมจัดส่ง',
+    [r3.success, w0 - whQty(601), /^TAX-IV-/.test(rds(670)[2].tax_invoice_no || ''), row(670).status], [true, 3, true, 'ready_to_ship']);
+
+  seedSplit(671, 2);
+  through(671, 0);
+  eq('บิลแยก 2 ครั้ง: ส่งครั้งที่ 1 แล้ว ครั้งที่ 2 ต้องยังเตรียมจัด', [row(671).status, ctx.getSaleDeliveryPlan(S, { id: 671 }).rounds[1].status], ['accepted', 'open']);
+  go(671, 1, 'ready');
+  const w1 = whQty(601);
+  go(671, 1, 'open');
+  eq('★ ย้อนครั้งเดียวที่เหลือกลับเตรียมจัด → คืนของ และไม่เด้งกลับเป็นพร้อมจัดส่ง',
+    [whQty(601) - w1, row(671).status, rds(671)[1].status, ctx.getSaleDeliveryPlan(S, { id: 671 }).rounds[1].status], [1, 'accepted', 'open', 'open']);
+
+  console.log('  -- ซ่อมครั้งที่ถูกข้ามไปแล้ว (repairSkippedRounds) --');
+  seedSplit(672, 2);
+  through(672, 0);
+  const bad = rds(672)[1];                       // สภาพเดียวกับ SO-202612-0067 ครั้งที่ 3
+  bad.status = 'shipped'; bad.shipped_at = '2026-12-25 17:49:35'; bad.delivering_at = '2026-12-25 17:49:34';
+  row(672).status = 'completed';
+  const w2 = whQty(601), doc0 = ctx.docNoCalls, ar0 = ctx.arCalls.length;
+  const dry = ctx.repairSkippedRounds('T1', { orderCode: 'SO-672' });
+  eq('ดูอย่างเดียว → บอกว่าครั้งไหน · ไม่เขียนอะไรเลย',
+    [dry.found.map(f => [f.orderCode, f.roundNo, f.needStock]), w2 - whQty(601), ctx.docNoCalls - doc0, bad.tax_invoice_no || ''], [[['SO-672', 2, true]], 0, 0, '']);
+  const fix = ctx.repairSkippedRounds('T1', { orderCode: 'SO-672', commit: true });
+  eq('★ ซ่อมจริง → ตัดของ 1 · ออกใบกำกับ · ตั้งลูกหนี้ยอดที่เหลือ · สถานะยังส่งสำเร็จ',
+    [fix.fixed.length, w2 - whQty(601), /^TAX-IV-/.test(bad.tax_invoice_no || ''), bad.total, ctx.arCalls.length - ar0, bad.status, row(672).status],
+    [1, 1, true, 1000, 1, 'shipped', 'completed']);
+  const again = ctx.repairSkippedRounds('T1', { orderCode: 'SO-672', commit: true });
+  eq('  รันซ้ำ → ไม่มีอะไรให้ทำ ไม่ตัดซ้ำ', [again.found.length, w2 - whQty(601)], [0, 1]);
+  // ซ่อมค้างครึ่งทาง: ตัดของแล้วแต่ออกใบไม่ทัน → รอบหน้าต้องออกใบอย่างเดียว ไม่ตัดของซ้ำ
+  bad.tax_invoice_no = ''; bad.total = ''; bad.ar_invoice_no = ''; bad.ar_invoice_id = '';
+  const half = ctx.repairSkippedRounds('T1', { orderCode: 'SO-672', commit: true });
+  eq('  ซ่อมค้างครึ่งทางแล้วรันใหม่ → ไม่ตัดของซ้ำ ออกใบอย่างเดียว',
+    [half.found.map(f => f.needStock), w2 - whQty(601), /^TAX-IV-/.test(bad.tax_invoice_no || '')], [[false], 1, true]);
+}
+
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');
 process.exit(failed ? 1 : 0);
