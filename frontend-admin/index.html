@@ -5913,10 +5913,12 @@ async function loadSalesReport(){
       '<div class="val">฿' + baht(r.totalBills ? r.totalRevenue / r.totalBills : 0) + '</div>' +
       '<div class="sub">' + (r.customerOptions || []).length + ' ร้าน · ' + (r.staffOptions || []).length + ' พนักงาน</div></div>';
 
+  /* กดตรงไหนของแถวก็เปิดใบได้ · ลิงก์เลขที่บิลคงไว้ให้กดด้วยคีย์บอร์ด แต่ปล่อยให้คลิกลอยขึ้นมาที่แถว
+     (ใส่ openSaleOrderDetail ทั้งสองที่ = เปิดซ้อนสองรอบ) */
   body.innerHTML = r.data.length ? r.data.map(o =>
-    '<tr>' +
+    '<tr class="clickable-row" onclick="openSaleOrderDetail(\''+plVal(o.id)+'\')">' +
       '<td class="mono-data">'+esc(o.date)+'</td>' +
-      '<td class="mono-data"><a href="#" onclick="openSaleOrderDetail(\''+plVal(o.id)+'\');return false">'+esc(o.code)+'</a></td>' +
+      '<td class="mono-data"><a href="#" onclick="return false">'+esc(o.code)+'</a></td>' +
       /* ★ โชว์เลขเอกสารที่ทำให้ใบนี้ถูกนับเป็นยอดขาย — ไม่งั้นคนอ่านตรวจไม่ได้ว่าทำไมใบนี้เข้า/ไม่เข้า */
       '<td class="mono-data">'+esc(o.taxInvoiceNo || o.invoiceNo || '-')+'</td>' +
       '<td>'+esc(o.customer)+'</td>' +
@@ -6270,6 +6272,10 @@ async function openSaleOrderDetail(id, opts){
   /* โหลดใบเดิมซ้ำ (หลังกดเปลี่ยนอะไรสักอย่างในหน้านี้) ต้องอยู่แท็บเดิม — เปิดใบใหม่ค่อยเริ่มที่ผังเอกสาร */
   const sodViewEl = document.getElementById('view-saleorderdetail');
   const reload = !!(opts && opts.keepTab) || !!(sodViewEl && sodViewEl.classList.contains('active') && String(sodShowingId) === String(id));
+  /* จำว่ามาจากรายงานไหม · โหลดใบเดิมซ้ำหลังแก้อะไรในใบ (มาจากหน้าย่อยอื่น) ไม่ลบค่าที่จำไว้ */
+  const fromView = (document.querySelector('.view.active') || {}).id;
+  if (fromView === 'view-salesreport') SOD_FROM_REPORT = true;
+  else if (fromView === 'view-salesorders' || String(id) !== String(currentSaleOrderId)) SOD_FROM_REPORT = false;
   currentSaleOrderId = id;
   _switchProductView('view-saleorderdetail', 'บิลขาย');
   document.getElementById('sod-actions').innerHTML = '';
@@ -6333,6 +6339,7 @@ async function openSaleOrderDetail(id, opts){
   SOD_PRE.set(String(id), { ts: Date.now(), r, dp });
   listSnapSave(sodSnapKey(id), [r, dp]);
 }
+let SOD_FROM_REPORT = false;   // เปิดใบนี้จากหน้ารายงานยอดขาย → ปุ่ม "← กลับ" พากลับไปที่รายงาน
 let SOD_DATA = null;   // ข้อมูลใบที่เปิดอยู่ ใช้พิมพ์เอกสารโดยไม่ต้องยิงคำขอซ้ำ
 let sodShowingId = null;   // ใบที่รายการบนจอเป็นของจริงๆ — ใช้ตัดสินว่าต้องล้างรายการเก่าทิ้งไหม
 function renderSaleOrderDetail(r){
@@ -7472,6 +7479,12 @@ function closeSoPrintMenu(){ const el = document.getElementById('sod-print-list'
 const soFulfillText = t => t === 'immediate' ? 'ตัดสต็อกรถทันที' : 'สำนักงานจัดส่ง';
 const scopeLabelForPrint = () => (ACTIVE_TENANT_ID ? ('ตัวแทน: ' + (tenantsCache.find(t => t.tenantId === ACTIVE_TENANT_ID) || {}).name) : (COMPANY.name || 'บริษัทเจ้าของสินค้า'));
 function closeSaleOrderDetail(){
+  if (SOD_FROM_REPORT) {          // ตัวกรองยังอยู่ครบ · โหลดใหม่เผื่อเพิ่งแก้/ยกเลิกใบนั้น (แถวเดิมค้างให้อ่านระหว่างรอ)
+    SOD_FROM_REPORT = false;
+    _switchProductView('view-salesreport', 'รายงานยอดขาย');
+    loadSalesReport();
+    return;
+  }
   _switchProductView('view-salesorders', 'บิลขาย');
   document.querySelectorAll('.sb-action, .sb-item-standalone').forEach(b => b.classList.toggle('active', b.dataset.view === 'salesorders'));
 }
