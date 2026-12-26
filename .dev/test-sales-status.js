@@ -1051,7 +1051,9 @@ console.log('\n══ ที่อยู่ส่งของ + แผนแย�
   const V = plan => ctx.shipPlanValidate('T1', 1, cart, plan);
   eq('ไม่ส่งแผน = ไม่แยก', V(undefined).plan, []);
   fails('แผนรอบเดียวไม่ใช่การแยกส่ง', V([{ lines: L(6, 3) }]), /อย่างน้อย 2 รอบ/);
-  fails('เกิน 6 รอบไม่ได้', V([1, 2, 3, 4, 5, 6, 7].map(() => ({ lines: L(1, 1) }))), /ไม่เกิน 6/);
+  fails('เกิน 10 รอบไม่ได้', V(Array.from({ length: 11 }, () => ({ lines: L(1, 1) }))), /ไม่เกิน 10/);
+  eq('แยกส่งครบ 10 รอบได้', ctx.shipPlanValidate('T1', 1, [{ productId: '301', unitCode: 'CT', qty: 10 }],
+    Array.from({ length: 10 }, () => ({ lines: [{ productId: '301', unitCode: 'CT', qty: 1 }] }))).plan.length, 10);
   fails('★ ผลรวมต้องเท่ากับที่สั่งเป๊ะ — ขาด', V([{ lines: L(3, 1) }, { lines: L(2, 1) }]), /เท่ากับที่สั่ง/);
   fails('★ ผลรวมต้องเท่ากับที่สั่งเป๊ะ — เกิน', V([{ lines: L(4, 2) }, { lines: L(4, 1) }]), /เท่ากับที่สั่ง/);
   fails('มีสินค้าที่ไม่อยู่ในบิล', V([{ lines: [{ productId: '999', unitCode: 'CT', qty: 1 }].concat(L(3, 1)) }, { lines: L(3, 2) }]), /ไม่อยู่ในบิล/);

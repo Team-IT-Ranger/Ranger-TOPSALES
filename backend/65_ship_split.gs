@@ -22,7 +22,7 @@
  *   (ใบจัดของ · ใบส่งสินค้า · ป้ายพัสดุ) สาขาที่เป็นนิติบุคคลคนละราย (เลขภาษีต่างกัน) ต้องเป็นลูกค้าอีกราย ไม่ใช่ที่อยู่ส่ง
  */
 
-var SHIP_MAX_ROUNDS = 6;
+var SHIP_MAX_ROUNDS = 10;
 var DP_PENDING = 'pending', DP_USED = 'used', DP_CANCELLED = 'cancelled';
 var SHIP_ADDR_MIN = 6;
 

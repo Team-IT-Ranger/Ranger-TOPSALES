@@ -4169,11 +4169,13 @@ function splitPayload(){
     shipTo: shipSpec(r.sel, r.c), plannedDate: r.date || '',
     lines: L.map(l => ({ productId: l.pid, unitCode: l.unit, qty: i < n - 1 ? spQ(l.key, i) : spRem(l) })).filter(x => x.qty > 0) }));
 }
+/* จำนวนครั้งสูงสุดที่แยกส่งได้ — ต้องตรงกับ SHIP_MAX_ROUNDS ใน backend/65_ship_split.gs */
+const SPLIT_MAX = 10;
 function openSplit(){
   if (!CART.length) { toast('เลือกสินค้าก่อนแล้วค่อยแยกส่ง', 'err'); return; }
   if (!SPLIT) {
     SPLIT = { n: 2, rounds: [], qty: {} };
-    for (let i = 0; i < 6; i++) SPLIT.rounds.push({ sel: '', c: blankAddr(), date: '' });
+    for (let i = 0; i < SPLIT_MAX; i++) SPLIT.rounds.push({ sel: '', c: blankAddr(), date: '' });
     splitEven();
   }
   renderSplit(); $('split-sheet-bg').classList.remove('hidden');
@@ -4183,9 +4185,10 @@ function renderSplit(){
   let h = '<h3>แยกส่งหลายครั้ง</h3><p class="note">ยอดบิลเท่าเดิม — แค่แบ่งว่าส่งอะไร ที่ไหน วันไหน · ครั้งสุดท้ายคือส่วนที่เหลือ</p>' +
     '<div class="row" style="margin:10px 0"><b>ส่งกี่ครั้ง</b><span style="display:flex;align-items:center;gap:10px">' +
     '<button class="btn btn-sm" onclick="splitN(-1)"' + (n <= 2 ? ' disabled' : '') + '>−</button><b style="min-width:22px;text-align:center">' + n + '</b>' +
-    '<button class="btn btn-sm" onclick="splitN(1)"' + (n >= 6 ? ' disabled' : '') + '>＋</button></span></div>';
+    '<button class="btn btn-sm" onclick="splitN(1)"' + (n >= SPLIT_MAX ? ' disabled' : '') + '>＋</button></span></div>';
   for (let i = 0; i < n; i++) {
-    const r = SPLIT.rounds[i];
+    // ร่างที่เก็บไว้จากรุ่นเดิมมีช่องแค่ 6 ครั้ง — เติมให้เมื่อกดเพิ่มเกิน
+    const r = SPLIT.rounds[i] || (SPLIT.rounds[i] = { sel: '', c: blankAddr(), date: '' });
     h += '<div class="card stack split-round"><div class="row"><b>ครั้งที่ ' + (i + 1) + '</b>' +
       '<input type="date" class="inp" style="max-width:150px;padding:6px 8px" value="' + esc(r.date) + '" onchange="splitDate(' + i + ',this.value)"></div>' +
       '<select class="inp" onchange="splitSel(' + i + ',this.value)">' + shipOptions(r.sel, 'ตามที่อยู่หลักของบิล') + '</select>' +
@@ -4205,11 +4208,11 @@ function splitPaint(){
   splitLines().forEach((l, li) => { const el = $('sp-rem-' + li); if (!el) return; const r = spRem(l); el.textContent = r; el.classList.toggle('bad', r < 0); });
   const ck = splitCheck(), e = $('sp-err'); if (e) e.textContent = ck.ok ? '' : ck.msg;
 }
-function splitN(d){ const n = Math.max(2, Math.min(6, SPLIT.n + d)); if (n === SPLIT.n) return; SPLIT.n = n; splitEven(); renderSplit(); }
+function splitN(d){ const n = Math.max(2, Math.min(SPLIT_MAX, SPLIT.n + d)); if (n === SPLIT.n) return; SPLIT.n = n; splitEven(); renderSplit(); }
 function splitQty(li, i, v){ const l = splitLines()[li]; (SPLIT.qty[l.key] = SPLIT.qty[l.key] || [])[i] = Math.max(0, parseInt(v) || 0); splitPaint(); }
 function splitDate(i, v){ SPLIT.rounds[i].date = v; }
 function splitSel(i, v){ SPLIT.rounds[i].sel = v; renderSplit(); }
-for (let i = 0; i < 6; i++) window['splitCustomSet' + i] = (k, v) => { SPLIT.rounds[i].c[k] = v; };
+for (let i = 0; i < SPLIT_MAX; i++) window['splitCustomSet' + i] = (k, v) => { SPLIT.rounds[i].c[k] = v; };
 function splitClear(){ SPLIT = null; $('split-sheet-bg').classList.add('hidden'); shipPaintSummary(); }
 function splitDone(){
   const ck = splitCheck(); if (!ck.ok) { toast(ck.msg, 'err'); return; }
@@ -4235,7 +4238,7 @@ function shipRestore(o){
   const sp = ((o && o.splitPlan) || []).filter(p => p.status !== 'cancelled');
   if (sp.length >= 2) {
     SPLIT = { n: sp.length, rounds: [], qty: {} };
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < SPLIT_MAX; i++) {
       const p = sp[i], r = { sel: '', c: blankAddr(), date: p ? (p.plannedDate || '') : '' };
       if (p && p.shipTo && p.shipTo.id && shipListFor().some(x => String(x.id) === String(p.shipTo.id))) r.sel = String(p.shipTo.id);
       else if (p && p.shipTo && p.shipTo.address) { r.sel = '__new'; r.c = { name: p.shipTo.name || '', address: p.shipTo.address, contact: p.shipTo.contact || '', phone: p.shipTo.phone || '', save: false }; }

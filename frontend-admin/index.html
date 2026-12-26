@@ -6831,6 +6831,8 @@ const sodpLines = () => (SOD_PLAN.lines || []).filter(l => !l.isFree).map(l => (
 function sodpQ(key, i){ return Math.max(0, parseInt((SODP.qty[key] || [])[i]) || 0); }
 function sodpRem(l){ let s = 0; for (let i = 0; i < SODP.n - 1; i++) s += sodpQ(l.key, i); return l.qty - s; }
 function sodpEven(){ SODP.qty = {}; sodpLines().forEach(l => { SODP.qty[l.key] = []; for (let i = 0; i < SODP.n - 1; i++) SODP.qty[l.key].push(Math.floor(l.qty / SODP.n)); }); }
+/* จำนวนครั้งสูงสุดที่แยกส่งได้ — ต้องตรงกับ SHIP_MAX_ROUNDS ใน backend/65_ship_split.gs */
+const SODP_MAX = 10;
 function openSodPlan(){
   if (!SOD_PLAN) { toast('ยังไม่ได้ข้อมูลบิล ลองเปิดใบใหม่อีกครั้ง', true); return; }
   const L = sodpLines();
@@ -6838,8 +6840,8 @@ function openSodPlan(){
   // ของที่แผนเดิมวางไว้ = รอบที่ยังเปิดอยู่ + แผนที่ยังรอ (เรียงตามลำดับ) → ใช้เป็นค่าตั้งต้น
   const ex = (SOD_PLAN.rounds || []).filter(r => r.status === 'open').map(r => ({ ship: r.shipTo, date: r.plannedDate, lines: (r.items || []).map(i => ({ productId: String(i.productId), unitCode: i.unitCode, qty: i.qty })) }))
     .concat((SOD_PLAN.pendingPlans || []).map(p => ({ ship: p.shipTo, date: p.plannedDate, lines: p.lines })));
-  SODP = { n: Math.max(2, Math.min(6, ex.length || 2)), rounds: [], qty: {} };
-  for (let i = 0; i < 6; i++) {
+  SODP = { n: Math.max(2, Math.min(SODP_MAX, ex.length || 2)), rounds: [], qty: {} };
+  for (let i = 0; i < SODP_MAX; i++) {
     const e = ex[i] || {}, s = e.ship || {};
     SODP.rounds.push({ sel: shipSelFromObj(s), date: e.date || '', c: { name: s.name || '', address: s.address || '', contact: s.contact || '', phone: s.phone || '' } });
   }
@@ -6868,7 +6870,7 @@ function renderSodPlan(){
     'ระบบเปิดเป็นรอบจริงทีละรอบ (ครั้งที่ 1 เปิดทันทีถ้าใบอยู่ขั้นรับงาน) · แก้ได้ก่อนส่งของออกไป</p>' +
     '<div style="display:flex;align-items:center;gap:10px;margin:8px 0"><b>ส่งกี่ครั้ง</b> ' +
     '<button class="btn btn-sm" onclick="sodpN(-1)"' + (n <= 2 ? ' disabled' : '') + '>−</button><b id="sodp-n">' + n + '</b>' +
-    '<button class="btn btn-sm" onclick="sodpN(1)"' + (n >= 6 ? ' disabled' : '') + '>＋</button></div>';
+    '<button class="btn btn-sm" onclick="sodpN(1)"' + (n >= SODP_MAX ? ' disabled' : '') + '>＋</button></div>';
   for (let i = 0; i < n; i++) {
     const r = SODP.rounds[i];
     h += '<div class="form-card" style="margin-top:8px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b>ครั้งที่ ' + (i + 1) + '</b>' +
@@ -6900,7 +6902,7 @@ function sodpPaint(){
   sodpLines().forEach((l, li) => { const el = document.getElementById('sodp-rem-' + li); if (el) { const r = sodpRem(l); el.textContent = r; el.style.color = r < 0 ? 'var(--red,#C0392B)' : ''; } });
   const ck = sodpCheck(); plModalErr(ck.ok ? '' : ck.msg);
 }
-function sodpN(d){ sodpCollect(); const n = Math.max(2, Math.min(6, SODP.n + d)); if (n === SODP.n) return; SODP.n = n; sodpEven(); renderSodPlan(); }
+function sodpN(d){ sodpCollect(); const n = Math.max(2, Math.min(SODP_MAX, SODP.n + d)); if (n === SODP.n) return; SODP.n = n; sodpEven(); renderSodPlan(); }
 function sodpSel(){ sodpCollect(); renderSodPlan(); }
 function sodpPayload(){
   const L = sodpLines(), n = SODP.n, out = [];
