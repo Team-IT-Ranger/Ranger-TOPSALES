@@ -78,6 +78,10 @@
 
 ---
 
+## ★ 26 ธ.ค. 2026 — ถึง dev A: ผลตรวจ repo ที่ต้องแก้
+
+อ่าน [`docs/review-2026-12-26-dev-A.md`](review-2026-12-26-dev-A.md) · บั๊ก `exportSalesDashboard`, เทสต์ที่ตก, เอกสารใหญ่/ล้าสมัย · แก้แล้วลบหัวข้อนี้ได้
+
 ## ★ ค้างอยู่: อนุมัติผู้ใช้แอปมือถือผ่าน LINE + ทีม Sales Blitz (25 พ.ย. 2026 — บน `UAT` แล้ว ยังไม่ขึ้น `main`)
 
 - **เป็น backend เปลี่ยน** (`61_staff_approval.gs` ใหม่ + `04_auth` `05_router` `10_master_data` `00_setup_sheets` `99_dev_tools`) → ต้อง `clasp push` + Deploy → New version
