@@ -106,12 +106,13 @@ const ctx = {
     if (row) row.qty = (Number(row.qty) || 0) + qty;
     else WH.warehouse_stock.push({ tenant_id: scope || '', warehouse_id: wh, product_id: pid, qty: qty, avg_cost: cost });
     LEDGER.push({ pid: String(pid), qty, moveType, refId: String(refId) });
+    (WH.stock_ledger = WH.stock_ledger || []).push({ tenant_id: scope || '', warehouse_id: wh, product_id: pid, change_qty: qty, move_type: moveType, ref_type: refType, ref_id: refId });
   },
   _requirePermission: () => null,
   _salesTenantId: (session, payload) => session.tenant_id || (payload && payload.tenantId) || null,
   // จำลอง 26_roles.gs::_adminRoleLabel (ไม่โหลดทั้งไฟล์ — ไฟล์นี้ต้องมีแค่ _withDocLock กับ 34_sales_status.gs เอง)
   _adminRoleLabel: session => 'แอดมิน (' + (session && session.role_code || '') + ')',
-  centralObjects: name => (name === 'products'
+  centralObjects: name => (name === 'stock_ledger' ? (WH.stock_ledger || []) : name === 'products'
     ? [{ record_id: 101, name: 'น้ำยาล้างจาน' }, { record_id: 102, name: 'ผงซักฟอก' },
        { record_id: 301, name: 'สเปรย์กันยุง', product_code: 'P301', unit: 'ชิ้น' },
        { record_id: 302, name: 'กาวดักแมลง', product_code: 'P302', unit: 'ชิ้น' }]
@@ -1270,6 +1271,36 @@ console.log('\n══ แยกส่ง: ครั้งที่ยังไ�
   const half = ctx.repairSkippedRounds('T1', { orderCode: 'SO-672', commit: true });
   eq('  ซ่อมค้างครึ่งทางแล้วรันใหม่ → ไม่ตัดของซ้ำ ออกใบอย่างเดียว',
     [half.found.map(f => f.needStock), w2 - whQty(601), /^TAX-IV-/.test(bad.tax_invoice_no || '')], [[false], 1, true]);
+
+  console.log('  -- ★★★ กันตัดสต็อกซ้ำ: ตัดสินจากบัญชีเคลื่อนไหวสต็อกจริง --');
+  const broken = id => {
+    seedSplit(id, 2); through(id, 0);
+    const b = rds(id)[1]; b.status = 'shipped'; row(id).status = 'completed';
+    return b;
+  };
+  const rowOf = (id, q) => ({ tenant_id: 'T1', warehouse_id: 'W1', product_id: '601', change_qty: q, move_type: 'sale_out', ref_type: 'SALES_ORDER', ref_id: id });
+  // ของครั้งที่ตกหล่นถูกตัดไปแล้วทางใดทางหนึ่ง แต่ประวัติบิลไม่ได้บันทึก
+  const b673 = broken(673); WH.stock_ledger.push(rowOf(673, -1));
+  const w3 = whQty(601);
+  const r673 = ctx.repairSkippedRounds('T1', { orderCode: 'SO-673', commit: true });
+  eq('บัญชีสต็อกบอกว่าออกจากคลังครบแล้ว → ไม่ตัดอีก ออกใบกำกับอย่างเดียว',
+    [r673.success, r673.found[0].needStock, r673.found[0].stock[0].willCut, w3 - whQty(601), /^TAX-IV-/.test(b673.tax_invoice_no || '')], [true, false, 0, 0, true]);
+  // ตัดค้างครึ่งทาง: ครั้งนี้มี 2 ออกไปแล้ว 1
+  const b674 = broken(674);
+  t.order_items.find(x => x.order_id === 674).qty = 3;
+  t.delivery_round_items.find(x => String(x.round_id) === String(b674.record_id)).qty = 2;
+  t.delivery_round_items.find(x => String(x.round_id) === String(b674.record_id)).base_qty = 2;
+  WH.stock_ledger.push(rowOf(674, -1));
+  const w4 = whQty(601);
+  const r674 = ctx.repairSkippedRounds('T1', { orderCode: 'SO-674', commit: true });
+  eq('ออกไปแล้วบางส่วน → ตัดเฉพาะที่เหลือ (ควรออกรวม 3 · ออกแล้ว 2 · ตัดเพิ่ม 1)',
+    [r674.found[0].stock[0].shouldBeOut, r674.found[0].stock[0].alreadyOut, r674.found[0].stock[0].willCut, w4 - whQty(601)], [3, 2, 1, 1]);
+  // อ่านบัญชีสต็อกของบิลไม่เจอเลย = ไม่กล้าตัด
+  const b675 = broken(675);
+  WH.stock_ledger = WH.stock_ledger.filter(l => String(l.ref_id) !== '675');
+  const w5 = whQty(601), doc5 = ctx.docNoCalls;
+  const r675 = ctx.repairSkippedRounds('T1', { orderCode: 'SO-675', commit: true });
+  eq('ไม่พบรายการสต็อกของบิลเลย → หยุด ไม่ตัด ไม่ออกใบ', [r675.success, r675.fixed.length, w5 - whQty(601), ctx.docNoCalls - doc5, b675.tax_invoice_no || ''], [false, 0, 0, 0, '']);
 }
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');

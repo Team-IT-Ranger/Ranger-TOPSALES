@@ -922,6 +922,36 @@ function _drStockWasCut(tenantId, orderId, roundNo) {
   return net > 0;
 }
 
+/**
+ * ★★★ กันตัดสต็อกซ้ำ — ดูจาก "บัญชีเคลื่อนไหวสต็อกจริง" (stock_ledger) ของบิลนี้ ไม่เชื่อข้อความในประวัติบิลอย่างเดียว
+ *   ควรออกจากคลังแล้ว = ของทุกครั้งที่เลยขั้นเตรียมจัด · ออกไปแล้วจริง = ตัด หัก คืน ของบิลนี้
+ *   ตัดเพิ่มได้ไม่เกินส่วนต่าง และไม่เกินของครั้งที่กำลังซ่อม (ตัดค้างครึ่งทางแล้วรันใหม่ = ตัดเฉพาะตัวที่เหลือ)
+ */
+function _drStockCheck(tenantId, order, plan, round) {
+  var scope = _saleStockScope(tenantId), out = {}, entries = 0;
+  centralObjects('stock_ledger').forEach(function(l) {
+    if (String(l.tenant_id || '') !== scope || String(l.ref_type) !== 'SALES_ORDER' || String(l.ref_id) !== String(order.record_id)) return;
+    entries++;
+    out[String(l.product_id)] = (out[String(l.product_id)] || 0) - (Number(l.change_qty) || 0);
+  });
+  var should = {};
+  plan.rounds.forEach(function(r) {
+    if ([DR_READY, DR_DELIVERING, DR_SHIPPED].indexOf(String(r.status)) === -1) return;
+    var n = saleRoundBaseByProduct(plan, r.record_id);
+    for (var k in n) should[k] = (should[k] || 0) + n[k];
+  });
+  var codes = {};
+  centralObjects('products').forEach(function(p) { codes[String(p.record_id)] = p.product_code; });
+  var need = saleRoundBaseByProduct(plan, round.record_id), due = {}, lines = [];
+  Object.keys(need).forEach(function(pid) {
+    var qty = Math.max(0, Math.min(need[pid], (should[pid] || 0) - (out[pid] || 0)));
+    if (qty > 0) due[pid] = qty;
+    // หน่วยฐาน (ชิ้น)
+    lines.push({ product: codes[pid] || pid, shouldBeOut: should[pid] || 0, alreadyOut: out[pid] || 0, willCut: qty });
+  });
+  return { entries: entries, due: due, lines: lines };
+}
+
 /** opts: { orderCode?, commit? } · ไม่ส่ง commit = ดูอย่างเดียว ไม่เขียนอะไร · commit ต้องระบุเลขบิล */
 function repairSkippedRounds(tenantId, opts) {
   opts = opts || {};
@@ -949,10 +979,16 @@ function repairSkippedRounds(tenantId, opts) {
       var roundNo = parseInt(r.round_no) || 1;
       var plan = saleDeliveryPlan(tenantId, order);
       var round = _drRoundById(plan, r.record_id);
-      var needStock = !_drStockWasCut(tenantId, order.record_id, roundNo);
+      var chk = _drStockCheck(tenantId, order, plan, round);
+      var needStock = Object.keys(chk.due).length > 0;
       var item = { orderCode: order.order_code, roundNo: roundNo, status: st, needStock: needStock,
-        total: deliveryRoundAmounts(tenantId, order, plan, round).total };
+        total: deliveryRoundAmounts(tenantId, order, plan, round).total, stock: chk.lines };
       found.push(item);
+      // หลักฐานไม่ครบ/ขัดกัน = หยุด ไม่ตัดและไม่ออกใบ (ตัดซ้ำแก้ยากกว่าปล่อยค้าง)
+      if (!chk.entries) { errors.push(order.order_code + ': ไม่พบรายการสต็อกของบิลนี้เลย ทั้งที่ครั้งอื่นควรตัดไปแล้ว — ไม่ซ่อม'); return; }
+      if (needStock && _drStockWasCut(tenantId, order.record_id, roundNo)) {
+        errors.push(order.order_code + ' ครั้งที่ ' + roundNo + ': ประวัติบิลบอกว่าตัดแล้ว แต่บัญชีสต็อกยังไม่ครบ — ไม่ซ่อม ให้ตรวจก่อน'); return;
+      }
       if (!opts.commit) return;
 
       var label = 'ครั้งที่ ' + roundNo + ': ' + DR_STATUS_LABELS[st] + ' (ซ่อมครั้งส่งที่ข้ามขั้นพร้อมจัดส่ง)';
@@ -962,7 +998,7 @@ function repairSkippedRounds(tenantId, opts) {
       };
       if (needStock) {
         var mv = applySaleWarehouseStock(tenantId, order, -1, 'บิล ' + order.order_code + ' ครั้งที่ ' + roundNo + ' (ซ่อม: ตัดของที่ตกหล่น)',
-          session.adminUserId, { need: saleRoundBaseByProduct(plan, round.record_id), roundNo: roundNo });
+          session.adminUserId, { need: chk.due, roundNo: roundNo });
         if (!mv.success) { errors.push(order.order_code + ' ครั้งที่ ' + roundNo + ': ' + mv.message); return; }
         log('ตัดสต็อกของครั้งนี้ออกจากคลังแล้ว · ' + label);   // เขียนทันที รันซ้ำจะได้ไม่ตัดซ้ำ
         tenantUpdate(tenantId, 'delivery_rounds', round.record_id, { ready_at: nowStr(), updated_at: nowStr(), updated_by: session.displayName });
