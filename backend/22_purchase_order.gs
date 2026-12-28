@@ -354,7 +354,10 @@ function _applyStockIn(scope, warehouseId, productId, baseQty, unitCost, moveTyp
   var oldCost = cur ? (Number(cur.avg_cost) || 0) : 0;
   var newQty = _money(oldQty + baseQty);
   // ต้นทุนเฉลี่ยใหม่ = (มูลค่าเดิม + มูลค่าที่รับเข้า) / จำนวนใหม่ (ของออกไม่เปลี่ยนต้นทุนเฉลี่ย)
-  var newCost = baseQty > 0 && newQty > 0 ? _money((oldQty * oldCost + baseQty * unitCost) / newQty) : oldCost;
+  // ★ สต็อกติดลบได้แล้ว (ผู้ทำงานอนุมัติ) — ยอดติดลบไม่มีมูลค่าให้ถ่วง ไม่งั้นรับของ 120 ทับยอด -60 จะได้ต้นทุนเพี้ยนเป็นสองเท่า
+  var kept = Math.max(oldQty, 0);
+  var newCost = oldCost;
+  if (baseQty > 0) newCost = newQty > 0 ? _money((kept * oldCost + (newQty - kept) * unitCost) / newQty) : (oldCost || unitCost);
   if (cur) centralUpdate('warehouse_stock', cur.record_id, { qty: newQty, avg_cost: newCost, updated_at: nowStr() });
   else centralAppend('warehouse_stock', { record_id: centralNextId('warehouse_stock'), tenant_id: scope || '', warehouse_id: warehouseId, product_id: productId,
     qty: newQty, avg_cost: newCost, updated_at: nowStr() });

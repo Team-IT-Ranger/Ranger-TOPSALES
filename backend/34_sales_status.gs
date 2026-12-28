@@ -126,6 +126,7 @@ function _saleStockScope(tenantId) {
 /**
  * ขยับสต็อกคลังกลางของบิล office_delivery - dir = -1 ตัดออก - dir = +1 คืนเข้า
  * ของไม่พอ = ไม่ขยับอะไรเลยสักตัว (เช็คให้ครบก่อนค่อยเขียน ไม่ตัดครึ่งๆ กลางๆ แล้วค้างไว้แบบนั้น)
+ *   แล้วตอบ needNegativeConfirm + shortages ให้หน้าจอถามคนทำงาน · เขาอนุมัติ (opts.allowNegative) จึงตัดจนติดลบ (28 ธ.ค. 2026)
  * ต้องเรียกใต้ _withDocLock เท่านั้น - ใช้ _applyStockIn ตัวเดียวกับงานรับของเข้าคลัง (22_purchase_order.gs)
  */
 function applySaleWarehouseStock(tenantId, order, dir, reason, userId, opts) {
@@ -151,15 +152,28 @@ function applySaleWarehouseStock(tenantId, order, dir, reason, userId, opts) {
     cost[String(r.product_id)] = Number(r.avg_cost) || 0;
   });
 
+  var negativeNote = '';
   if (dir < 0) {
-    var names = {};
-    centralObjects('products').forEach(function(pr) { names[String(pr.record_id)] = pr.name; });
-    var short = [];
+    var products = {};
+    centralObjects('products').forEach(function(pr) { products[String(pr.record_id)] = pr; });
+    var shortages = [];
     pids.forEach(function(pid) {
       var have = stock[pid] || 0;
-      if (have < need[pid]) short.push((names[pid] || ('สินค้า ' + pid)) + ' (มี ' + have + ' ต้องใช้ ' + need[pid] + ')');
+      if (have >= need[pid]) return;
+      var pr = products[pid] || {};
+      shortages.push({ productId: pid, code: pr.product_code || '', name: pr.name || ('สินค้า ' + pid), unit: pr.unit || 'ชิ้น',
+        have: have, need: need[pid], after: _money(have - need[pid]) });
     });
-    if (short.length) return { success: false, message: 'ของในคลังไม่พอ: ' + short.join(' · ') };
+    if (shortages.length && !opts.allowNegative) {
+      return { success: false, needNegativeConfirm: true, shortages: shortages,
+        message: 'ของในคลังไม่พอ: ' + shortages.map(function(s) { return s.name + ' (มี ' + s.have + ' ต้องใช้ ' + s.need + ')'; }).join(' · ') };
+    }
+    if (shortages.length) {
+      // ชื่อผู้อนุมัติ + ยอดก่อน/หลัง ติดไปทั้งประวัติบิลและความเคลื่อนไหวสต็อก — ไม่งั้นยอดติดลบจะไม่มีใครตอบได้ว่ามาจากไหน
+      negativeNote = 'อนุมัติตัดสต็อกติดลบโดย ' + (opts.approvedBy || userId) + ': ' +
+        shortages.map(function(s) { return (s.code || s.name) + ' (' + s.have + ' → ' + s.after + ')'; }).join(', ');
+      reason = reason + ' · ' + negativeNote;
+    }
   }
 
   /* ★★ คิดต้นทุน **ก่อน** ของออกจากคลัง — FIFO ไล่ล็อตจาก stock_ledger ซึ่ง _applyStockIn
@@ -180,7 +194,7 @@ function applySaleWarehouseStock(tenantId, order, dir, reason, userId, opts) {
   var cogs = dir < 0
     ? postSaleCogs(scope, cogsOrder, prepared, userId)
     : reverseSaleCogs(scope, cogsOrder, userId, reason);
-  return { success: true, moved: pids.length, cogs: cogs };
+  return { success: true, moved: pids.length, cogs: cogs, negativeNote: negativeNote };
 }
 
 /* ═══════════ ยอดจอง (reserved) — guide ข้อ 1.3 ═══════════
@@ -381,9 +395,11 @@ function updateSalesOrderStatus(session, payload) {
           var willTake = saleStockTaken({ fulfillment_type: order.fulfillment_type, status: toStatus });
           if (wasTaken !== willTake) {
             var mv = applySaleWarehouseStock(tenantId, order, willTake ? -1 : 1,
-              'บิล ' + order.order_code + ' -> ' + SO_STATUS_LABELS[toStatus], session.adminUserId);
+              'บิล ' + order.order_code + ' -> ' + SO_STATUS_LABELS[toStatus], session.adminUserId,
+              { allowNegative: payload.allowNegative === true, approvedBy: session.displayName || session.username });
             if (!mv.success) return mv;
             changes.push(willTake ? 'ตัดสต็อกออกจากคลังแล้ว' : 'คืนของเข้าคลังแล้ว');
+            if (mv.negativeNote) { changes.push(mv.negativeNote); rollNote = mv.negativeNote; }   // rollNote = ส่วนที่ลงประวัติบิล
           }
         }
         fields.status = toStatus;

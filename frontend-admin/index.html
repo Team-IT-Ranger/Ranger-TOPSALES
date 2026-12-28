@@ -5326,7 +5326,7 @@ async function soBoardMove(card, from, to){
   o.status = to;
   o.__saving = true;
   renderSalesOrderBoard();
-  const r = await callApi('updateSalesOrderStatus', { id: o.id, status: to });
+  const r = await callWithStockApproval('updateSalesOrderStatus', { id: o.id, status: to });
   o.__saving = false;
   if (r.success) {
     o.status = r.status || to;
@@ -6665,7 +6665,7 @@ function sodSubTab(k){ sodSub = k; if (SOD_PLAN) renderSaleDelivery(SOD_PLAN); }
 
 /* ── เลื่อนสถานะของครั้งส่งครั้งเดียว ── */
 async function sodRoundAdvance(roundId, status){
-  const r = await callApi('updateDeliveryRoundStatus', { id: currentSaleOrderId, roundId: roundId, status: status });
+  const r = await callWithStockApproval('updateDeliveryRoundStatus', { id: currentSaleOrderId, roundId: roundId, status: status });
   if (!r.success) { toast(r.message, true); return; }
   if (r.warning) { toast(r.message + ' · ' + r.warning, true); alert('⚠️ ' + r.warning); }
   else toast(r.message);
@@ -7085,7 +7085,7 @@ function sodNowState(r){
 
   if (st === 'accepted') {
     if (short && plan.canAddRound) return { tone: 'warn', title: 'ของในคลังไม่พอส่ง ' + short + ' รายการ',
-      sub: 'ส่งเท่าที่มีก่อน หรือรอของเข้าคลัง · ' + money, primary: { label: 'แบ่งส่งเท่าที่มี', js: 'openSodRound(null)' } };
+      sub: 'ส่งเท่าที่มีก่อน หรือรอของเข้าคลัง · ถ้าของออกได้ครบจริง เลือกใน "อื่นๆ" · ' + money, primary: { label: 'แบ่งส่งเท่าที่มี', js: 'openSodRound(null)' } };
     return { tone: 'do', title: 'รับงานแล้ว — รอจัดของ', sub: 'พิมพ์ใบจัดของ จัดเสร็จแล้วกดปุ่ม · ' + money, primary: go('จัดของเสร็จ พร้อมส่ง', 'ready_to_ship') };
   }
   if (st === 'ready_to_ship') return { tone: 'do', title: 'จัดของแล้ว — รอออกรถ', sub: money, primary: go('ของออกรถแล้ว', 'delivering') };
@@ -7103,6 +7103,9 @@ function sodNowMore(r, primary){
   const sales = canEdit('sales'), acc = canEdit('accounting');
   const items = [], add = (label, js) => { if (!primary || primary.js !== js) items.push('<button type="button" onclick="this.closest(\'details\').open=false;' + js + '">' + label + '</button>'); };
   const noteRow = text => items.push('<div class="sod-more-note">' + text + '</div>');
+  // ของไม่พอ ปุ่มหลักเป็น "แบ่งส่ง" — แต่ของอาจออกได้จริง (ยังไม่บันทึกรับเข้า) ต้องมีทางกดพร้อมส่ง แล้วระบบถามอนุมัติติดลบเอง
+  if (sales && st === 'accepted' && primary && primary.js === 'openSodRound(null)' && (o.nextStatuses || []).some(n => n.code === 'ready_to_ship'))
+    add('จัดของครบแล้ว พร้อมส่ง (สต็อกจะติดลบ)', "setSaleOrderStatus('ready_to_ship')");
   if (o.canEditLines) add('✎ แก้ไขรายการสินค้า', 'openSodEdit()');
   if (o.canChangeCustomer) add('เปลี่ยนร้านค้า', 'openSodChangeCustomer()');
   if (sales && (o.nextStatuses || []).some(n => n.code === 'rejected')) add('ปฏิเสธการขาย', 'sodConfirmReject()');
@@ -7168,7 +7171,7 @@ function renderSaleOrderHistory(r){
     '</tbody></table></div></div>';
 }
 async function applySaleOrderStatus(payload){
-  const r = await callApi('updateSalesOrderStatus', Object.assign({ id: currentSaleOrderId }, payload));
+  const r = await callWithStockApproval('updateSalesOrderStatus', Object.assign({ id: currentSaleOrderId }, payload));
   if (!r.success) { toast(r.message, true); return; }
   /* ★ สถานะเปลี่ยนสำเร็จ "แต่" ตั้งลูกหนี้อัตโนมัติไม่ผ่าน — ของขึ้นรถไปแล้ว ย้อนสถานะไม่ได้
      จึงไม่ล้มทั้งใบ แต่ต้องเด้งให้เห็นเป็นคำเตือน ไม่ใช่กลืนหายไปกับ toast เขียวว่าสำเร็จ
@@ -8559,6 +8562,7 @@ function applyViewMenuNo(elId){
 }
 
 function plModal(html){
+  negStockAnswer(false);   // หน้าต่างอื่นมาทับกล่องขออนุมัติ = ไม่อนุมัติ
   const m = document.getElementById('pl-modal'), box = m.querySelector('.modal-box');
   box.innerHTML = html;
   box.classList.toggle('modal-wide', !!box.querySelector('table'));
@@ -8584,7 +8588,33 @@ function plModal(html){
   m.style.display = 'flex';
   const f = m.querySelector('input:not([type=checkbox]),select'); if (f) f.focus();
 }
-function plModalClose(){ document.getElementById('pl-modal').style.display = 'none'; PL_MODAL_WAIT = 0; }
+function plModalClose(){ document.getElementById('pl-modal').style.display = 'none'; PL_MODAL_WAIT = 0; negStockAnswer(false); }
+
+/* ═══ ของในคลังไม่พอตอนจะตัดสต็อก → ถามคนทำงานก่อน อนุมัติแล้วจึงตัดจนติดลบ (28 ธ.ค. 2026) ═══
+   backend ตอบ needNegativeConfirm โดยยังไม่เขียนอะไร · อนุมัติ = ยิงคำสั่งเดิมซ้ำพร้อม allowNegative
+   ปิดกล่องด้วยทางไหนก็ตาม = ไม่อนุมัติ */
+let NEG_STOCK_DONE = null;
+function negStockAnswer(ok){ const done = NEG_STOCK_DONE; NEG_STOCK_DONE = null; if (done) done(ok); }
+function askNegativeStock(shortages){
+  const num = n => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+  plModal('<h3>ของในคลังไม่พอ — อนุมัติตัดสต็อกติดลบ?</h3>' +
+    '<p class="form-hint">กดอนุมัติเมื่อของออกจากคลังได้จริง (เช่น ยังไม่ได้บันทึกรับของเข้า) ชื่อคุณจะถูกบันทึกไว้ในประวัติบิลและความเคลื่อนไหวสต็อก</p>' +
+    '<div class="table-wrap"><table><thead><tr><th>รหัส</th><th>สินค้า</th><th>ในคลัง</th><th>ต้องตัด</th><th>จะเหลือ</th></tr></thead><tbody>' +
+    shortages.map(s => '<tr><td class="mono-data">' + esc(s.code || '-') + '</td><td class="wrap">' + esc(s.name) + '</td>' +
+      '<td class="mono-data">' + num(s.have) + '</td><td class="mono-data">' + num(s.need) + ' ' + esc(s.unit || '') + '</td>' +
+      '<td class="mono-data"><b style="color:var(--red,#C0392B)">' + num(s.after) + '</b></td></tr>').join('') +
+    '</tbody></table></div>' +
+    '<div class="form-actions"><button class="btn" id="neg-no" onclick="plModalClose()">ไม่ตัด</button>' +
+    '<button class="btn btn-primary" onclick="negStockAnswer(true);plModalClose()">อนุมัติ ตัดสต็อกติดลบ</button></div>');
+  const no = document.getElementById('neg-no'); if (no) no.focus();
+  return new Promise(resolve => { NEG_STOCK_DONE = resolve; });
+}
+async function callWithStockApproval(action, payload){
+  const r = await callApi(action, payload);
+  if (r.success || !r.needNegativeConfirm) return r;
+  if (!await askNegativeStock(r.shortages || [])) return { success: false, message: 'ยังไม่ได้ตัดสต็อก — สถานะไม่เปลี่ยน' };
+  return callApi(action, Object.assign({}, payload, { allowNegative: true }));
+}
 
 /* ★★ กางหน้าต่างทันทีที่กด แล้วค่อยเติมข้อมูลเมื่อมาถึง (ผู้ใช้สั่ง 23 ต.ค. 2026)
    คำขอหนึ่งครั้งบน Apps Script ไม่เคยต่ำกว่า ~1.5 วินาที (CLAUDE.md ข้อ 5) ระหว่างนั้นถ้าจอยังนิ่งสนิท

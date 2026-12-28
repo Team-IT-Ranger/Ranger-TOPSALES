@@ -37,6 +37,7 @@ const ctx = {
   SpreadsheetApp: { openById: () => { throw new Error('no'); }, flush() {} },
   PropertiesService: { getScriptProperties: () => ({ getProperty: () => '' }) },
   nowStr: () => '2026-09-26 12:00:00', safeDateStr: v => String(v || ''),
+  _money: n => Math.round((Number(n) || 0) * 100) / 100,   // 20_purchasing_master.gs
   // เลขที่เอกสาร — นับเพิ่มทุกครั้งที่เรียก เพื่อจับได้ว่าโค้ดเรียกซ้ำโดยไม่ตั้งใจ (เลขเอกสารกินตัวนับทุกครั้ง)
   docNoCalls: 0,
   getNextDocNumber: function (tenantId, type) { ctx.docNoCalls++; return type + '-TEST-' + String(ctx.docNoCalls).padStart(4, '0'); },
@@ -264,6 +265,17 @@ r = ctx.updateSalesOrderStatus(S, { id: 11, status: 'ready_to_ship' });
 eq('ของไม่พอ → ปฏิเสธ พร้อมบอกว่าตัวไหนขาดเท่าไหร่', [r.success, /ผงซักฟอก \(มี 4 ต้องใช้ 99\)/.test(r.message)], [false, true]);
 eq('  ★ ไม่ตัดครึ่งๆ กลางๆ — ตัวที่พอก็ต้องไม่ถูกแตะ', [whQty(101), whQty(102), LEDGER.length], [50, 4, 0]);
 eq('  สถานะไม่เปลี่ยนตาม (ค้างที่รับงาน ไม่ได้ไปพร้อมจัดส่ง)', row(11).status, 'accepted');
+eq('  บอกหน้าจอให้ถามคนทำงาน พร้อมยอดก่อน/หลังของตัวที่ขาด', [r.needNegativeConfirm, r.shortages.map(s => [s.have, s.need, s.after])], [true, [[4, 99, -95]]]);
+
+console.log('\n== อนุมัติตัดสต็อกติดลบ ==');
+r = ctx.updateSalesOrderStatus(S, { id: 11, status: 'ready_to_ship', allowNegative: 'true' });
+eq('★ ต้องส่ง allowNegative เป็น true จริง ค่าอื่นไม่นับ', [r.success, whQty(102), LEDGER.length], [false, 4, 0]);
+r = ctx.updateSalesOrderStatus(S, { id: 11, status: 'ready_to_ship', allowNegative: true });
+eq('คนทำงานอนุมัติ → ตัดครบทุกตัว ตัวที่ขาดติดลบ', [r.success, row(11).status, whQty(101), whQty(102)], [true, 'ready_to_ship', 45, -95]);
+eq('  ★ ประวัติบิลบอกว่าใครอนุมัติ และยอดก่อน → หลัง',
+  logs(11).some(l => /อนุมัติตัดสต็อกติดลบโดย แอดมินบริษัท: .*\(4 → -95\)/.test(l.note)), true);
+r = ctx.updateSalesOrderStatus(S, { id: 11, status: 'accepted' });
+eq('ถอยกลับ → คืนของครบ ยอดกลับมาเท่าเดิม ไม่ต้องอนุมัติ', [r.success, whQty(101), whQty(102)], [true, 50, 4]);
 
 console.log('\n== ขายจากรถยังตัดตอนบันทึกบิลเหมือนเดิม ==');
 eq('บิลขายจากรถถือว่าตัดของแล้วเสมอ ไม่ว่าสถานะอะไร', [
@@ -1301,6 +1313,27 @@ console.log('\n══ แยกส่ง: ครั้งที่ยังไ�
   const w5 = whQty(601), doc5 = ctx.docNoCalls;
   const r675 = ctx.repairSkippedRounds('T1', { orderCode: 'SO-675', commit: true });
   eq('ไม่พบรายการสต็อกของบิลเลย → หยุด ไม่ตัด ไม่ออกใบ', [r675.success, r675.fixed.length, w5 - whQty(601), ctx.docNoCalls - doc5, b675.tax_invoice_no || ''], [false, 0, 0, 0, '']);
+
+  console.log('  -- ★ อนุมัติตัดสต็อกติดลบ: ครั้งส่ง และตัวซ่อม --');
+  const stock601 = () => WH.warehouse_stock.find(x => x.product_id === '601');
+  seedSplit(680, 2);
+  stock601().qty = 0;
+  const ask = go(680, 0, 'ready');
+  eq('ครั้งส่ง: คลังไม่พอ → ถามก่อน ไม่ขยับอะไร', [ask.success, ask.needNegativeConfirm, rds(680)[0].status, whQty(601)], [false, true, 'open', 0]);
+  const yes = ctx.updateDeliveryRoundStatus(S, { id: 680, roundId: rds(680)[0].record_id, status: 'ready', allowNegative: true });
+  eq('  อนุมัติ → ตัดจนติดลบ · สถานะเดินหน้า · ออกใบกำกับ · ประวัติบอกว่าใครอนุมัติ',
+    [yes.success, rds(680)[0].status, whQty(601), /^TAX-IV-/.test(rds(680)[0].tax_invoice_no || ''), logs(680).some(l => /ครั้งที่ 1:/.test(l.note) && /ตัดสต็อกของครั้งนี้/.test(l.note) && /อนุมัติตัดสต็อกติดลบโดย แอดมินบริษัท/.test(l.note))],
+    [true, 'ready', -1, true, true]);
+  go(680, 0, 'open');
+  eq('  ย้อนกลับ → คืนของ ยอดกลับเป็นศูนย์', whQty(601), 0);
+  stock601().qty = 5;
+  const b681 = broken(681);
+  stock601().qty = 0;
+  const no681 = ctx.repairSkippedRounds('T1', { orderCode: 'SO-681', commit: true });
+  eq('ตัวซ่อม: คลังไม่พอ → หยุด และบอกชื่อฟังก์ชันที่ยอมติดลบ',
+    [no681.success, whQty(601), b681.tax_invoice_no || '', /runRepairSkippedRoundAllowNegative/.test(no681.errors[0])], [false, 0, '', true]);
+  const yes681 = ctx.repairSkippedRounds('T1', { orderCode: 'SO-681', commit: true, allowNegative: true });
+  eq('  รันแบบยอมติดลบ → ตัด 1 · ออกใบกำกับ', [yes681.success, whQty(601), /^TAX-IV-/.test(b681.tax_invoice_no || '')], [true, -1, true]);
 }
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nALL PASSED');

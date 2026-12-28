@@ -125,7 +125,7 @@ function _cogsAmount(scope, warehouseId, productId, baseQty, method, avgCost) {
     var p = _findById('products', productId) || {};
     return _money((Number(p.cost_price) || 0) * baseQty);
   }
-  if (method === 'fifo') return _fifoCost(scope, warehouseId, productId, baseQty);
+  if (method === 'fifo') return _fifoCost(scope, warehouseId, productId, baseQty, avgCost);
   return _money((Number(avgCost) || 0) * baseQty);          // average
 }
 
@@ -134,28 +134,37 @@ function _cogsAmount(scope, warehouseId, productId, baseQty, method, avgCost) {
      ย้ายคลัง) แล้วไม่มีอะไรฟ้อง · ledger เป็นบันทึกเดียวที่ทุกเส้นทางเขียนลงอยู่แล้ว
    ★ แลกด้วยความเร็ว: ต้องอ่าน ledger ของสินค้านั้นทั้งหมด — ยอมรับได้เพราะจุดนี้ทำงาน
      ตอนกด "พร้อมจัดส่ง" ซึ่งเป็นจังหวะที่คนรออยู่แล้วและเกิดไม่บ่อยเท่าการอ่านรายการ */
-function _fifoCost(scope, warehouseId, productId, wantQty) {
+function _fifoCost(scope, warehouseId, productId, wantQty, fallbackCost) {
   var moves = [];
   _scoped('stock_ledger', scope).forEach(function(r) {
     if (String(r.warehouse_id) !== String(warehouseId)) return;
     if (String(r.product_id) !== String(productId)) return;
-    moves.push({ id: Number(r.record_id) || 0, qty: Number(r.change_qty) || 0, cost: Number(r.unit_cost) || 0 });
+    moves.push({ id: Number(r.record_id) || 0, qty: Number(r.change_qty) || 0, cost: Number(r.unit_cost) || 0, bal: Number(r.balance_after) || 0 });
   });
   moves.sort(function(a, b) { return a.id - b.id; });       // เรียงตามลำดับที่เกิดจริง
 
   // สร้างกองล็อตจากของเข้า แล้วให้ของออกในอดีตกินไปก่อน — เหลือเท่าไรคือล็อตที่ยังอยู่
-  var layers = [];
+  // ★ deficit = ของที่ตัดออกไปตอนสต็อกติดลบ ล็อตที่เข้ามาทีหลังต้องถูกหักส่วนนี้ก่อน ไม่งั้นกองล็อตจะใหญ่กว่าของจริง
+  //   นับเฉพาะที่ยอดคงเหลือติดลบจริง (balance_after) — ledger ที่ของเข้าขาดหายไปเฉยๆ คิดแบบเดิม
+  var layers = [], deficit = 0, lastIn = 0;
   moves.forEach(function(m) {
-    if (m.qty > 0) { layers.push({ qty: m.qty, cost: m.cost }); return; }
+    if (m.qty > 0) {
+      if (m.cost > 0) lastIn = m.cost;
+      var used = Math.min(deficit, m.qty);
+      deficit -= used;
+      if (m.qty - used > 0) layers.push({ qty: m.qty - used, cost: m.cost });
+      return;
+    }
     var out = -m.qty;
     while (out > 0 && layers.length) {
       var take = Math.min(out, layers[0].qty);
       layers[0].qty -= take; out -= take;
       if (layers[0].qty <= 0.0000001) layers.shift();
     }
+    deficit = Math.min(deficit + out, Math.max(0, -m.bal));
   });
 
-  var left = wantQty, total = 0, lastCost = 0;
+  var left = wantQty, total = 0, lastCost = lastIn || Number(fallbackCost) || 0;   // ไม่เหลือล็อตเลย = ใช้ราคารับเข้าล่าสุด
   for (var i = 0; i < layers.length && left > 0; i++) {
     var t = Math.min(left, layers[i].qty);
     total += t * layers[i].cost; left -= t; lastCost = layers[i].cost;

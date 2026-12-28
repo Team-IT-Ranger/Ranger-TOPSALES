@@ -1027,6 +1027,19 @@ console.log('\n── ต้นทุนขาย (COGS) ──');
   eq('★★ งบกำไรขาดทุนมีบรรทัดต้นทุนขายแล้ว (ก่อนหน้านี้ไม่มีเลย) · ยอด 990 − 600 = 390',
     [!!cogsRow, cogsRow && cogsRow.debit, cogsRow && cogsRow.credit, cogsRow && cogsRow.balance],
     [true, 990, 600, 390]);
+
+  // ── 9. สต็อกติดลบ (คนทำงานอนุมัติ) แล้วค่อยรับของเข้า — ต้นทุนต้องไม่เพี้ยน ──
+  const rowOfStock = pid => ctx._scoped('warehouse_stock', SC).filter(r2 => String(r2.product_id) === pid)[0];
+  ctx._applyStockIn(SC, WH, '73', -60, 0, 'sale_out', 'TEST', 'N1', 'ตัดติดลบ', 'tester');
+  eq('ตัดสินค้าที่ไม่เคยรับเข้า → ยอดติดลบ', rowOfStock('73').qty, -60);
+  ctx._applyStockIn(SC, WH, '73', 120, 10, 'receipt', 'TEST', 'N2', 'รับ 120@10', 'tester');
+  eq('★★ รับ 120@10 ทับยอด -60 → เหลือ 60 ต้นทุนเฉลี่ย 10 (ไม่ใช่ 20)', [rowOfStock('73').qty, rowOfStock('73').avg_cost], [60, 10]);
+  ctx._applyStockIn(SC, WH, '73', 40, 20, 'receipt', 'TEST', 'N3', 'รับ 40@20', 'tester');
+  eq('★★ FIFO: 60 ชิ้นที่ตัดติดลบไปแล้วกินล็อตแรก → เหลือ 60@10 + 40@20 · ขาย 80 = 1000',
+    ctx._fifoCost(SC, WH, '73', 80), 1000);
+  ctx._applyStockIn(SC, WH, '74', 10, 7, 'receipt', 'TEST', 'N4', 'รับ 10@7', 'tester');
+  ctx._applyStockIn(SC, WH, '74', -10, 7, 'sale_out', 'TEST', 'N5', 'ขายหมด', 'tester');
+  eq('  ไม่เหลือล็อตเลย (ตัดติดลบ) → ใช้ราคารับเข้าล่าสุด ไม่ใช่ศูนย์', ctx._fifoCost(SC, WH, '74', 3), 21);
 }
 
 /* ══════════ รายงานภาษีขาย/ภาษีซื้อ (51_tax_reports.gs · 16 ต.ค. 2026) ══════════

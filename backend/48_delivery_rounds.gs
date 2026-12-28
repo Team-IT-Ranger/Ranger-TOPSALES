@@ -505,9 +505,11 @@ function updateDeliveryRoundStatus(session, payload) {
     // ── สต็อก: ตัด/คืนเฉพาะ "ของครั้งนี้" · ล้มแล้วยังไม่ได้แตะอะไรเลย ──
     if (from === DR_OPEN && to === DR_READY) {
       var mvOut = applySaleWarehouseStock(tenantId, order, -1, 'บิล ' + order.order_code + ' ครั้งที่ ' + roundNo + ' -> พร้อมจัดส่ง', session.adminUserId,
-        { need: saleRoundBaseByProduct(plan, round.record_id), roundNo: roundNo });
+        { need: saleRoundBaseByProduct(plan, round.record_id), roundNo: roundNo,
+          allowNegative: payload.allowNegative === true, approvedBy: by });
       if (!mvOut.success) return mvOut;
       changes.push('ตัดสต็อกของครั้งนี้ออกจากคลังแล้ว');
+      if (mvOut.negativeNote) changes.push(mvOut.negativeNote);
     } else if (from === DR_READY && to === DR_OPEN) {
       var mvIn = applySaleWarehouseStock(tenantId, order, 1, 'บิล ' + order.order_code + ' ครั้งที่ ' + roundNo + ' ย้อนกลับ', session.adminUserId,
         { need: saleRoundBaseByProduct(plan, round.record_id), roundNo: roundNo });
@@ -952,7 +954,7 @@ function _drStockCheck(tenantId, order, plan, round) {
   return { entries: entries, due: due, lines: lines };
 }
 
-/** opts: { orderCode?, commit? } · ไม่ส่ง commit = ดูอย่างเดียว ไม่เขียนอะไร · commit ต้องระบุเลขบิล */
+/** opts: { orderCode?, commit?, allowNegative? } · ไม่ส่ง commit = ดูอย่างเดียว ไม่เขียนอะไร · commit ต้องระบุเลขบิล */
 function repairSkippedRounds(tenantId, opts) {
   opts = opts || {};
   var want = String(opts.orderCode || '');
@@ -998,9 +1000,14 @@ function repairSkippedRounds(tenantId, opts) {
       };
       if (needStock) {
         var mv = applySaleWarehouseStock(tenantId, order, -1, 'บิล ' + order.order_code + ' ครั้งที่ ' + roundNo + ' (ซ่อม: ตัดของที่ตกหล่น)',
-          session.adminUserId, { need: chk.due, roundNo: roundNo });
-        if (!mv.success) { errors.push(order.order_code + ' ครั้งที่ ' + roundNo + ': ' + mv.message); return; }
-        log('ตัดสต็อกของครั้งนี้ออกจากคลังแล้ว · ' + label);   // เขียนทันที รันซ้ำจะได้ไม่ตัดซ้ำ
+          session.adminUserId, { need: chk.due, roundNo: roundNo, allowNegative: opts.allowNegative === true, approvedBy: 'เจ้าของระบบ (รันจาก editor)' });
+        if (!mv.success) {
+          errors.push(order.order_code + ' ครั้งที่ ' + roundNo + ': ' + mv.message +
+            (mv.needNegativeConfirm ? ' — ถ้าของออกจากคลังจริงแล้วและยอมให้สต็อกติดลบ ให้รัน runRepairSkippedRoundAllowNegative' : ''));
+          return;
+        }
+        // เขียนทันที รันซ้ำจะได้ไม่ตัดซ้ำ
+        log(['ตัดสต็อกของครั้งนี้ออกจากคลังแล้ว', mv.negativeNote, label].filter(function(x) { return x; }).join(' · '));
         tenantUpdate(tenantId, 'delivery_rounds', round.record_id, { ready_at: nowStr(), updated_at: nowStr(), updated_by: session.displayName });
       }
       var inv = issueRoundInvoices(session, tenantId, order, plan, round);
@@ -1031,4 +1038,9 @@ function runCheckSkippedRounds() {
 /** ★ ซ่อมจริง บิลเดียวตาม REPAIR_ROUND ด้านบน (ตัดสต็อก + ออกใบกำกับ + ตั้งลูกหนี้) */
 function runRepairSkippedRound() {
   Logger.log(JSON.stringify(repairSkippedRounds(REPAIR_ROUND.tenantId, { orderCode: REPAIR_ROUND.orderCode, commit: true })));
+}
+
+/** ★ เหมือนข้างบน แต่ของในคลังไม่พอก็ตัดจนติดลบ — ใช้เมื่อยืนยันแล้วว่าของออกจากคลังไปจริง การกดรันฟังก์ชันนี้คือการอนุมัติ */
+function runRepairSkippedRoundAllowNegative() {
+  Logger.log(JSON.stringify(repairSkippedRounds(REPAIR_ROUND.tenantId, { orderCode: REPAIR_ROUND.orderCode, commit: true, allowNegative: true })));
 }
