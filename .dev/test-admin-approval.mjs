@@ -10,16 +10,16 @@ const mk = (o = {}) => {
     RegisterPending: [['h'], ['U1', '101', 'ก', 'ข', 'Pending'], ['U2', '102', '<img src=x>', 'ง', 'Pending'], ['U3', '103', 'จ', 'ฉ', 'Approved']] };
   const sh = (v) => ({ getDataRange: () => ({ getValues: () => v.map((r) => r.slice()) }), getLastRow: () => v.length, appendRow: (r) => v.push(r), getRange: (r, c, n, w) => ({ getValues: () => [v[r - 1].slice(c - 1, c - 1 + w)], setValues: (x) => x[0].forEach((y, i) => { v[r - 1][c - 1 + i] = y; }) }) });
   const pushes = [], ctx = vm.createContext({ ssId: 'X', console: { log() {}, warn() {} }, Utilities: { getUuid: () => 'NEW-' + tabs.OneTimeSevice.length }, SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => sh(tabs[n]) }) },
-    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, sendPushMessage: (u, m) => { if (o.pushFail) throw new Error('401'); pushes.push([u, m]); } });
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, sendPushMessage_: (u, m) => { if (o.pushFail) throw new Error('401'); pushes.push([u, m]); } });
   vm.runInContext(fs.readFileSync(path.join(SRC, 'AdminApproval.js'), 'utf8'), ctx);
-  const code = fs.readFileSync(path.join(SRC, 'code.js'), 'utf8').replace(/\r/g, ''), i = code.indexOf('function createLinkToken'); vm.runInContext(code.slice(i, code.indexOf('\n}', i) + 2), ctx);
+  const code = fs.readFileSync(path.join(SRC, 'code.js'), 'utf8').replace(/\r/g, ''), i = code.indexOf('function createLinkToken_'); vm.runInContext(code.slice(i, code.indexOf('\n}', i) + 2), ctx);
   return { ctx, tabs, pushes, tok: () => /t=([^&]+)/.exec(ctx.createAdminUrl_('https://x/exec', 'UA', { code: 'A1', name: 'แอดมิน' }))[1] };
 };
 const ok = { row: 2, uid: 'U1', code: '101', name: 'ก', last: 'ข' };
 t('ไม่มีลิงก์ / มั่ว / ลิงก์เช็คอิน / หมดอายุ / ไม่ใช่ Admin = ดูและอนุมัติไม่ได้ ไม่เขียนอะไร', () => {
   const h = mk(), was = JSON.stringify(h.tabs); for (const x of ['', undefined, null, 'zz', 'h', 'CHECKIN', 'OLD', 'SALES']) { assert.throws(() => h.ctx.getPendingList(x)); assert.throws(() => h.ctx.approveFromWeb(x, ok)); } assert.equal(JSON.stringify(h.tabs), was);
 });
-t('createLinkToken ที่หน้าเว็บเรียกได้ สร้างลิงก์ Admin ไม่ได้', () => { const h = mk(), x = h.ctx.createLinkToken('UA', 'A1', 'n', '', '', 'ADMIN'); assert.throws(() => h.ctx.getPendingList(x)); assert.equal(h.tabs.OneTimeSevice.at(-1)[9], 'Out of Plan'); });
+t('createLinkToken ที่หน้าเว็บเรียกได้ สร้างลิงก์ Admin ไม่ได้', () => { const h = mk(), x = h.ctx.createLinkToken_('UA', 'A1', 'n', '', '', 'ADMIN'); assert.throws(() => h.ctx.getPendingList(x)); assert.equal(h.tabs.OneTimeSevice.at(-1)[9], 'Out of Plan'); });
 t('Admin: เห็นเฉพาะที่รออนุมัติ · อนุมัติแล้วเข้า userId เป็น Sales · แจ้งพนักงาน · กดซ้ำไม่ได้', () => {
   const h = mk(), k = h.tok(); assert.deepEqual(Array.from(h.ctx.getPendingList(k), (x) => x.uid), ['U1', 'U2']); assert.equal(h.ctx.approveFromWeb(k, { ...ok, name: 'แก้ชื่อ' }).notified, true);
   assert.deepEqual([...h.tabs.userId.at(-1)].slice(0, 5), ['U1', '101', 'แก้ชื่อ', 'ข', 'Sales']); assert.equal(h.tabs.RegisterPending[1][4], 'Approved'); assert.equal(h.pushes.length, 1); assert.throws(() => h.ctx.approveFromWeb(k, ok)); assert.equal(h.tabs.userId.length, 4);

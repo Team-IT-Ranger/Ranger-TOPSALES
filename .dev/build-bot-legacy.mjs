@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // b-clone (ซอร์สบอทเดิม) อยู่ใน repo sales-insight และห้าม commit — ชี้ที่อื่นได้ด้วย env B_CLONE_DIR
 const SRC = process.env.B_CLONE_DIR || path.join(root, '..', 'sales-insight', 'b-clone'), OUT = path.join(root, 'bot-line', 'tnklegacy.gs');
-export const ENTRIES = ['doPost', 'triggerPushWeeklyToGroup', 'triggerPushWeekly2ToGroup', 'triggerPushSalesReportToGroup', 'triggerPushBlitzReportToGroup', 'sendMonthlyCompetitorReport'];
+export const ENTRIES = ['doPost', 'triggerPushWeeklyToGroup_', 'triggerPushWeekly2ToGroup_', 'triggerPushSalesReportToGroup_', 'triggerPushBlitzReportToGroup_', 'sendMonthlyCompetitorReport_'];
 const PROVIDED = new Set(['tnkProp_', 'tnkWebAppUrl_', 'Logger', 'BetterLog']);   // มีใน prelude ของไฟล์ที่สร้าง / ถูกแทนที่
 const JS_GLOBAL_CALLS = new Set(('if for while switch catch function return typeof new parseInt parseFloat String Number Boolean isNaN isFinite Array Object Date RegExp Error ' +
   'encodeURIComponent decodeURIComponent encodeURI decodeURI escape unescape setTimeout require Set Map').split(' '));
@@ -84,7 +84,7 @@ function tnkWebAppUrl_() { return tnkProp_('TNK_WEBAPP_URL'); }
 `;
 
 export function build() {
-  const files = fs.readdirSync(SRC).filter((f) => /\.(js|gs)$/.test(f) && !f.startsWith('_')).sort();
+  const files = fs.readdirSync(SRC).filter((f) => /\.(js|gs)$/.test(f) && !f.startsWith('_') && f !== 'Ops.js').sort();
   const items = []; const shas = [];
   for (const f of files) { const t = fs.readFileSync(path.join(SRC, f), 'utf8'); shas.push(f + ':' + crypto.createHash('sha1').update(t).digest('hex').slice(0, 8)); items.push(...topLevel(f, t)); }
   const fns = new Map(); items.filter((x) => x.kind === 'fn').forEach((x) => { if (fns.has(x.name)) throw new Error('ฟังก์ชันซ้ำใน b-clone: ' + x.name); fns.set(x.name, x); });

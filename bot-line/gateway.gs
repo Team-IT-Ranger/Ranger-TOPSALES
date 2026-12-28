@@ -176,6 +176,19 @@ var GW_TRIGGER_PLAN = [
 ];
 var GW_TRIGGER_OPTIONAL_ = ['triggerPushWeeklyToGroup', 'triggerPushWeekly2ToGroup', 'triggerPushBlitzReportToGroup'];   // มีให้ แต่ A ไม่ได้ตั้งเวลาไว้
 
+// ชื่อที่ trigger เรียก: รับเฉพาะ trigger จริงของโปรเจกต์นี้ (หน้าพิมพ์รายงานเป็นเว็บสาธารณะ เรียกฟังก์ชันที่ไม่ลงท้าย _ ได้)
+function triggerPushSalesReportToGroup(e) { gwFromTrigger_(e, triggerPushSalesReportToGroup_); }
+function triggerPushWeeklyToGroup(e) { gwFromTrigger_(e, triggerPushWeeklyToGroup_); }
+function triggerPushWeekly2ToGroup(e) { gwFromTrigger_(e, triggerPushWeekly2ToGroup_); }
+function triggerPushBlitzReportToGroup(e) { gwFromTrigger_(e, triggerPushBlitzReportToGroup_); }
+function sendMonthlyCompetitorReport(e) { gwFromTrigger_(e, sendMonthlyCompetitorReport_); }
+function gwFromTrigger_(e, fn) {
+  var id = e && e.triggerUid ? String(e.triggerUid) : '';
+  if (!id || !ScriptApp.getProjectTriggers().some(function(t) { return t.getUniqueId() === id; })) { console.warn('ข้าม: งานนี้รันได้จาก trigger เท่านั้น'); return; }
+  TNK_LINK_USER_ = null;   // เข้ากลุ่ม = ลิงก์ไม่มีสิทธิ์ของใครติดไป
+  fn();
+}
+
 function gwTriggerProblem_(p) {
   if (typeof globalThis[p.handler] !== 'function') return 'ไม่พบฟังก์ชัน ' + p.handler;
   if (p.every === 'weekly' && !(ScriptApp.WeekDay && ScriptApp.WeekDay[p.weekDay])) return 'weekDay ไม่ถูกต้อง: ' + p.weekDay;

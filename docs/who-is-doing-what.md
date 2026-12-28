@@ -100,9 +100,9 @@
 - ลิงก์ติดตั้ง prod: `https://ranger-topsales-mobile.pages.dev/?go=install&openExternalBrowser=1`
 - ⏳ ยังไม่ได้รับผลยืนยันบนเครื่องจริง: ล็อกอิน LINE ในโปรแกรมที่ติดตั้ง (โดยเฉพาะ iPhone) · พิมพ์ใบสั่งขาย · แชร์ไฟล์
 
-## ★ ค้างอยู่: บอทเอนกประสงค์ รวม TNK ASSIS (28 ธ.ค. 2026 — กิ่ง `feature/bot-tnk-assis` · merge เข้า UAT + Deploy ที่ URL เดิมแล้ว 28 ธ.ค. = @24 ตรวจโค้ดตรงกับ repo · โหมด TNK เปิดแล้ว (`TNK_SS_MAIN` + `TNK_WEBAPP_URL`))
+## ★ ค้างอยู่: บอทเอนกประสงค์ รวม TNK ASSIS (28 ธ.ค. 2026 — กิ่ง `feature/bot-tnk-assis` · merge เข้า UAT + Deploy ที่ URL เดิมแล้ว 28 ธ.ค. = @25 ตรวจโค้ดตรงกับ repo · โหมด TNK เปิดแล้ว (`TNK_SS_MAIN` + `TNK_WEBAPP_URL`))
 
-- ผสานจาก `sales-insight/bot` เข้า `bot-line/` · ผู้ใช้ทดสอบคำสั่ง Ranger ใน LINE จริงแล้วตอบครบ (28 ธ.ค.) · `help`/`reg` ของ TNK ตอบแล้ว · `ยอดขาย` ถูกต้องแล้ว · ยังไม่ได้ยืนยัน plan/blitz/pro และเลือกร้านบนมือถือจริง · **ค้าง: หน้าเว็บอื่นของ TNK Assist2 ยังไม่ตรวจสิทธิ์ · ดึงยอดขายยังต้องรันเอง** · ยังไม่เปิดสิทธิ์จากชีต (`TNK_USER_SHEET_ID`) · trigger ยังไม่ตั้ง · เว็บ TNK Assist2 เคยพังทุกหน้าเพราะไลบรารี BetterLog แก้แล้ว @5 · ขั้นตอนอยู่ใน `bot-line/README.md`
+- ผสานจาก `sales-insight/bot` เข้า `bot-line/` · ผู้ใช้ทดสอบคำสั่ง Ranger ใน LINE จริงแล้วตอบครบ (28 ธ.ค.) · `help`/`reg` ของ TNK ตอบแล้ว · `ยอดขาย` ถูกต้องแล้ว · ยังไม่ได้ยืนยัน plan/blitz/pro และเลือกร้านบนมือถือจริง · **ค้าง: หน้าเว็บ TNK Assist2 ตรวจสิทธิ์แล้ว (@8) แต่ยังไม่แยกข้อมูลตามศูนย์ · ดึงยอดขายยังต้องรันเอง** · ยังไม่เปิดสิทธิ์จากชีต (`TNK_USER_SHEET_ID`) · trigger ยังไม่ตั้ง · เว็บ TNK Assist2 เคยพังทุกหน้าเพราะไลบรารี BetterLog แก้แล้ว @5 · ขั้นตอนอยู่ใน `bot-line/README.md`
 - **ห้ามรัน `sales-insight/bot/push.bat`** — โปรเจกต์เดียวกัน โค้ดเก่ากว่า
 
 ## เลน frontend

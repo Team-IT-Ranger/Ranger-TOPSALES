@@ -3897,7 +3897,7 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
 - **deploy บอท**: `cp bot-line/.clasp.bot.json <tmp>/.clasp.json` แล้ว `clasp push` ในนั้น →
   **แล้วเจ้าของต้อง Deploy → New version** (webhook ใช้ URL ของ deployment ไม่ใช่โค้ดที่ HEAD)
 
-- **★★ บอทเอนกประสงค์ (28 ธ.ค. 2026 · กิ่ง `feature/bot-tnk-assis` · Deploy แล้ว @24 โหมด TNK เปิดแล้ว)** — รวมหน้าที่บอท TNK ASSIS เข้ามา:
+- **★★ บอทเอนกประสงค์ (28 ธ.ค. 2026 · กิ่ง `feature/bot-tnk-assis` · Deploy แล้ว @25 โหมด TNK เปิดแล้ว)** — รวมหน้าที่บอท TNK ASSIS เข้ามา:
   `gateway.gs` (เลือกเส้นทางคำสั่ง) · `tnkauth.gs` (สิทธิ์จากชีต TNK ASSIS) · `tnklegacy.gs` (**สร้างอัตโนมัติ ห้ามแก้มือ**)
   · **ต้อง push ครบทุกไฟล์** ขาดไฟล์เดียวบอทเงียบทั้งตัว · **ห้ามใช้ `push.bat` ใน repo sales-insight อีก** (โปรเจกต์เดียวกัน โค้ดเก่ากว่า จะทับของใหม่)
   · อ่านลำดับเปิดใช้ใน `bot-line/README.md` หัวข้อ "บอทเอนกประสงค์" ก่อน Deploy

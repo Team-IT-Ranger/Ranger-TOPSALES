@@ -67,6 +67,18 @@ t('reg ของ Admin: แชทส่วนตัวได้ลิงก์�
   const h = mk({ role: 'Admin' }); h.ctx.gwRoute_(ev('reg')); const p = lineReplies(h).map((f) => f.o.payload).join('');
   assert.match(p, /page=admin&t=/); const g = mk({ role: 'Admin' }); g.ctx.gwRoute_(ev('/reg', { src: 'group' })); assert.ok(!lineReplies(g).map((f) => f.o.payload).join('').includes('page=admin'));
 });
+t('ลิงก์หน้าเว็บ: แชทส่วนตัวแนบสิทธิ์เฉพาะตัว · ในกลุ่มไม่แนบ · ไม่ส่ง LINE User ID ในลิงก์แล้ว', () => {
+  const out = (c, o, m) => { const h = mk(m); h.ctx.gwRoute_(ev(c, o)); assert.ok(!h.errs.length, c + h.errs); return lineReplies(h).map((f) => f.o.payload).join(''); };
+  for (const [c, q] of [['plan', 'route'], ['health', 'health'], ['พื้นที่ของฉัน', 'myarea'], ['portal', 'portal'], ['C', 'portal_edit']]) {
+    const p = out(c); assert.match(p, new RegExp('page=' + q + '&t=uuid-1'), c); assert.ok(!/uid=/.test(p), c);
+    assert.ok(!/page=\w+&t=/.test(out('/' + c, { src: 'group' })), c);
+  }
+  assert.ok(!/page=portal/.test(out('portal', { uid: 'U_NEW' }, { regUser: false })));
+});
+t('งานส่งเข้ากลุ่ม: เรียกจากหน้าเว็บไม่ได้ ต้องเป็น trigger จริง', () => {
+  const h = mk({ props: { TNK_LINE_GROUP_ID: 'G1' } }); let n = 0; h.ctx.triggerPushSalesReportToGroup_ = () => { n++; }; h.ctx.ScriptApp.getProjectTriggers = () => [{ getUniqueId: () => '9' }];
+  h.ctx.triggerPushSalesReportToGroup(); h.ctx.triggerPushSalesReportToGroup({ triggerUid: '1' }); assert.equal(n, 0); h.ctx.triggerPushSalesReportToGroup({ triggerUid: '9' }); assert.equal(n, 1);
+});
 t('id ตอบ User ID ของตัวเองแม้ยังไม่ลงทะเบียน', () => {
   const h = mk({ regUser: false }); h.ctx.gwRoute_(ev('ไอดี', { uid: 'U_NEW' }));
   const body = lineReplies(h).map((f) => f.o.payload).join(''); assert.ok(body.includes('U_NEW'));

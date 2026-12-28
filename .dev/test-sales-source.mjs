@@ -17,7 +17,7 @@ const boot = (o = {}) => {
   const src = fs.readFileSync(path.join(SRC, 'BridgeData.js'), 'utf8'), logs = [];
   const ctx = vm.createContext({ console: { log: (m) => logs.push(m), warn: (m) => logs.push('W ' + m) }, tnkProp_: (k, d) => ({ TNK_SS_BRIDGE: 'ONE' })[k] || d || '',
     Utilities: { formatDate: (d, z, f) => { const x = new Date(d.getTime() + 7 * 3600e3).toISOString(); return f === 'yyyyMM' ? x.slice(0, 7).replace('-', '') : x.slice(0, 10).replace(/-/g, '/'); } },
-    LockService: { getScriptLock: () => ({ tryLock: () => !o.locked, releaseLock: () => { ctx.released = true; } }) }, updateSalesCache: () => true });
+    LockService: { getScriptLock: () => ({ tryLock: () => !o.locked, releaseLock: () => { ctx.released = true; } }) }, updateSalesCache_: () => true });
   vm.runInContext(src, ctx); const H = vm.runInContext('SALES_HEADERS', ctx), ix = (h) => H.indexOf(h);
   const old = (y, m, c, p, amt, sp, extra = {}) => { const r = H.map(() => ''); Object.entries({ tYear: 'Y ' + y, MonthID: 'YM ' + y + m, ProductNumber: p, ProductName: 'ชื่อ' + p, mkt_brand: 'Ranger', CustomerAccount: c, 'unicode.OrganizationName': 'ร้าน' + c, 'unicode.salesp.Name': sp, Province: 'ลำปาง', 'unicode.SalesSegmentId': 'GT', salesin_amt: amt, salesout_amt: 0, ...extra }).forEach(([k, v]) => { r[ix(k)] = v; }); return r; };
   const one = { DB_ACTUAL: new Sheet([[...H], old(2025, '01', 'CD1', 10114, 100, 'Pracha'), old(2025, '02', 'CD2', 10115, 50, 'Tee'), ...(o.current ? o.current(old) : [])], o.max), DB_TARGET: new Sheet([['']]), ...(o.owners ? { SalesOwner: new Sheet(o.owners) } : {}) };
@@ -28,32 +28,32 @@ const boot = (o = {}) => {
   const get = (r, h) => r[ix(h)]; return { ctx, one, logs, get, H, rows: () => one.DB_ACTUAL.v.slice(1, one.DB_ACTUAL.getLastRow()) };
 };
 t('เขียนปี 2026 ต่อท้าย · ปีเก่าไม่ถูกแตะ · รวมรายเดือน · เวลาไทยข้ามเดือน · Sell-out ลงช่อง salesout', () => {
-  const h = boot(), was = JSON.stringify(h.one.DB_ACTUAL.v.slice(0, 3)); h.ctx.syncBridgeDataToSheets(); assert.equal(JSON.stringify(h.one.DB_ACTUAL.v.slice(0, 3)), was);
+  const h = boot(), was = JSON.stringify(h.one.DB_ACTUAL.v.slice(0, 3)); h.ctx.syncBridgeDataToSheets_(); assert.equal(JSON.stringify(h.one.DB_ACTUAL.v.slice(0, 3)), was);
   const r = h.rows().slice(2), g = (m, c) => r.filter((x) => h.get(x, 'MonthID') === 'YM ' + m && h.get(x, 'CustomerAccount') === c);
   assert.equal(h.get(g('202601', 'CD1')[0], 'salesin_amt'), 300.5); assert.equal(h.get(g('202601', 'CD1')[0], 'salesin_qtyCT'), 3); assert.equal(h.get(g('202602', 'CD1')[0], 'salesin_amt'), 10);
   const o = g('202602', 'TRI.X')[0]; assert.equal(h.get(o, 'salesout_amt'), 33); assert.equal(h.get(o, 'salesin_amt'), 0); assert.equal(h.get(o, 'dataAreaId'), 'TRI'); assert.ok(h.ctx.released);
 });
 t('เติมชื่อเซลล์/จังหวัด/สินค้าจากแถวเดิม · ชื่อลูกค้าล่าสุดจาก Mix_user · สินค้าใหม่เดาแบรนด์จากหมวด', () => {
-  const h = boot(); h.ctx.syncBridgeDataToSheets(); const r = h.rows().slice(2), a = r.find((x) => h.get(x, 'CustomerAccount') === 'CD1'), n = r.find((x) => h.get(x, 'CustomerAccount') === 'CT9');
+  const h = boot(); h.ctx.syncBridgeDataToSheets_(); const r = h.rows().slice(2), a = r.find((x) => h.get(x, 'CustomerAccount') === 'CD1'), n = r.find((x) => h.get(x, 'CustomerAccount') === 'CT9');
   assert.deepEqual(['unicode.salesp.Name', 'Province', 'ProductName', 'unicode.OrganizationName'].map((k) => h.get(a, k)), ['Pracha', 'ลำปาง', 'ชื่อ10114', 'ชื่อล่าสุด']); assert.deepEqual(['unicode.salesp.Name', 'mkt_brand', 'unicode.OrganizationName'].map((k) => h.get(n, k)), ['', 'PAO PAO', 'ร้านใหม่']);
 });
 t('SalesOwner: เพิ่มเฉพาะลูกค้าขายตรงที่ยังไม่มีเซลล์ · รันซ้ำไม่เพิ่มซ้ำ · ชื่อที่กรอกชนะของเดิม', () => {
-  const h = boot(); h.ctx.syncBridgeDataToSheets(); const s = h.one.SalesOwner; assert.deepEqual(s.v.slice(1, s.getLastRow()).map((x) => x[0]), ['CT9']); s.v[1][2] = 'Dao'; s.v[2] = ['cd1', '', 'Nop', ''];
-  h.ctx.syncBridgeDataToSheets(); assert.equal(s.getLastRow(), 3); const r = h.rows().slice(2), n = (c) => h.get(r.find((x) => h.get(x, 'CustomerAccount') === c), 'unicode.salesp.Name'); assert.equal(n('CT9'), 'Dao'); assert.equal(n('CD1'), 'Nop');
+  const h = boot(); h.ctx.syncBridgeDataToSheets_(); const s = h.one.SalesOwner; assert.deepEqual(s.v.slice(1, s.getLastRow()).map((x) => x[0]), ['CT9']); s.v[1][2] = 'Dao'; s.v[2] = ['cd1', '', 'Nop', ''];
+  h.ctx.syncBridgeDataToSheets_(); assert.equal(s.getLastRow(), 3); const r = h.rows().slice(2), n = (c) => h.get(r.find((x) => h.get(x, 'CustomerAccount') === c), 'unicode.salesp.Name'); assert.equal(n('CT9'), 'Dao'); assert.equal(n('CD1'), 'Nop');
 });
 t('รันซ้ำได้ผลเดิม และแถวเก่าที่ยาวกว่าถูกล้างหลังเขียน', () => {
-  const h = boot({ current: (o) => Array.from({ length: 9 }, () => o(2026, '01', 'CD1', 10114, 1, 'Pracha')) }); h.ctx.syncBridgeDataToSheets(); const a = JSON.stringify(h.rows()); h.ctx.syncBridgeDataToSheets(); assert.equal(JSON.stringify(h.rows()), a); assert.equal(h.rows().length, 2 + 5);
+  const h = boot({ current: (o) => Array.from({ length: 9 }, () => o(2026, '01', 'CD1', 10114, 1, 'Pracha')) }); h.ctx.syncBridgeDataToSheets_(); const a = JSON.stringify(h.rows()); h.ctx.syncBridgeDataToSheets_(); assert.equal(JSON.stringify(h.rows()), a); assert.equal(h.rows().length, 2 + 5);
 });
-const untouched = (o, re) => { const h = boot(o); assert.throws(() => h.ctx.syncBridgeDataToSheets(), re); assert.equal(h.one.DB_ACTUAL.writes, 0); assert.equal(h.one.DB_TARGET.writes, 0); };
+const untouched = (o, re) => { const h = boot(o); assert.throws(() => h.ctx.syncBridgeDataToSheets_(), re); assert.equal(h.one.DB_ACTUAL.writes, 0); assert.equal(h.one.DB_TARGET.writes, 0); };
 t('ผิดปกติ = หยุดโดยไม่แตะชีต: ยอดหายเกิน 10% / ไม่มียอดปีใหม่ / ปีปนกัน / รันซ้อน', () => {
   untouched({ current: (o) => [o(2026, '01', 'CD1', 10114, 5000, 'P')] }, /น้อยกว่า/); untouched({ facts: [F('2025/01/01', 'CD1', 1, 1, 1)] }, /ไม่มียอดขาย/);
   untouched({ current: (o) => [o(2026, '01', 'CD1', 1, 1, 'P'), o(2025, '03', 'CD1', 1, 1, 'P')] }, /ปีเก่าปน/); untouched({ locked: true }, /รอบอื่น/);
 });
-t('หัวคอลัมน์ ONE FILE เปลี่ยน = หยุด', () => { const h = boot(); h.one.DB_ACTUAL.v[0][5] = 'X'; assert.throws(() => h.ctx.syncBridgeDataToSheets(), /หัวคอลัมน์/); assert.equal(h.one.DB_ACTUAL.writes, 0); });
+t('หัวคอลัมน์ ONE FILE เปลี่ยน = หยุด', () => { const h = boot(); h.one.DB_ACTUAL.v[0][5] = 'X'; assert.throws(() => h.ctx.syncBridgeDataToSheets_(), /หัวคอลัมน์/); assert.equal(h.one.DB_ACTUAL.writes, 0); });
 t('เป้าหมาย: วันที่เป็นข้อความ yyyy/MM/dd · ชีตกลางไม่มีเป้า = คงของเดิม', () => {
-  const h = boot(); h.ctx.syncBridgeDataToSheets(); assert.deepEqual(h.one.DB_TARGET.v.slice(1, 3).map((r) => r[2]), ['2026/01/01', '2026/02/01']);
+  const h = boot(); h.ctx.syncBridgeDataToSheets_(); assert.deepEqual(h.one.DB_TARGET.v.slice(1, 3).map((r) => r[2]), ['2026/01/01', '2026/02/01']);
   const b = h.ctx.salesBridgeResult_(); assert.equal(b.raw[0][28], 'salesin_amt'); assert.equal(b.raw[0][18], 'CustomerAccount'); assert.equal(b.raw[0][13], 'unicode.salesp.Name'); assert.equal(b.target[1][3], 500);
-  const n = boot({ noTarget: true }); n.ctx.syncBridgeDataToSheets(); assert.equal(n.one.DB_TARGET.writes, 0);
+  const n = boot({ noTarget: true }); n.ctx.syncBridgeDataToSheets_(); assert.equal(n.one.DB_TARGET.writes, 0);
 });
 t('preview ไม่เขียนอะไร และบอกส่วนต่างปี 2025', () => {
   const h = boot(), x = h.ctx.salesPreviewText_(); assert.match(x, /ตรงกันทุกเดือน/); assert.equal(h.one.DB_ACTUAL.writes, 0); assert.ok(!h.one.SalesOwner);
@@ -63,15 +63,15 @@ t('ช่องทางว่าง: เติมจากรหัสลูก
   const f = (c, ...a) => Array.from(boot().ctx.salesChannel_(c, ...a)); assert.deepEqual(f('', '', 'CT00001', false), ['GT', 'TT']); assert.deepEqual(f('', '', 'CD00016', false), ['GT', 'TD']); assert.equal(f('', '', 'CM00001', false)[0], 'MT');
   assert.deepEqual(f('', '', 'BDC.C1', true), ['RBS', 'RBS']); for (const c of ['CX00004', 'CU00012', 'CW00001', 'CTX']) assert.equal(f('', '', c, false)[0], ''); assert.deepEqual(f('OL', 'OD', 'CD00001', false), ['OL', 'OD']);
 });
-t('รันซ้ำโดยข้อมูลไม่เปลี่ยน = ไม่เขียน DB_ACTUAL เลย', () => { const h = boot(); h.ctx.syncBridgeDataToSheets(); const n = h.one.DB_ACTUAL.writes; h.ctx.syncBridgeDataToSheets(); assert.equal(h.one.DB_ACTUAL.writes, n); assert.ok(h.logs.some((l) => /แก้จริง 0/.test(l))); });
+t('รันซ้ำโดยข้อมูลไม่เปลี่ยน = ไม่เขียน DB_ACTUAL เลย', () => { const h = boot(); h.ctx.syncBridgeDataToSheets_(); const n = h.one.DB_ACTUAL.writes; h.ctx.syncBridgeDataToSheets_(); assert.equal(h.one.DB_ACTUAL.writes, n); assert.ok(h.logs.some((l) => /แก้จริง 0/.test(l))); });
 t('หน้ายอดขาย + การ์ด LINE: ยอดที่ไม่มีเซลล์เข้ารายงานและยอดรวม · ช่องทางอื่นที่ไม่ใช่ทีม GT ไม่ปน', () => {
   const h = boot(), H = h.H, ix = (k) => H.indexOf(k), row = (acc, sp, ch, amt) => { const r = H.map(() => ''); r[1] = 'YM 202612'; r[ix('CustomerAccount')] = acc; r[ix('unicode.salesp.Name')] = sp; r[ix('unicode.SalesSegmentId')] = ch; r[ix('salesin_amt')] = amt; return r; };
   h.ctx.salesBridgeResult_ = () => ({ raw: [H, row('CT1', 'Pracha S', 'GT', 100), row('CT2', '', 'GT', 40), row('CD9', ' ', 'GT', 5), row('Z1', '', '', 7), row('OL1', '', 'OL', 999), row('CT3', 'Resigned', 'GT', 888)], target: [[], ['', 'CT1', '2026/12/01', 200], ['', 'CT2', '2026/12/01', 50]] });
   const cell = { v: '' }, users = [[], ['U', 'S1', 'Pracha', '', 'Sales', '', 'ON', 'R1', '', '', '']];
-  h.ctx.Date = class extends Date { constructor(...a) { super(...(a.length ? a : ['2026-12-28T05:00:00Z'])); } }; h.ctx.tnkWebAppUrl_ = () => 'https://x'; h.ctx.ssId = 'MAIN'; h.ctx.Logger = { log() {} };
+  h.ctx.Date = class extends Date { constructor(...a) { super(...(a.length ? a : ['2026-12-28T05:00:00Z'])); } }; h.ctx.tnkWebAppUrl_ = () => 'https://x'; h.ctx.tnkPageUrl_ = (q) => 'https://x?' + q; h.ctx.ssId = 'MAIN'; h.ctx.Logger = { log() {} };
   h.ctx.SpreadsheetApp.openById = () => ({ getSheetByName: (n) => n === 'userId' ? { getDataRange: () => ({ getValues: () => users }) } : n === 'Sales_Cache_DB' ? { getRange: () => ({ setValue: (v) => { cell.v = v; }, getValue: () => cell.v }) } : null });
-  vm.runInContext(fs.readFileSync(path.join(SRC, 'Fetch(gs).js'), 'utf8'), h.ctx); assert.equal(h.ctx.updateSalesCache(), true); const c = JSON.parse(cell.v), get = (l, n) => l.find((x) => x.name === n);
+  vm.runInContext(fs.readFileSync(path.join(SRC, 'Fetch(gs).js'), 'utf8'), h.ctx); assert.equal(h.ctx.updateSalesCache_(), true); const c = JSON.parse(cell.v), get = (l, n) => l.find((x) => x.name === n);
   assert.equal(get(c.salesRepsAll, 'ยังไม่ระบุเซลล์').mtd, 45); assert.equal(get(c.salesRepsAll, 'ยังไม่ระบุเซลล์').target, 50); assert.equal(get(c.salesRepsDirect, 'ยังไม่ระบุเซลล์').mtd, 40); assert.equal(get(c.salesRepsAll, 'ยังไม่ระบุช่องทาง').mtd, 7); assert.equal(c.summary.R1.mtd, 100); assert.equal(c.summary.NA.mtd, 52);
-  const j = JSON.stringify(h.ctx.getSalesReportFlexPayload()); assert.ok(j.includes('ยังไม่ระบุเซลล์') && j.includes('152 (60.8%)') && j.includes('ยังไม่มีเซลล์ดูแล'));
+  const j = JSON.stringify(h.ctx.getSalesReportFlexPayload_()); assert.ok(j.includes('ยังไม่ระบุเซลล์') && j.includes('152 (60.8%)') && j.includes('ยังไม่มีเซลล์ดูแล'));
 });
 console.log(pass + ' passed');

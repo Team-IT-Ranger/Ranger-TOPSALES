@@ -1,6 +1,6 @@
 // ⚠️ ไฟล์นี้สร้างอัตโนมัติจาก b-clone/ ด้วย .dev/build-bot-legacy.mjs — ห้ามแก้ด้วยมือ (แก้แล้วจะถูกทับ)
-// ต้นฉบับ: AdminApproval.js:209dcd0a AutomateReport.js:7f67b225 BLITZ(gs).js:a2c1f26e BridgeData.js:0b1c0fb3 Config.js:545eaef5 Edit_test01(gs).js:2d70ebf9 Fetch(gs).js:77cfe37e FrequencyVisit.js:2b50b15a ItemStock&Order&Competitor.js:53a1c40f Route.js:0b1fbcfb StorePicker.js:19cb4088 Triggers.js:3336c24a Visit_report.js:3c5a8913 code.js:3902f23b gt_dashboard.js:5239f029 portal(gs).js:1e5b2e2e stock_coverage.js:534eef51 weekly2.js:4fd0f2f3
-// โมดูลนี้คือ "หน้าที่ของบอท TNK ASSIS เดิม" (A/B) ทั้งหมด: doPost, triggerPushWeeklyToGroup, triggerPushWeekly2ToGroup, triggerPushSalesReportToGroup, triggerPushBlitzReportToGroup, sendMonthlyCompetitorReport
+// ต้นฉบับ: AdminApproval.js:1df27a45 AutomateReport.js:312f4e07 BLITZ(gs).js:4ca114ce BridgeData.js:a66cf674 Config.js:3eee07aa Edit_test01(gs).js:4c26ddc3 Fetch(gs).js:60e2c69a FrequencyVisit.js:85cc6bb6 ItemStock&Order&Competitor.js:077ae778 Route.js:ce8a38bf StorePicker.js:164b8c41 Triggers.js:a5034c7f Visit_report.js:e6a4dd12 WebAccess.js:78a88b22 code.js:d4b634f8 gt_dashboard.js:50f9d31d portal(gs).js:9b4fac30 stock_coverage.js:a94435c0 weekly2.js:c083b0b9
+// โมดูลนี้คือ "หน้าที่ของบอท TNK ASSIS เดิม" (A/B) ทั้งหมด: doPost, triggerPushWeeklyToGroup_, triggerPushWeekly2ToGroup_, triggerPushSalesReportToGroup_, triggerPushBlitzReportToGroup_, sendMonthlyCompetitorReport_
 // แก้เพียง 3 อย่างจากต้นฉบับ: doPost→tnkDoPost_ · ScriptApp.getService().getUrl()→tnkWebAppUrl_() · Logger→console
 
 // ───────── พื้นฐานของโมดูล (ไม่ได้มาจาก b-clone) ─────────
@@ -30,6 +30,7 @@ TO_EMAIL: tnkProp_('TNK_MAIL_COMPETITOR_TO'),                 // ผู้รั
   CC_EMAILS: tnkProp_('TNK_MAIL_COMPETITOR_CC'), // 👥 อีเมล CC (คั่นด้วยเครื่องหมายจุลภาค ,)
 };
 const BLITZ_SS_ID = tnkProp_('TNK_SS_BLITZ');
+var TNK_LINK_USER_ = null;
 const FETCH_SS_ID = tnkProp_('TNK_SS_MAIN');
 var ssId = tnkProp_('TNK_SS_MAIN');
 var ACCESS_TOKEN = tnkProp_('TNK_LINE_ACCESS_TOKEN');
@@ -51,7 +52,7 @@ function plainText_(v) { return String(v === null || v === undefined ? "" : v).t
 
 // ───────── AutomateReport.js ─────────
 
-function sendMonthlyCompetitorReport() {
+function sendMonthlyCompetitorReport_() {
   var ss = SpreadsheetApp.openById(CONFIG_COMPETITOR.SS_ID);
   var sheet = ss.getSheetByName(CONFIG_COMPETITOR.SHEET_NAME);
   
@@ -171,7 +172,7 @@ function sendMonthlyCompetitorReport() {
 
 // ───────── BLITZ(gs).js ─────────
 
-function getBlitzTrackerData(selectedMonth, selectedYear) {
+function getBlitzTrackerData_(selectedMonth, selectedYear) {
   try {
     var now = new Date();
     var selYear = selectedYear || String(now.getFullYear());
@@ -199,12 +200,12 @@ function getBlitzTrackerData(selectedMonth, selectedYear) {
       var pName = idxPayer !== -1 ? String(row[idxPayer] || "").trim() : "";
       var coords = idxCoords !== -1 ? String(row[idxCoords] || "").trim() : "";
       
-      var latLng = parseCoords(coords);
+      var latLng = parseCoords_(coords);
       if (bName && pName) {
         blitzProjectSet.add(bName);
         
         // ข้ามร้านค้าที่เป็นชื่อเดียวกับโครงการ Blitz (ร้านตั้งต้น)
-        if (cleanStoreName(pName) === cleanStoreName(bName)) {
+        if (cleanStoreName_(pName) === cleanStoreName_(bName)) {
           continue;
         }
 
@@ -252,7 +253,7 @@ function getBlitzTrackerData(selectedMonth, selectedYear) {
       var cCoords = cIdxCoords !== -1 ? String(cRow[cIdxCoords] || "").trim() : "";
       var cSales = cIdxSales !== -1 ? String(cRow[cIdxSales] || "").trim() : "";
       var cRemark = cIdxRemark !== -1 ? String(cRow[cIdxRemark] || "").trim() : "";
-      var cLatLng = parseCoords(cCoords);
+      var cLatLng = parseCoords_(cCoords);
 
       var timeStr = Utilities.formatDate(dObj, "GMT+7", "HH:mm");
 
@@ -260,7 +261,7 @@ function getBlitzTrackerData(selectedMonth, selectedYear) {
         var mStore = masterStores[m];
         
         // 🟢 [แก้ไขสำคัญ] ถ้าสถานที่เช็คอินดันเป็นชื่อเดียวกับศูนย์กระจายหลัก Blitz -> ตัดทิ้งทันที!
-        if (cleanStoreName(cPayer) === cleanStoreName(mStore.blitzProject)) {
+        if (cleanStoreName_(cPayer) === cleanStoreName_(mStore.blitzProject)) {
           continue;
         }
 
@@ -269,14 +270,14 @@ function getBlitzTrackerData(selectedMonth, selectedYear) {
 
         // 1. เช็คด้วยพิกัด GPS
         if (cLatLng && mStore.lat && mStore.lng) {
-          var distMeters = calculateDistanceMeters(cLatLng.lat, cLatLng.lng, mStore.lat, mStore.lng);
+          var distMeters = calculateDistanceMeters_(cLatLng.lat, cLatLng.lng, mStore.lat, mStore.lng);
           
           if (distMeters <= 300) {
             if (distMeters <= 100) {
               isMatch = true;
               matchReason = "📍 GPS (" + Math.round(distMeters) + "m)";
             } else {
-              var simScore = calculateStringSimilarity(cPayer, mStore.storeName);
+              var simScore = calculateStringSimilarity_(cPayer, mStore.storeName);
               if (simScore >= 0.70) {
                 isMatch = true;
                 matchReason = "📍 GPS (" + Math.round(distMeters) + "m) + ชื่อเหมือน " + Math.round(simScore * 100) + "%";
@@ -285,7 +286,7 @@ function getBlitzTrackerData(selectedMonth, selectedYear) {
           }
         } else if (cPayer && mStore.storeName) {
           // 2. กรณีไม่มี GPS ใช้ชื่อ
-          var simScoreFallback = calculateStringSimilarity(cPayer, mStore.storeName);
+          var simScoreFallback = calculateStringSimilarity_(cPayer, mStore.storeName);
           if (simScoreFallback >= 0.85) {
             isMatch = true;
             matchReason = "🔤 ชื่อเหมือน " + Math.round(simScoreFallback * 100) + "%";
@@ -322,7 +323,7 @@ function getBlitzTrackerData(selectedMonth, selectedYear) {
   }
 }
 
-function parseCoords(str) {
+function parseCoords_(str) {
   if (!str) return null;
   var parts = String(str).split(",");
   if (parts.length >= 2) {
@@ -333,7 +334,7 @@ function parseCoords(str) {
   return null;
 }
 
-function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+function calculateDistanceMeters_(lat1, lon1, lat2, lon2) {
   var R = 6371e3;
   var rad = Math.PI / 180;
   var dLat = (lat2 - lat1) * rad;
@@ -345,9 +346,9 @@ function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-function calculateStringSimilarity(s1, s2) {
-  var clean1 = cleanStoreName(s1);
-  var clean2 = cleanStoreName(s2);
+function calculateStringSimilarity_(s1, s2) {
+  var clean1 = cleanStoreName_(s1);
+  var clean2 = cleanStoreName_(s2);
   if (!clean1 || !clean2) return 0;
   if (clean1 === clean2) return 1.0;
 
@@ -356,18 +357,18 @@ function calculateStringSimilarity(s1, s2) {
   var longerLength = longer.length;
   if (longerLength === 0) return 1.0;
 
-  var editDistance = editDistanceLevenshtein(longer, shorter);
+  var editDistance = editDistanceLevenshtein_(longer, shorter);
   return (longerLength - editDistance) / parseFloat(longerLength);
 }
 
-function cleanStoreName(str) {
+function cleanStoreName_(str) {
   return String(str || "")
     .toLowerCase()
     .replace(/(บริษัท|หจก\.|บจก\.|ร้าน|ค้าส่ง|การค้า|สำนักงานใหญ่|\(สำนักงานใหญ่\))/g, "")
     .replace(/\s+/g, "");
 }
 
-function editDistanceLevenshtein(s1, s2) {
+function editDistanceLevenshtein_(s1, s2) {
   var costs = [];
   for (var i = 0; i <= s1.length; i++) {
     var lastValue = i;
@@ -388,14 +389,14 @@ function editDistanceLevenshtein(s1, s2) {
   return costs[s2.length];
 }
 
-function getBlitzReportFlexPayload() {
+function getBlitzReportFlexPayload_() {
   try {
     var now = new Date();
     var selYear = String(now.getFullYear());
     var selMonth = String(now.getMonth() + 1).padStart(2, '0');
     
     // ดึงข้อมูลประมวลผลจากระบบ Tracker
-    var data = getBlitzTrackerData(selMonth, selYear);
+    var data = getBlitzTrackerData_(selMonth, selYear);
     
     var monthNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
     var monthIdx = parseInt(selMonth, 10) - 1;
@@ -432,7 +433,7 @@ function getBlitzReportFlexPayload() {
       projectSummaryRows.push({ "type": "separator", "margin": "xs" });
     });
 
-    var webAppUrl = tnkWebAppUrl_() + "?page=blitz";
+    var webAppUrl = tnkPageUrl_("page=blitz");
 
     // จัดกล่อง Body Contents
     var bodyContents = [
@@ -517,9 +518,24 @@ function getBlitzReportFlexPayload() {
   }
 }
 
+// ───────── Config.js ─────────
+
+function tnkPageUrl_(query) {
+  return tnkWebAppUrl_().replace(/\/u\/\d+/, '') + '?' + query + (TNK_LINK_USER_ ? '&t=' + webToken_(TNK_LINK_USER_) : '');
+}
+
+function webToken_(user) {
+  var cache = CacheService.getScriptCache(), key = 'webt_' + user.uid, token = cache.get(key);
+  if (token) return token;
+  token = Utilities.getUuid(); var now = new Date();
+  SpreadsheetApp.openById(ssId).getSheetByName('OneTimeSevice').appendRow([token, 'TRUE', now, new Date(now.getTime() + 12 * 3600000), user.uid, user.code, user.name, '', '', 'WEB']);
+  cache.put(key, token, 18000);
+  return token;
+}
+
 // ───────── Fetch(gs).js ─────────
 
-function getSalesReportFlexPayload() {
+function getSalesReportFlexPayload_() {
   try {
     var activeSsId = (typeof ssId !== 'undefined') ? ssId : FETCH_SS_ID;
     var ss = SpreadsheetApp.openById(activeSsId);
@@ -610,7 +626,7 @@ function getSalesReportFlexPayload() {
     if (r1RepContents.length === 0) r1RepContents.push({ "type": "text", "text": "- ไม่มีข้อมูลเซลส์ R1 -", "size": "xxs", "color": "#999999" });
     if (r2RepContents.length === 0) r2RepContents.push({ "type": "text", "text": "- ไม่มีข้อมูลเซลส์ R2 -", "size": "xxs", "color": "#999999" });
 
-    var fetchUrl = tnkWebAppUrl_() + "?page=Fetch";
+    var fetchUrl = tnkPageUrl_("page=Fetch");
 
     // 5. ประกอบร่าง Flex Message
     var bodyContents = [
@@ -778,7 +794,7 @@ function getSalesReportFlexPayload() {
 
 // ───────── FrequencyVisit.js ─────────
 
-function sendHealthButton(replyToken, healthUrl) {
+function sendHealthButton_(replyToken, healthUrl) {
   var flexContent = {
     "type": "bubble",
     "body": {
@@ -807,9 +823,8 @@ function sendHealthButton(replyToken, healthUrl) {
 
 // ───────── Route.js ─────────
 
-function sendRoutePlanButton(replyToken, name, url, uid) {
-  // สร้าง URL ที่พ่วงไอดีพนักงานไปด้วย (เช่น ...?page=route&uid=U123456...)
-  var finalUrl = url + "&uid=" + uid; 
+function sendRoutePlanButton_(replyToken, name, url, uid) {
+  var finalUrl = url;
   
   var flexContent = {
     "type": "bubble",
@@ -866,7 +881,7 @@ function sendRoutePlanButton(replyToken, name, url, uid) {
   });
 }
 
-function checkPlanStatus(salesCode, payerCode) {
+function checkPlanStatus_(salesCode, payerCode) {
   try {
     var ss = SpreadsheetApp.openById(ssId);
     var plannerSheet = ss.getSheetByName("SalesPlanner");
@@ -920,7 +935,7 @@ function checkPlanStatus(salesCode, payerCode) {
   }
 }
 
-function getPlanSiblings(salesCode, currentPayerCode) {
+function getPlanSiblings_(salesCode, currentPayerCode) {
   var ss = SpreadsheetApp.openById(ssId);
   var plannerSheet = ss.getSheetByName("SalesPlanner");
   var routeSheet = ss.getSheetByName("RouteGroups");
@@ -996,7 +1011,14 @@ function getPlanSiblings(salesCode, currentPayerCode) {
   return siblings.slice(0, 5); 
 }
 
-function sendHelpMenu(replyToken) {
+function sendPortalButton_(replyToken) {
+  sendLineFlexMessage_(replyToken, { 'type': 'flex', 'altText': 'หน้ารวมระบบ TNK', 'contents': { 'type': 'bubble', 'body': { 'type': 'box', 'layout': 'vertical', 'spacing': 'md', 'contents': [
+    { 'type': 'text', 'text': '🗂️ หน้ารวมระบบ TNK', 'weight': 'bold', 'color': '#003399' },
+    { 'type': 'text', 'text': 'ลิงก์นี้เป็นของคุณคนเดียว ใช้ได้ถึง 12 ชั่วโมง ห้ามส่งต่อ', 'size': 'sm', 'wrap': true, 'color': '#666666' },
+    { 'type': 'button', 'style': 'primary', 'color': '#003399', 'action': { 'type': 'uri', 'label': 'เปิดหน้ารวม', 'uri': tnkPageUrl_('page=portal') } }] } } });
+}
+
+function sendHelpMenu_(replyToken) {
   // 🟢 ลิงก์สไลด์คู่มือการใช้งาน
   var manualUrl = tnkProp_('TNK_MANUAL_URL', tnkWebAppUrl_() + '?page=manual');
 
@@ -1045,6 +1067,7 @@ function sendHelpMenu(replyToken) {
           ]
         },
         { "type": "separator", "margin": "md" },
+        { "type": "text", "text": "🗂️ เปิดทุกระบบและรายงาน พิมพ์: portal", "size": "xs", "color": "#666666", "wrap": true, "margin": "md" },
         {
           "type": "button",
           "style": "secondary",
@@ -1129,7 +1152,7 @@ function tnkDoPost_(e) {
       } else {
         idText = userId ? "🆔 User ID ของคุณ:\n" + userId : "❌ ไม่พบ User ID ของบัญชีนี้";
       }
-      sendLineMessage(reply_token, idText);
+      sendLineMessage_(reply_token, idText);
       return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -1149,23 +1172,25 @@ function tnkDoPost_(e) {
         break;
       }
     }
+    // ลิงก์หน้าเว็บในการ์ดเป็นของคนที่พิมพ์ จึงแนบเฉพาะแชทส่วนตัว
+    TNK_LINK_USER_ = (currentUser && !inGroupChat) ? { uid: userId, code: currentUser.code, name: currentUser.name } : null;
         // 🟢 1. CASE: SALES MTD REPORT (ยอดขาย) - ดักขึ้นมาก่อนเคสอื่น
     if (["ยอดขาย", "sales", "target", "รายงานยอดขาย", "ยอดขายจริง"].indexOf(cmd) !== -1) {
       if (!currentUser) { 
-        sendLineMessage(reply_token, "❌ คุณยังไม่ได้ลงทะเบียน กรุณาพิมพ์: ลงทะเบียน [รหัส] [ชื่อ] [นามสกุล]"); 
+        sendLineMessage_(reply_token, "❌ คุณยังไม่ได้ลงทะเบียน กรุณาพิมพ์: ลงทะเบียน [รหัส] [ชื่อ] [นามสกุล]"); 
         return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
       }
       
       try {
-        var salesFlex = getSalesReportFlexPayload();
+        var salesFlex = getSalesReportFlexPayload_();
         if (salesFlex) {
-          sendLineFlexMessage(reply_token, salesFlex);
+          sendLineFlexMessage_(reply_token, salesFlex);
         } else {
-          sendLineMessage(reply_token, "❌ ไม่สามารถดึงรายงานยอดขายได้ในขณะนี้");
+          sendLineMessage_(reply_token, "❌ ไม่สามารถดึงรายงานยอดขายได้ในขณะนี้");
         }
       } catch (errSales) {
        if (typeof Logger !== 'undefined') console.log("❌ Error in Sales Report: " + errSales.message);
-        sendLineMessage(reply_token, "⚠️ เกิดข้อผิดพลาดในการประมวลผลยอดขาย: " + errSales.message);
+        sendLineMessage_(reply_token, "⚠️ เกิดข้อผิดพลาดในการประมวลผลยอดขาย: " + errSales.message);
       }
       return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
     }
@@ -1173,20 +1198,20 @@ function tnkDoPost_(e) {
        // 🟢 CASE: BLITZ REVISIT REPORT ( blitz ) - ดักสั่งรายงานสรุป Blitz
    if (["blitz", "สรุปblitz", "สรุป blitz", "รายงานblitz", "รายงาน blitz", "ติดตามblitz", "ติดตาม blitz"].indexOf(cmd) !== -1 || ["blitz", "สรุป blitz", "รายงาน blitz", "ติดตาม blitz"].indexOf(userMessage.toLowerCase()) !== -1) {
      if (!currentUser) {
-       sendLineMessage(reply_token, "❌ คุณยังไม่ได้ลงทะเบียน กรุณาพิมพ์: ลงทะเบียน [รหัส] [ชื่อ] [นามสกุล]");
+       sendLineMessage_(reply_token, "❌ คุณยังไม่ได้ลงทะเบียน กรุณาพิมพ์: ลงทะเบียน [รหัส] [ชื่อ] [นามสกุล]");
        return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
      }
      
      try {
-       var blitzFlex = getBlitzReportFlexPayload();
+       var blitzFlex = getBlitzReportFlexPayload_();
        if (blitzFlex) {
-         sendLineFlexMessage(reply_token, blitzFlex);
+         sendLineFlexMessage_(reply_token, blitzFlex);
        } else {
-         sendLineMessage(reply_token, "❌ ไม่สามารถดึงรายงาน Blitz ได้ในขณะนี้");
+         sendLineMessage_(reply_token, "❌ ไม่สามารถดึงรายงาน Blitz ได้ในขณะนี้");
        }
      } catch (errBlitz) {
        if (typeof Logger !== 'undefined') console.log("❌ Error in Blitz Report: " + errBlitz.message);
-       sendLineMessage(reply_token, "⚠️ เกิดข้อผิดพลาดในการประมวลผล Blitz: " + errBlitz.message);
+       sendLineMessage_(reply_token, "⚠️ เกิดข้อผิดพลาดในการประมวลผล Blitz: " + errBlitz.message);
      }
      return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
    }
@@ -1197,16 +1222,16 @@ function tnkDoPost_(e) {
 
     if (isPyoonReport) {
       if (!currentUser) {
-        sendLineMessage(reply_token, "❌ คุณยังไม่ได้ลงทะเบียน กรุณาพิมพ์: ลงทะเบียน [รหัส] [ชื่อ] [นามสกุล]");
+        sendLineMessage_(reply_token, "❌ คุณยังไม่ได้ลงทะเบียน กรุณาพิมพ์: ลงทะเบียน [รหัส] [ชื่อ] [นามสกุล]");
         return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
       }
 
       try {
-        sendMonthlyCompetitorReport();
-        sendLineMessage(reply_token, "📊 ระบบกำลังประมวลผลและส่งรายงานสรุปคู่แข่ง (พี่ยุ่น) ให้เรียบร้อยแล้วครับ");
+        sendMonthlyCompetitorReport_();
+        sendLineMessage_(reply_token, "📊 ระบบกำลังประมวลผลและส่งรายงานสรุปคู่แข่ง (พี่ยุ่น) ให้เรียบร้อยแล้วครับ");
       } catch (errComp) {
         if (typeof Logger !== 'undefined') console.log("❌ Error in Competitor Report: " + errComp.message);
-        sendLineMessage(reply_token, "⚠️ เกิดข้อผิดพลาดในการส่งรายงาน: " + errComp.message);
+        sendLineMessage_(reply_token, "⚠️ เกิดข้อผิดพลาดในการส่งรายงาน: " + errComp.message);
       }
       return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
     }
@@ -1217,23 +1242,23 @@ function tnkDoPost_(e) {
     var checkinKeywords = ["เช็คอิน", "checkin", "c", "เชคอิน"];
     if (checkinKeywords.indexOf(cmd) !== -1) {
       if (!currentUser) { 
-        sendLineMessage(reply_token, "❌ คุณยังไม่ได้ลงทะเบียน กรุณาพิมพ์: ลงทะเบียน [รหัส] [ชื่อ] [นามสกุล]"); 
+        sendLineMessage_(reply_token, "❌ คุณยังไม่ได้ลงทะเบียน กรุณาพิมพ์: ลงทะเบียน [รหัส] [ชื่อ] [นามสกุล]"); 
         return; 
       }
       
       try {
         // 1. ค้นหาข้อมูลร้านค้า (Fuzzy Search)
-        var matchedResult = findCustomerFuzzy(userCommand[1] || "", (userCommand.slice(2).join(" ")).trim());
+        var matchedResult = findCustomerFuzzy_(userCommand[1] || "", (userCommand.slice(2).join(" ")).trim());
         
         // 2. ตรวจสอบสถานะแผนงาน
-        var planStatus = checkPlanStatus(currentUser.code, matchedResult.code); 
+        var planStatus = checkPlanStatus_(currentUser.code, matchedResult.code); 
         var planLabel = !matchedResult.code ? "📍 เลือกร้านได้ในหน้าเช็คอิน" : (planStatus === "Plan") ? "✅ เช็คอินตามแผนงาน" : "⚠️ เช็คอินนอกแผนงาน";
 
         // 3. ดึงรายชื่อร้านค้า "อื่นๆ" (Suggestion) - ป้องกัน Error ด้วยการใส่ || []
-        var siblings = getPlanSiblings(currentUser.code, matchedResult.code) || [];
+        var siblings = getPlanSiblings_(currentUser.code, matchedResult.code) || [];
 
         // 4. สร้าง Token
-        var linkToken = createLinkToken(userId, currentUser.code, currentUser.name, matchedResult.code, encodeURIComponent(matchedResult.name), planStatus);
+        var linkToken = createLinkToken_(userId, currentUser.code, currentUser.name, matchedResult.code, encodeURIComponent(matchedResult.name), planStatus);
 
         // 🟢 5. [สปีดเทอร์โบ] คำนวณจำนวนร้านที่เช็คอินวันนี้ (อ่านจากล่างขึ้นบน)
         var checkinSheet = ss.getSheetByName("DataCheckin");
@@ -1267,12 +1292,12 @@ function tnkDoPost_(e) {
         }
 
         // 5. ส่ง Flex Message
-        sendFlexCheckin(reply_token, currentUser.name, matchedResult.code, matchedResult.name, linkToken, planLabel, siblings, userId, todayCount);
+        sendFlexCheckin_(reply_token, currentUser.name, matchedResult.code, matchedResult.name, linkToken, planLabel, siblings, userId, todayCount);
         
       } catch (innerError) {
         // ถ้า Logic ภายในพัง (เช่น Flex พัง) ให้ส่งข้อความแจ้งเตือนพนักงาน
         if (typeof Logger !== 'undefined') console.log("❌ Error in C-Case: " + innerError.message);
-        sendLineMessage(reply_token, "⚠️ ระบบขัดข้องชั่วคราว แต่ได้สร้างลิงก์เช็คอินให้ท่านแล้ว: " + (linkToken || "กำลังสร้าง..."));
+        sendLineMessage_(reply_token, "⚠️ ระบบขัดข้องชั่วคราว แต่ได้สร้างลิงก์เช็คอินให้ท่านแล้ว: " + (linkToken || "กำลังสร้าง..."));
       }
     }
 
@@ -1281,25 +1306,25 @@ function tnkDoPost_(e) {
       if (currentUser) {
         if (currentUser.role === "Admin") {
           if (inGroupChat) {
-            sendLineMessage(reply_token, "🔐 ลิงก์อนุมัติเป็นของผู้ดูแลแต่ละคน กรุณาพิมพ์ reg ในแชทส่วนตัวกับบอทครับ");
+            sendLineMessage_(reply_token, "🔐 ลิงก์อนุมัติเป็นของผู้ดูแลแต่ละคน กรุณาพิมพ์ reg ในแชทส่วนตัวกับบอทครับ");
           } else {
-            sendAdminLink(reply_token, createAdminUrl_(tnkWebAppUrl_(), userId, currentUser));
+            sendAdminLink_(reply_token, createAdminUrl_(tnkWebAppUrl_(), userId, currentUser));
           }
         } else {
           var alreadyMsg = "✅ บัญชีของท่านได้รับการลงทะเบียนเรียบร้อยแล้ว\n" +
                            "รหัสพนักงาน: " + currentUser.code + "\n" +
                            "ชื่อ: " + currentUser.name + "\n\n" +
                            "คุณสามารถพิมพ์ 'C' เพื่อเริ่มใช้งานระบบเช็คอินได้ทันทีครับ";
-          sendLineMessage(reply_token, alreadyMsg);
+          sendLineMessage_(reply_token, alreadyMsg);
         }
       } else {
         var sCode = userCommand[1]; 
         var sName = userCommand[2]; 
         var sLastName = userCommand[3];
         if (!sCode || !sName || !sLastName) {
-          sendLineMessage(reply_token, "❌ ข้อมูลไม่ครบถ้วน\nกรุณาพิมพ์: ลงทะเบียน [รหัสพนักงาน] [ชื่อ] [นามสกุล]");
+          sendLineMessage_(reply_token, "❌ ข้อมูลไม่ครบถ้วน\nกรุณาพิมพ์: ลงทะเบียน [รหัสพนักงาน] [ชื่อ] [นามสกุล]");
         } else {
-          handlePendingRegistration(reply_token, userId, sCode, sName, sLastName);
+          handlePendingRegistration_(reply_token, userId, sCode, sName, sLastName);
         }
       }
     }
@@ -1339,49 +1364,58 @@ function tnkDoPost_(e) {
         trackSheet.appendRow([userId, "GetGroupID", new Date(), "SYSTEM_LOG", logMessage]);
       }
       
-      // ส่ง 200 OK กลับไปให้ LINE ทันที โดยไม่ใช้ sendLineMessage (บอทจะเงียบกริบ)
+      // ส่ง 200 OK กลับไปให้ LINE ทันที โดยไม่ใช้ sendLineMessage_ (บอทจะเงียบกริบ)
       return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
     }
 
 // --- CASE 3: ROUTE PLANNER (ROUTE) (.gs in visit_report) ---
     else if (["route", "plan", "แผน", "เส้นทาง", "planner", "workplan", "routeplan", "วางแผนงาน", "แผนงาน", "วางแผน"].indexOf(cmd) !== -1) {
       if (!currentUser) {
-        sendLineMessage(reply_token, "❌ คุณยังไม่ได้ลงทะเบียนเข้าใช้งานระบบครับ");
+        sendLineMessage_(reply_token, "❌ คุณยังไม่ได้ลงทะเบียนเข้าใช้งานระบบครับ");
         return;
       }
-      var rawUrl = tnkWebAppUrl_();
-      var routeUrl = rawUrl.replace(/\/u\/\d+/, "") + "?page=route";
-      sendRoutePlanButton(reply_token, currentUser.name, routeUrl, userId);
+      var routeUrl = tnkPageUrl_("page=route");
+      sendRoutePlanButton_(reply_token, currentUser.name, routeUrl, userId);
+    }
+
+    // --- CASE: หน้ารวมระบบ (portal) ---
+    else if (["portal", "พอร์ทัล", "หน้ารวม"].indexOf(cmd) !== -1) {
+      if (!currentUser) sendLineMessage_(reply_token, "❌ กรุณาลงทะเบียนก่อนครับ");
+      else if (inGroupChat) sendLineMessage_(reply_token, "🔐 ลิงก์เป็นของแต่ละคน กรุณาพิมพ์ portal ในแชทส่วนตัวกับบอทครับ");
+      else sendPortalButton_(reply_token);
     }
 
     // --- CASE 4: PROMOTION (PRO) ---
     else if (["pro", "promotion", "โปร", "โปรโมชัน", "โปรโมชั่น", "โปรเดือนนี้"].indexOf(cmd) !== -1) {
       if (!currentUser) { 
-        sendLineMessage(reply_token, "❌ กรุณาลงทะเบียนก่อนครับ"); 
+        sendLineMessage_(reply_token, "❌ กรุณาลงทะเบียนก่อนครับ"); 
         return; 
       }
       // เรียกใช้ฟังก์ชันส่งโปรโมชั่น
-      sendLatestPromotion(reply_token);
+      sendLatestPromotion_(reply_token);
     }
 // --- แก้ไขส่วน CASE: HEALTH ใน doPost ---
 else if (["health", "สุขภาพ", "frequency", "freq"].indexOf(cmd) !== -1) {
   if (!currentUser) { 
-    sendLineMessage(reply_token, "❌ กรุณาลงทะเบียนก่อนครับ"); 
+    sendLineMessage_(reply_token, "❌ กรุณาลงทะเบียนก่อนครับ"); 
     return; 
   }
   
-  var rawUrl = tnkWebAppUrl_();
-  var healthUrl = rawUrl.replace(/\/u\/\d+/, "") + "?page=health&uid=" + userId;
+  var healthUrl = tnkPageUrl_("page=health");
   
   // ✅ เปลี่ยนจากส่งข้อความธรรมดา เป็นส่งปุ่ม Flex Message แทน
-  sendHealthButton(reply_token, healthUrl);
+  sendHealthButton_(reply_token, healthUrl);
 }
 
 // --- CASE 5: ทดสอบ WEEKLY BRIEF (ผ่านกลุ่ม) ---
     else if (["สรุปสัปดาห์", "weekly", "สรุปประจำสัปดาห์"].indexOf(cmd) !== -1) {
+      if (!currentUser && !inGroupChat) {
+        sendLineMessage_(reply_token, "❌ กรุณาลงทะเบียนก่อนครับ");
+        return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
+      }
       // 🟢 ต้องไปดึงข้อมูลจริงมาก่อน แล้วค่อยส่งเข้าฟังก์ชันสร้าง Flex
-      var stats = getWeeklyTeamStats();
-      var flexContent = buildWeeklyBriefFlex(stats);
+      var stats = getWeeklyTeamStats_();
+      var flexContent = buildWeeklyBriefFlex_(stats);
       
       var messages = [{ "type": "flex", "altText": "🏆 สรุปผลงานทีมประจำสัปดาห์", "contents": flexContent }];
       
@@ -1405,14 +1439,13 @@ else if (["health", "สุขภาพ", "frequency", "freq"].indexOf(cmd) !== 
 // --- CASE: MY AREA (เช็คพื้นที่ของฉัน) ---
     else if (["เช็ครายละเอียดพื้นที่ของฉัน", "เป้าหมายของฉัน", "พื้นที่ของฉัน"].indexOf(cmd) !== -1) {
       if (!currentUser) { 
-        sendLineMessage(reply_token, "❌ กรุณาลงทะเบียนก่อนใช้งานครับ"); 
+        sendLineMessage_(reply_token, "❌ กรุณาลงทะเบียนก่อนใช้งานครับ"); 
         return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
       }
-      var rawUrl = tnkWebAppUrl_();
-      var myAreaUrl = rawUrl.replace(/\/u\/\d+/, "") + "?page=myarea&uid=" + userId;
+      var myAreaUrl = tnkPageUrl_("page=myarea");
       
       // ส่งปุ่ม
-      sendMyAreaButton(reply_token, currentUser.name, myAreaUrl);
+      sendMyAreaButton_(reply_token, currentUser.name, myAreaUrl);
       
       // 🟢 เพิ่มบรรทัดนี้: บอก LINE ว่าได้รับคำสั่งแล้ว
       return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
@@ -1420,8 +1453,12 @@ else if (["health", "สุขภาพ", "frequency", "freq"].indexOf(cmd) !== 
 
 // --- CASE 6: WEEKLY 2 (Performance All) ---
     else if (["weekly2", "งานรายบุคคล"].indexOf(cmd) !== -1) {
-      var stats2 = getWeekly2Stats();
-      var flexContent2 = buildWeekly2Flex(stats2);
+      if (!currentUser && !inGroupChat) {
+        sendLineMessage_(reply_token, "❌ กรุณาลงทะเบียนก่อนครับ");
+        return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
+      }
+      var stats2 = getWeekly2Stats_();
+      var flexContent2 = buildWeekly2Flex_(stats2);
       var messages2 = [{ "type": "flex", "altText": "📊 อัปเดตผลงานรายบุคคล", "contents": flexContent2 }];
       
       var sourceType2 = eventObj.source.type;
@@ -1446,14 +1483,14 @@ else if (["health", "สุขภาพ", "frequency", "freq"].indexOf(cmd) !== 
 
   var helpKeywords = ["help", "วิธีใช้", "เมนู", "คู่มือ"];
   if (helpKeywords.indexOf(cmd) !== -1) {
-    sendHelpMenu(reply_token);
+    sendHelpMenu_(reply_token);
     return;
   }
 
   return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
 }
 
-function cleanDbText(text) {
+function cleanDbText_(text) {
   if (!text) return "";
   return text.toString()
     // ลบคำทางการ และเพิ่มคำว่า "สำนักงานใหญ่" เข้าไปในลิสต์คำขยะ
@@ -1465,7 +1502,7 @@ function cleanDbText(text) {
     .toLowerCase();
 }
 
-function findCustomerFuzzy(inputCode, inputName) {
+function findCustomerFuzzy_(inputCode, inputName) {
   const ss = SpreadsheetApp.openById(ssId);
   const sheet = ss.getSheetByName("CustomerData");
   const lastRow = sheet.getLastRow();
@@ -1496,7 +1533,7 @@ function findCustomerFuzzy(inputCode, inputName) {
     let currentScore = 0;
     
     // ล้างชื่อใน DB ให้เหลือแต่แก่น (ใช้ของเดิม 100%)
-    let targetDbName = cleanDbText(dbName);
+    let targetDbName = cleanDbText_(dbName);
     if (targetDbName === "") {
       targetDbName = dbName.replace(/[\.\(\)\-\s]/g, "").toLowerCase();
     }
@@ -1527,7 +1564,7 @@ function findCustomerFuzzy(inputCode, inputName) {
     } 
     // Priority 5: หาไม่เจอจริงๆ ให้ใช้ Bigram (Dice's Coefficient แบบของเดิม)
     else {
-      let fuzzyScore = similarityScore(cleanKeyword, targetDbName);
+      let fuzzyScore = similarityScore_(cleanKeyword, targetDbName);
       if (fuzzyScore > 0.4) {
         currentScore = fuzzyScore * 2.0; // คูณ 2 ให้อยู่ในสเกลคะแนนใหม่ (จะได้ประมาณ 0.8 - 2.0)
       }
@@ -1550,7 +1587,7 @@ function findCustomerFuzzy(inputCode, inputName) {
   return bestMatch;
 }
 
-function similarityScore(s1, s2) {
+function similarityScore_(s1, s2) {
   if (!s1 || !s2) return 0;
   if (s1 === s2) return 1.0;
   if (s1.length < 2 || s2.length < 2) return 0;
@@ -1572,7 +1609,7 @@ function similarityScore(s1, s2) {
   return (2.0 * intersection) / (s1.length + s2.length - 2);
 }
 
-function createLinkToken(userId, salesCode, salesName, payer, payername, planStatus) {
+function createLinkToken_(userId, salesCode, salesName, payer, payername, planStatus) {
   var token = Utilities.getUuid();
   var createdAt = new Date();
   var expireTime = new Date(createdAt.getTime() + 10 * 60000);
@@ -1585,12 +1622,12 @@ function createLinkToken(userId, salesCode, salesName, payer, payername, planSta
   return token;
 }
 
-function sendFlexCheckin(replyToken, salesName, payer, subPayer, token, planLabel, siblings, userId, checkinCount) {
+function sendFlexCheckin_(replyToken, salesName, payer, subPayer, token, planLabel, siblings, userId, checkinCount) {
   var rawUrl = tnkWebAppUrl_();
   var webAppUrl = rawUrl.replace(/\/u\/\d+/, "") + "?linkToken=" + token + "&openExternalBrowser=1";
   
   // สร้าง URL สำหรับหน้าแก้ไขข้อมูล
-  var editUrl = rawUrl.replace(/\/u\/\d+/, "") + "?page=portal_edit&uid=" + userId + "&openExternalBrowser=1";
+  var editUrl = tnkPageUrl_("page=portal_edit") + "&openExternalBrowser=1";
   
   var statusColor = (planLabel.includes("ตามแผน")) ? "#009900" : "#FF6600";
   
@@ -1699,7 +1736,7 @@ function sendFlexCheckin(replyToken, salesName, payer, subPayer, token, planLabe
   });
 }
 
-function handlePendingRegistration(replyToken, lineId, code, name, lastname) {
+function handlePendingRegistration_(replyToken, lineId, code, name, lastname) {
   var ss = SpreadsheetApp.openById(ssId);
   var userSheet = ss.getSheetByName("userId");
   var pendingSheet = ss.getSheetByName("RegisterPending");
@@ -1714,7 +1751,7 @@ function handlePendingRegistration(replyToken, lineId, code, name, lastname) {
   var approvedData = userSheet.getDataRange().getValues();
   for (var i = 1; i < approvedData.length; i++) {
     if (approvedData[i][0] === lineId) {
-      sendLineMessage(replyToken, "✅ บัญชีของคุณถูกเปิดใช้งานเรียบร้อยแล้วในชื่อ: " + approvedData[i][2]);
+      sendLineMessage_(replyToken, "✅ บัญชีของคุณถูกเปิดใช้งานเรียบร้อยแล้วในชื่อ: " + approvedData[i][2]);
       return;
     }
   }
@@ -1723,7 +1760,7 @@ function handlePendingRegistration(replyToken, lineId, code, name, lastname) {
   var pendingData = pendingSheet.getDataRange().getValues();
   for (var j = 1; j < pendingData.length; j++) {
     if (pendingData[j][0] === lineId && pendingData[j][4] === "Pending") {
-      sendLineMessage(replyToken, "⏳ คำขอของคุณอยู่ระหว่างการตรวจสอบจาก Admin กรุณารอสักครู่ครับ");
+      sendLineMessage_(replyToken, "⏳ คำขอของคุณอยู่ระหว่างการตรวจสอบจาก Admin กรุณารอสักครู่ครับ");
       return;
     }
   }
@@ -1742,14 +1779,14 @@ function handlePendingRegistration(replyToken, lineId, code, name, lastname) {
                      "รหัส: " + code + "\n" +
                      "ชื่อ: " + name + " " + lastname + "\n\n" +
                      "⏳ สถานะ: Pending (รอ Admin ตรวจสอบ)";
-    sendLineMessage(replyToken, successMsg);
+    sendLineMessage_(replyToken, successMsg);
     
   } catch (e) {
-    sendLineMessage(replyToken, "❌ เกิดข้อผิดพลาดในการบันทึกข้อมูล: " + e.message);
+    sendLineMessage_(replyToken, "❌ เกิดข้อผิดพลาดในการบันทึกข้อมูล: " + e.message);
   }
 }
 
-function sendLineMessage(replyToken, text) {
+function sendLineMessage_(replyToken, text) {
   UrlFetchApp.fetch(line_endpoint, {
     'headers': {
       'Content-Type': 'application/json;charset=UTF-8',
@@ -1763,7 +1800,7 @@ function sendLineMessage(replyToken, text) {
   });
 }
 
-function sendAdminLink(replyToken, url) {
+function sendAdminLink_(replyToken, url) {
   var flex = {
     "type": "bubble",
     "body": {
@@ -1786,7 +1823,7 @@ function sendAdminLink(replyToken, url) {
   });
 }
 
-function sendLatestPromotion(replyToken) {
+function sendLatestPromotion_(replyToken) {
   try {
     var promoFolderId = tnkProp_('TNK_DRIVE_FOLDER_PROMO'); 
     
@@ -1844,22 +1881,22 @@ function sendLatestPromotion(replyToken) {
       });
       
     } else {
-      sendLineMessage(replyToken, "📂 ตอนนี้ยังไม่มีไฟล์โปรโมชั่น (PDF) อัปเดตในระบบครับ");
+      sendLineMessage_(replyToken, "📂 ตอนนี้ยังไม่มีไฟล์โปรโมชั่น (PDF) อัปเดตในระบบครับ");
     }
   } catch (e) {
-    sendLineMessage(replyToken, "❌ ไม่สามารถดึงข้อมูลโปรโมชั่นได้: " + e.message);
+    sendLineMessage_(replyToken, "❌ ไม่สามารถดึงข้อมูลโปรโมชั่นได้: " + e.message);
   }
 }
 
-function triggerPushWeeklyToGroup() {
+function triggerPushWeeklyToGroup_() {
   if (TARGET_GROUP_ID === "Cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" || !TARGET_GROUP_ID) {
     if (typeof Logger !== 'undefined') console.log("⚠️ ยังไม่ได้ตั้งค่า TARGET_GROUP_ID");
     return;
   }
 
   // 🟢 ดึงข้อมูลจริงก่อนส่งเข้ากลุ่ม
-  var stats = getWeeklyTeamStats();
-  var flexContent = buildWeeklyBriefFlex(stats);
+  var stats = getWeeklyTeamStats_();
+  var flexContent = buildWeeklyBriefFlex_(stats);
   
   var payload = {
     "to": TARGET_GROUP_ID,
@@ -1874,7 +1911,7 @@ function triggerPushWeeklyToGroup() {
   });
 }
 
-function getWeeklyTeamStats() {
+function getWeeklyTeamStats_() {
   var ss = SpreadsheetApp.openById(ssId);
   var now = new Date();
   var nowTime = now.getTime();
@@ -2018,7 +2055,7 @@ function getWeeklyTeamStats() {
   };
 }
 
-function buildWeeklyBriefFlex(stats) {
+function buildWeeklyBriefFlex_(stats) {
   if (!stats) {
      stats = { top3Sales: [], top3SalesDis: [], oosCount: 0, healthRiskCount: 0, blindSpotCount: 0, compCount: 0 };
   }
@@ -2126,7 +2163,7 @@ function buildWeeklyBriefFlex(stats) {
   return flexJson;
 }
 
-function sendMyAreaButton(replyToken, userName, url) {
+function sendMyAreaButton_(replyToken, userName, url) {
 var flex = {
     "type": "bubble",
     "hero": { 
@@ -2151,7 +2188,7 @@ var flex = {
   });
 }
 
-function sendLineFlexMessage(replyToken, messageData) {
+function sendLineFlexMessage_(replyToken, messageData) {
   var messageObj = (typeof messageData === 'string') ? { 'type': 'text', 'text': messageData } : messageData;
 
   if (typeof Logger !== 'undefined') console.log("📤 [sendLineFlexMessage] กำลังส่ง Payload ไปที่ LINE...");
@@ -2183,12 +2220,12 @@ function sendLineFlexMessage(replyToken, messageData) {
 
 // ───────── weekly2.js ─────────
 
-function triggerPushWeekly2ToGroup() {
+function triggerPushWeekly2ToGroup_() {
   // 🟢 แก้ไขบรรทัดนี้: ให้เช็คแค่ว่าถ้าไม่มี ID (เป็นค่าว่าง) ถึงจะหยุดทำงาน
   if (!TARGET_GROUP_ID) return;
 
-  var stats = getWeekly2Stats();
-  var flexContent = buildWeekly2Flex(stats);
+  var stats = getWeekly2Stats_();
+  var flexContent = buildWeekly2Flex_(stats);
   
   var payload = {
     "to": TARGET_GROUP_ID,
@@ -2203,7 +2240,7 @@ function triggerPushWeekly2ToGroup() {
   });
 }
 
-function triggerPushSalesReportToGroup() {
+function triggerPushSalesReportToGroup_() {
   if (!TARGET_GROUP_ID) {
     if (typeof Logger !== 'undefined') console.log("⚠️ [triggerPushSalesReportToGroup] ไม่พบ TARGET_GROUP_ID");
     return;
@@ -2213,7 +2250,7 @@ function triggerPushSalesReportToGroup() {
     if (typeof Logger !== 'undefined') console.log("🚀 [Trigger] กำลังเตรียมส่งรายงานยอดขาย MTD เข้ากลุ่ม LINE (ID: " + TARGET_GROUP_ID + ")...");
     
     // ดึง Flex Payload ยอดขายจาก Cache (ชีท Sales_Cache_DB)
-    var salesFlex = getSalesReportFlexPayload();
+    var salesFlex = getSalesReportFlexPayload_();
 
     if (!salesFlex) {
       if (typeof Logger !== 'undefined') console.log("❌ [Trigger] ไม่สามารถดึง Flex Payload ยอดขายได้");
@@ -2251,7 +2288,7 @@ function triggerPushSalesReportToGroup() {
   }
 }
 
-function triggerPushBlitzReportToGroup() {
+function triggerPushBlitzReportToGroup_() {
   if (!TARGET_GROUP_ID) {
     if (typeof Logger !== 'undefined') console.log("⚠️ [triggerPushBlitzReportToGroup] ไม่พบ TARGET_GROUP_ID");
     return;
@@ -2261,7 +2298,7 @@ function triggerPushBlitzReportToGroup() {
     if (typeof Logger !== 'undefined') console.log("🚀 [Trigger] กำลังเตรียมส่งรายงานสรุป BLITZ เข้ากลุ่ม LINE (ID: " + TARGET_GROUP_ID + ")...");
     
     // ดึง Flex Payload สรุป Blitz จาก BLITZ.gs
-    var blitzFlex = getBlitzReportFlexPayload();
+    var blitzFlex = getBlitzReportFlexPayload_();
 
     if (!blitzFlex) {
       if (typeof Logger !== 'undefined') console.log("❌ [Trigger] ไม่สามารถดึง Flex Payload รายงาน Blitz ได้");
@@ -2299,7 +2336,7 @@ function triggerPushBlitzReportToGroup() {
   }
 }
 
-function getWeekly2Stats() {
+function getWeekly2Stats_() {
   var ss = SpreadsheetApp.openById(ssId);
   var now = new Date();
   var startOfMonthMs = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
@@ -2429,7 +2466,7 @@ function getWeekly2Stats() {
   return result;
 }
 
-function buildWeekly2Flex(stats) {
+function buildWeekly2Flex_(stats) {
   var thaiMonths = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
   var currentMonthName = thaiMonths[new Date().getMonth()];
 
@@ -2499,7 +2536,7 @@ function buildWeekly2Flex(stats) {
                   "action": {
                       "type": "uri",
                       "label": "📊 MONTHLY VISIT SUMMARY",
-                      "uri": tnkWebAppUrl_() + "?page=visit&tab=dashboard"
+                      "uri": tnkPageUrl_("page=visit&tab=dashboard")
                   }
               },
               {
@@ -2510,7 +2547,7 @@ function buildWeekly2Flex(stats) {
                   "action": {
                       "type": "uri",
                       "label": "🌐 AREA & DISTRIBUTOR",
-                      "uri": tnkWebAppUrl_() + "?page=visit&tab=area"
+                      "uri": tnkPageUrl_("page=visit&tab=area")
                   }
               },
               {
@@ -2521,7 +2558,7 @@ function buildWeekly2Flex(stats) {
                   "action": {
                       "type": "uri",
                       "label": "🗺️ MAP VIEW",
-                      "uri": tnkWebAppUrl_() + "?page=visit&tab=map"
+                      "uri": tnkPageUrl_("page=visit&tab=map")
                   }
               },
               {
@@ -2531,7 +2568,7 @@ function buildWeekly2Flex(stats) {
                   "action": {
                       "type": "uri",
                       "label": "📅 DAILY VISIT UPDATE",
-                      "uri": tnkWebAppUrl_() + "?page=visit&tab=visit"
+                      "uri": tnkPageUrl_("page=visit&tab=visit")
                   }
               }
           ]
