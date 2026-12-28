@@ -1,8 +1,9 @@
 // รัน: node .dev/test-bot-line.js
-// บอท LINE ตัวจริงของระบบ — `bot-line/Code.js` (โปรเจกต์ Apps Script แยก อ่าน Central Sheet ของ prod ตรงๆ)
+// บอท LINE ตัวจริงของระบบ — `bot-line/code.js` (โปรเจกต์ Apps Script แยก อ่าน Central Sheet ของ prod ตรงๆ)
 // ครอบทั้งคำสั่งเดิม (ยอดขาย/สต็อก/ยอดค้างชำระ/สถานะบิล) และ "ของคงเหลือ" ที่ย้ายมาจาก backend 21 ต.ค. 2026
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'bot-line', 'Code.js'), 'utf8');
+// โหลดครบทุกไฟล์เหมือน Apps Script จริง (scope เดียวกัน) — code.js เรียก gwRoute_/gwScope_ จากไฟล์อื่น
+const SRC_FILES = ['code.js', 'gateway.gs', 'tnkauth.gs', 'tnklegacy.gs'];
 
 const PROD = 'file-prod', UAT = 'file-uat';
 // ไฟล์ Sheet ของตัวแทน (sheet_file_id ในตาราง tenants ของ prod)
@@ -201,7 +202,7 @@ const ctx = {
 };
 ctx.global = ctx;
 vm.createContext(ctx);
-vm.runInContext(SRC, ctx, { filename: 'bot-line/Code.js' });
+SRC_FILES.forEach(f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'bot-line', f), 'utf8'), ctx, { filename: 'bot-line/' + f }));
 
 let failed = 0;
 const eq = (name, actual, expected) => {
