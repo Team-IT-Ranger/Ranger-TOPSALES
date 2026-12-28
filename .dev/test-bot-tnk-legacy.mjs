@@ -6,7 +6,7 @@ let pass = 0; const t = (n, f) => { try { f(); pass++; console.log('ok  ', n); }
 const WEB = 'https://script.google.com/macros/s/AKfycbTNKWEB_1/exec';
 const OWN = ['U_OK', 'สมชาย'];
 
-function mk({ props = {}, regUser = true, fwd } = {}) {
+function mk({ props = {}, regUser = true, role = 'Sales', fwd } = {}) {
   const P = { LINE_CHANNEL_ACCESS_TOKEN: 'tok', TNK_SS_MAIN: 'SSMAIN', TNK_WEBAPP_URL: WEB, ...props };
   const errs = [], fetches = [], appended = [], mails = [];
   const mkSheet = (name) => new Proxy({}, { get: (_, k) => {
@@ -16,7 +16,7 @@ function mk({ props = {}, regUser = true, fwd } = {}) {
     if (k === 'getName') return () => name;
     return () => undefined; } });
   const rowsFor = (name) => name === 'userId'
-    ? [['userId', 'Sales Code', 'Sales Name', 'Region', 'Role', 'Distributor'], ...(regUser ? [['U_OK', 'S01', 'สมชาย', 'R1', 'Sales', 'SSP']] : [])]
+    ? [['userId', 'Sales Code', 'Sales Name', 'Region', 'Role', 'Distributor'], ...(regUser ? [['U_OK', 'S01', 'สมชาย', 'R1', role, 'SSP']] : [])]
     : [['h1', 'h2', 'h3']];
   const ss = { getSheetByName: (n) => mkSheet(n), getSheets: () => [], getId: () => 'x', getUrl: () => 'https://x', getSheetId: () => 1 };
   const ctx = {
@@ -58,6 +58,14 @@ for (const c of CMDS) t('บอทเดิม: ' + c + ' รันจนจบ 
   const h = mk(); const handled = h.ctx.gwRoute_(ev(c));
   assert.equal(handled, true, 'ต้องจัดการเอง'); const bad = h.errs.filter((e) => BAD.test(e)); assert.deepEqual(bad, [], bad.join('|'));
   assert.ok(!h.replies.some((r) => /ใช้งานไม่ได้|ขัดข้อง/.test(r.text || '')), 'ไม่ควรตกไปข้อความล่ม');
+});
+t('พิมพ์แค่ C → การ์ดให้ไปเลือกร้านในหน้าเช็คอิน (ไม่มีช่องข้อความว่าง ซึ่ง LINE จะปฏิเสธทั้งใบ)', () => {
+  const h = mk(); assert.equal(h.ctx.gwRoute_(ev('C')), true); const p = lineReplies(h).map((f) => f.o.payload).join('');
+  assert.ok(p.includes('เลือกร้านและเช็คอิน') && p.includes('linkToken=')); assert.ok(!/"text":"\s*"/.test(p));
+});
+t('reg ของ Admin: แชทส่วนตัวได้ลิงก์เฉพาะตัว · ในกลุ่มไม่ส่งลิงก์', () => {
+  const h = mk({ role: 'Admin' }); h.ctx.gwRoute_(ev('reg')); const p = lineReplies(h).map((f) => f.o.payload).join('');
+  assert.match(p, /page=admin&t=/); const g = mk({ role: 'Admin' }); g.ctx.gwRoute_(ev('/reg', { src: 'group' })); assert.ok(!lineReplies(g).map((f) => f.o.payload).join('').includes('page=admin'));
 });
 t('id ตอบ User ID ของตัวเองแม้ยังไม่ลงทะเบียน', () => {
   const h = mk({ regUser: false }); h.ctx.gwRoute_(ev('ไอดี', { uid: 'U_NEW' }));

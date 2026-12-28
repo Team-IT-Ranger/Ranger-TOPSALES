@@ -1,5 +1,5 @@
 // ⚠️ ไฟล์นี้สร้างอัตโนมัติจาก b-clone/ ด้วย .dev/build-bot-legacy.mjs — ห้ามแก้ด้วยมือ (แก้แล้วจะถูกทับ)
-// ต้นฉบับ: AutomateReport.js:27c2e338 BLITZ(gs).js:a2c1f26e BridgeData.js:309c3d80 Config.js:1983d0fe Edit_test01(gs).js:ec84b5a6 Fetch(gs).js:e33fb089 FrequencyVisit.js:2b50b15a ItemStock&Order&Competitor.js:4db8642c Route.js:0b1fbcfb Triggers.js:1cea5c67 Visit_report.js:3c5a8913 code.js:f4f0ba41 gt_dashboard.js:706c4783 portal(gs).js:1e5b2e2e stock_coverage.js:534eef51 weekly2.js:4fd0f2f3
+// ต้นฉบับ: AdminApproval.js:209dcd0a AutomateReport.js:7f67b225 BLITZ(gs).js:a2c1f26e BridgeData.js:0b1c0fb3 Config.js:545eaef5 Edit_test01(gs).js:2d70ebf9 Fetch(gs).js:77cfe37e FrequencyVisit.js:2b50b15a ItemStock&Order&Competitor.js:53a1c40f Route.js:0b1fbcfb StorePicker.js:19cb4088 Triggers.js:3336c24a Visit_report.js:3c5a8913 code.js:3902f23b gt_dashboard.js:5239f029 portal(gs).js:1e5b2e2e stock_coverage.js:534eef51 weekly2.js:4fd0f2f3
 // โมดูลนี้คือ "หน้าที่ของบอท TNK ASSIS เดิม" (A/B) ทั้งหมด: doPost, triggerPushWeeklyToGroup, triggerPushWeekly2ToGroup, triggerPushSalesReportToGroup, triggerPushBlitzReportToGroup, sendMonthlyCompetitorReport
 // แก้เพียง 3 อย่างจากต้นฉบับ: doPost→tnkDoPost_ · ScriptApp.getService().getUrl()→tnkWebAppUrl_() · Logger→console
 
@@ -20,6 +20,7 @@ function tnkProp_(key, fallback) {
 function tnkWebAppUrl_() { return tnkProp_('TNK_WEBAPP_URL'); }
 
 // ───────── ตัวแปรตั้งค่าระดับบนสุด (จาก b-clone) ─────────
+var ADMIN_LINK_MINUTES = 60;
 const CONFIG_COMPETITOR = {
   SS_ID: tnkProp_('TNK_SS_MAIN'), // ID ไฟล์ Competitor
   SHEET_NAME: "DataCompetitor(Rec)",                     // ชื่อชีตต้นทาง
@@ -36,6 +37,17 @@ var line_endpoint = "https://api.line.me/v2/bot/message/reply";
 var line_push_endpoint = "https://api.line.me/v2/bot/message/push";
 var LINE_BOT_ID = tnkProp_('TNK_LINE_BOT_ID');
 var TARGET_GROUP_ID = tnkProp_('TNK_LINE_GROUP_ID');
+
+// ───────── AdminApproval.js ─────────
+
+function createAdminUrl_(baseUrl, userId, user) {
+  var token = Utilities.getUuid(), now = new Date();
+  // คอลัมน์ B = TRUE เพื่อไม่ให้เอาไปเปิดหน้าเช็คอิน
+  SpreadsheetApp.openById(ssId).getSheetByName("OneTimeSevice").appendRow([token, "TRUE", now, new Date(now.getTime() + ADMIN_LINK_MINUTES * 60000), userId, user.code, user.name, "", "", "ADMIN"]);
+  return baseUrl.replace(/\/u\/\d+/, "") + "?page=admin&t=" + token + "&openExternalBrowser=1";
+}
+
+function plainText_(v) { return String(v === null || v === undefined ? "" : v).trim().replace(/^[=+\-@\s]+/, "").slice(0, 100); }
 
 // ───────── AutomateReport.js ─────────
 
@@ -540,20 +552,23 @@ function getSalesReportFlexPayload() {
     var r2Pct = r2Tgt > 0 ? ((r2Mtd / r2Tgt) * 100).toFixed(1) : "0.0";
 
     // 3. รวม Total R1+R2
-    var grandTgt = r1Tgt + r2Tgt;
-    var grandMtd = r1Mtd + r2Mtd;
+    var na = summary.NA || { target: 0, mtd: 0 };
+    var hasNa = !!(na.target || na.mtd);
+    var grandTgt = r1Tgt + r2Tgt + na.target;
+    var grandMtd = r1Mtd + r2Mtd + na.mtd;
     var grandRec = (summary.R1.rec || 0) + (summary.R2.rec || 0);
     var grandPct = grandTgt > 0 ? ((grandMtd / grandTgt) * 100).toFixed(1) : "0.0";
 
     // 4. สร้างการ์ดรายชื่อเซลส์ R1 & R2 แบบ 2 บรรทัด (ตรงตามรูปที่ 2)
     var r1RepContents = [];
     var r2RepContents = [];
+    var naRepContents = [];
 
     reps.forEach(function(s) {
       var tgt = s.target || 0;
       var mtd = s.mtd || 0;
       var pct = tgt > 0 ? ((mtd / tgt) * 100).toFixed(1) : "0.0";
-      var shortName = (s.name || "").split(" ")[0];
+      var shortName = s.region === "NA" ? s.name : (s.name || "").split(" ")[0];
 
       // บล็อกการ์ดพนักงานขาย 1 คน (มี 2 บรรทัด)
       var repBox = {
@@ -587,6 +602,8 @@ function getSalesReportFlexPayload() {
         r1RepContents.push(repBox);
       } else if (s.region === "R2") {
         r2RepContents.push(repBox);
+      } else if (s.region === "NA") {
+        naRepContents.push(repBox);
       }
     });
 
@@ -661,6 +678,13 @@ function getSalesReportFlexPayload() {
 
     bodyContents = bodyContents.concat(r2RepContents);
 
+    // --- ยอดที่ยังไม่มีเซลล์ดูแล (รวมอยู่ในยอดรวมด้วย) ---
+    if (hasNa && naRepContents.length) {
+      bodyContents.push({ "type": "separator", "margin": "md" });
+      bodyContents.push({ "type": "text", "text": "⬜ ยังไม่มีเซลล์ดูแล", "weight": "bold", "size": "xs", "color": "#888888", "margin": "md" });
+      bodyContents = bodyContents.concat(naRepContents);
+    }
+
     // --- Section TOTAL ---
     bodyContents.push({
       "type": "box",
@@ -670,7 +694,7 @@ function getSalesReportFlexPayload() {
       "paddingAll": "10px",
       "margin": "md",
       "contents": [
-        { "type": "text", "text": "🏆 TOTAL R1+R2 (รวมทั้งหมด)", "weight": "bold", "size": "xs", "color": "#003399", "align": "center" },
+        { "type": "text", "text": hasNa ? "🏆 TOTAL R1+R2+ยังไม่ระบุ (รวมทั้งหมด)" : "🏆 TOTAL R1+R2 (รวมทั้งหมด)", "weight": "bold", "size": "xs", "color": "#003399", "align": "center" },
         {
           "type": "box",
           "layout": "horizontal",
@@ -1203,7 +1227,7 @@ function tnkDoPost_(e) {
         
         // 2. ตรวจสอบสถานะแผนงาน
         var planStatus = checkPlanStatus(currentUser.code, matchedResult.code); 
-        var planLabel = (planStatus === "Plan") ? "✅ เช็คอินตามแผนงาน" : "⚠️ เช็คอินนอกแผนงาน";
+        var planLabel = !matchedResult.code ? "📍 เลือกร้านได้ในหน้าเช็คอิน" : (planStatus === "Plan") ? "✅ เช็คอินตามแผนงาน" : "⚠️ เช็คอินนอกแผนงาน";
 
         // 3. ดึงรายชื่อร้านค้า "อื่นๆ" (Suggestion) - ป้องกัน Error ด้วยการใส่ || []
         var siblings = getPlanSiblings(currentUser.code, matchedResult.code) || [];
@@ -1256,8 +1280,11 @@ function tnkDoPost_(e) {
     else if (["reg", "register", "ลงทะเบียน"].indexOf(cmd) !== -1) {
       if (currentUser) {
         if (currentUser.role === "Admin") {
-          var adminUrl = tnkWebAppUrl_() + "?page=admin";
-          sendAdminLink(reply_token, adminUrl);
+          if (inGroupChat) {
+            sendLineMessage(reply_token, "🔐 ลิงก์อนุมัติเป็นของผู้ดูแลแต่ละคน กรุณาพิมพ์ reg ในแชทส่วนตัวกับบอทครับ");
+          } else {
+            sendAdminLink(reply_token, createAdminUrl_(tnkWebAppUrl_(), userId, currentUser));
+          }
         } else {
           var alreadyMsg = "✅ บัญชีของท่านได้รับการลงทะเบียนเรียบร้อยแล้ว\n" +
                            "รหัสพนักงาน: " + currentUser.code + "\n" +
@@ -1553,7 +1580,7 @@ function createLinkToken(userId, salesCode, salesName, payer, payername, planSta
   var ss = SpreadsheetApp.openById(ssId);
   var sheet = ss.getSheetByName("OneTimeSevice");
   // เพิ่ม planStatus ลงใน Column J
-  sheet.appendRow([token, "false", createdAt, expireTime, userId, salesCode, salesName, payer, payername, planStatus]);
+  sheet.appendRow([token, "false", createdAt, expireTime, userId, salesCode, salesName, payer, payername, planStatus === "Plan" ? "Plan" : "Out of Plan"]);   // ฟังก์ชันนี้หน้าเว็บเรียกได้ ห้ามให้ใส่ค่าอื่น (คำว่า ADMIN = ลิงก์อนุมัติ)
   
   return token;
 }
@@ -1580,8 +1607,8 @@ function sendFlexCheckin(replyToken, salesName, payer, subPayer, token, planLabe
     {
       "type": "box", "layout": "vertical", "margin": "md", "spacing": "xs",
       "contents": [
-        { "type": "text", "text": "คุณกำลังเช็คอินที่:", "size": "sm", "color": "#888888" },
-        { "type": "text", "text": payer + " " + subPayer, "weight": "bold", "size": "md", "wrap": true, "color": "#333333" }
+        { "type": "text", "text": payer ? "คุณกำลังเช็คอินที่:" : "ยังไม่ได้เลือกร้าน", "size": "sm", "color": "#888888" },
+        { "type": "text", "text": payer ? payer + " " + subPayer : "กดปุ่มด้านล่าง แล้วเลือกจากร้านใกล้ฉัน แผนวันนี้ หรือค้นหาชื่อร้าน", "weight": "bold", "size": "md", "wrap": true, "color": "#333333" }
       ]
     },
     // ปุ่ม "กดเพื่อเช็คอิน" (ปุ่มหลัก)
@@ -1591,7 +1618,7 @@ function sendFlexCheckin(replyToken, salesName, payer, subPayer, token, planLabe
       "color": "#003399",
       "height": "sm",
       "margin": "md",
-      "action": { "type": "uri", "label": "กดเพื่อเช็คอิน", "uri": webAppUrl }
+      "action": { "type": "uri", "label": payer ? "กดเพื่อเช็คอิน" : "เลือกร้านและเช็คอิน", "uri": webAppUrl }
     }
   ];
 
@@ -1705,9 +1732,9 @@ function handlePendingRegistration(replyToken, lineId, code, name, lastname) {
   try {
     pendingSheet.appendRow([
       lineId,
-      code,
-      name,
-      lastname,
+      plainText_(code),
+      plainText_(name),
+      plainText_(lastname),
       "Pending" // สถานะเริ่มต้น
     ]);
 
@@ -1743,7 +1770,7 @@ function sendAdminLink(replyToken, url) {
       "type": "box", "layout": "vertical",
       "contents": [
         { "type": "text", "text": "🔐 Admin Authorization", "weight": "bold", "color": "#003399" },
-        { "type": "text", "text": "ตรวจพบสิทธิ์ผู้ดูแลระบบ คุณสามารถจัดการการลงทะเบียนได้ที่นี่", "wrap": true, "size": "sm", "margin": "md" },
+        { "type": "text", "text": "ตรวจพบสิทธิ์ผู้ดูแลระบบ คุณสามารถจัดการการลงทะเบียนได้ที่นี่ (ลิงก์นี้ใช้ได้ 60 นาที ห้ามส่งต่อ)", "wrap": true, "size": "sm", "margin": "md" },
         {
           "type": "button", "style": "primary", "color": "#003399", "margin": "lg",
           "action": { "type": "uri", "label": "เปิดหน้าจออนุมัติ", "uri": url }

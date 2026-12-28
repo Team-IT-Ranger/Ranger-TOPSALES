@@ -3883,7 +3883,7 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
 ## บอท LINE — `bot-line/` คือบอทตัวจริงตัวเดียว (2026-10-21)
 
 **★★ บอทไม่ได้อยู่ใน backend หลัก** — เจ้าของระบบตัดสิน 21 ต.ค. 2026 ให้โปรเจกต์ Apps Script แยก
-`bot-line/` (**RangerBot-TOPSALES** · script id `1eGlDvw6bvtO…`) เป็นบอทตัวจริง เพราะ **LINE channel
+`bot-line/` (**TNK SalesBOT** — ชื่อเดิม RangerBot-TOPSALES เจ้าของระบบเปลี่ยน 28 ธ.ค. 2026 · script id `1eGlDvw6bvtO…`) เป็นบอทตัวจริง เพราะ **LINE channel
 หนึ่งตัวชี้ webhook ได้ URL เดียว** และ channel ที่ใช้อยู่ผูกกับโปรเจกต์นั้นมาก่อนแล้ว (มีคนเพิ่มเพื่อนแล้ว)
 · โค้ด `/inventory` ที่เคยเขียนไว้ใน backend (`59_line_bot.gs`/`60_flex_inventory.gs` + hook ใน `doPost`)
 **ถูกถอดออกทั้งหมดแล้ว** · **ห้ามเอา webhook ของ LINE มาชี้ที่ exec URL ของ backend**
@@ -3897,7 +3897,7 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
 - **deploy บอท**: `cp bot-line/.clasp.bot.json <tmp>/.clasp.json` แล้ว `clasp push` ในนั้น →
   **แล้วเจ้าของต้อง Deploy → New version** (webhook ใช้ URL ของ deployment ไม่ใช่โค้ดที่ HEAD)
 
-- **★★ บอทเอนกประสงค์ (28 ธ.ค. 2026 · กิ่ง `feature/bot-tnk-assis` · clasp push แล้ว ยังไม่ Deploy)** — รวมหน้าที่บอท TNK ASSIS เข้ามา:
+- **★★ บอทเอนกประสงค์ (28 ธ.ค. 2026 · กิ่ง `feature/bot-tnk-assis` · Deploy แล้ว @24 โหมด TNK เปิดแล้ว)** — รวมหน้าที่บอท TNK ASSIS เข้ามา:
   `gateway.gs` (เลือกเส้นทางคำสั่ง) · `tnkauth.gs` (สิทธิ์จากชีต TNK ASSIS) · `tnklegacy.gs` (**สร้างอัตโนมัติ ห้ามแก้มือ**)
   · **ต้อง push ครบทุกไฟล์** ขาดไฟล์เดียวบอทเงียบทั้งตัว · **ห้ามใช้ `push.bat` ใน repo sales-insight อีก** (โปรเจกต์เดียวกัน โค้ดเก่ากว่า จะทับของใหม่)
   · อ่านลำดับเปิดใช้ใน `bot-line/README.md` หัวข้อ "บอทเอนกประสงค์" ก่อน Deploy

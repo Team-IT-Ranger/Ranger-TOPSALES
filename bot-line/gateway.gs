@@ -141,7 +141,6 @@ var GW_TNK_PROPS = [
   ['TNK_LINE_GROUP_ID', false, 'กลุ่ม LINE ที่รับรายงานอัตโนมัติ (weekly/weekly2/ยอดขาย/Blitz)'],
   ['TNK_LINE_BOT_ID', false, 'LINE OA ID ของบอท'],
   ['TNK_SS_BLITZ', false, 'ID ไฟล์ชีต Blitz (คำสั่ง blitz)'],
-  ['TNK_BRIDGE_API_URL', false, 'URL Bridge API (คำสั่ง ยอดขาย)'],
   ['TNK_SS_BRIDGE', false, 'ID ไฟล์ชีต Bridge (รายงานคู่แข่ง)'],
   ['TNK_SS_REPORT_TARGET', false, 'ID ไฟล์ชีตเป้าหมายรายงาน'],
   ['TNK_DRIVE_FOLDER_PROMO', false, 'โฟลเดอร์ไฟล์โปรโมชั่น (คำสั่ง pro)'],
