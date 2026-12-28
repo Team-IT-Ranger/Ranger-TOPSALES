@@ -51,6 +51,7 @@ function doPost(e) {
 function handleLineEvent_(event) {
   // LINE ส่ง webhook เดิมซ้ำเมื่อไม่ได้ 200 ทันเวลา (เช่นตอบช้าเพราะเปิดชีตหลายไฟล์) — กันตอบสองรอบ
   if (seenEvent_(event && event.webhookEventId)) return;
+  if (gwRoute_(event)) return;   // คำสั่งของ TNK → ส่งต่อ (ดู gateway.gs) · ไม่ได้ตั้ง TNK_FORWARD_URL = ข้ามไปทำงานเดิม
   if (event.type === 'follow') return handleFollow_(event);
   if (event.type === 'message' && event.message && event.message.type === 'text') return handleMessage_(event);
   if (event.type === 'postback') return handlePostback_(event);
@@ -102,10 +103,15 @@ function handlePostback_(event) {
 function handleFollow_(event) {
   var lineUserId = event.source && event.source.userId;
   if (!lineUserId) return;
+  if (gwAuthEnabled_()) {   // สิทธิ์มาจากทะเบียน TNK ASSIS แล้ว — ไม่สร้างแถวรออนุมัติใน liff_users อีก
+    if (event.replyToken) replyMessage_(event.replyToken, 'ขอบคุณที่เพิ่มเพื่อนครับ 🙏\nพิมพ์ ลงทะเบียน [รหัสพนักงาน] [ชื่อ] [นามสกุล] เพื่อสมัครใช้งาน หรือพิมพ์ ช่วยเหลือ เพื่อดูคำสั่ง');
+    return;
+  }
   var created = ensureLiffUser_(lineUserId);
   if (created && event.replyToken) {
     replyMessage_(event.replyToken,
-      'ขอบคุณที่เพิ่มเพื่อนกับ RangerBot-TOPSALES ครับ 🙏\nคำขอเข้าใช้งานถูกบันทึกแล้ว รอแอดมินอนุมัติก่อนเริ่มถามข้อมูลได้นะครับ');
+      'ขอบคุณที่เพิ่มเพื่อนครับ 🙏\nคำขอเข้าใช้งานถูกบันทึกแล้ว รอแอดมินอนุมัติก่อนเริ่มถามข้อมูลได้นะครับ' +
+      (gwTnkEnabled_() ? '\n\nทีมขาย TNK: พิมพ์ ลงทะเบียน [รหัสพนักงาน] [ชื่อ] [นามสกุล] เพื่อสมัครใช้งานเช็คอิน' : ''));
   }
 }
 
@@ -155,25 +161,31 @@ function handleMessage_(event) {
   // (เช่น เขียน UAT พัง) ทำให้ doPost จบเงียบๆ โดยไม่มีอะไรตอบกลับเลย ผู้ใช้เห็นแค่ "อ่านแล้ว" แล้วไม่มีอะไรต่อ
   // debug ไม่ได้ถ้าไม่เปิด Executions เอง — ตอนนี้อย่างน้อยจะได้ข้อความบอกว่าเกิดอะไรขึ้นในแชทเลย
   try {
-    // กันเคส follow event ตกหล่น (LINE ไม่การันตีลำดับ 100%) — เจอข้อความจากคนที่ยังไม่มีแถวเลยก็ลงทะเบียนให้ทันที
-    ensureLiffUser_(lineUserId);
+    var gs = gwScope_(lineUserId);   // ทะเบียน TNK ASSIS (null = ใช้ด่านเดิมด้านล่าง) · อ่านทะเบียนพัง = โยน error → ตอบ "ระบบขัดข้อง" ไม่ปล่อยผ่าน
+    if (gs) {
+      displayName = (gs.user && gs.user.name) || '';
+      if (!gs.registered) { replyAndLog_(replyToken, lineUserId, displayName, rawText, gwNotRegisteredMsg_()); return; }
+    } else {
+      // กันเคส follow event ตกหล่น (LINE ไม่การันตีลำดับ 100%) — เจอข้อความจากคนที่ยังไม่มีแถวเลยก็ลงทะเบียนให้ทันที
+      ensureLiffUser_(lineUserId);
 
-    var me = findLiffUser_(prodSheet_('liff_users'), lineUserId);
-    displayName = (me && me.display_name) || '';
-    /* ★ ผ่านด่านได้สองทาง: อนุมัติใน liff_users (ทางเดิมของบอท) **หรือ** มีบัญชีแอดมินที่ผูก LINE ไว้แล้ว
-       — ไม่มีข้อหลัง แอดมินที่ผูก LINE เรียบร้อยจะติด "รออนุมัติ" ตลอดไป เพราะ ensureLiffUser_ เพิ่งสร้าง
-       แถว status='No' ให้เขาเมื่อกี้ แล้วไม่มีใครไปกดอนุมัติแถวนั้น (บัญชีเขาอยู่คนละตาราง) */
-    var admin = botAdminUser_(lineUserId);
-    if (admin && !displayName) displayName = admin.display_name || '';
-    if ((!me || String(me.status) !== 'Yes') && !admin) {
-      replyAndLog_(replyToken, lineUserId, displayName, rawText, 'บัญชีนี้ยังรอแอดมินอนุมัติอยู่ครับ อนุมัติแล้วถึงจะถามข้อมูลได้');
-      return;
-    }
-    // ทีมชั่วคราว (sales blitz) หมดสิทธิ์เองตามวันที่ผู้อนุมัติตั้งไว้ — ตรงกับด่านมือถือ (checkUser ใน backend/04_auth.gs)
-    // แอดมินที่ผูก LINE ไม่ถูกตัด (สิทธิ์ของเขามาจากบัญชีแอดมิน ไม่ใช่แถว liff_users)
-    if (!admin && liffExpired_(me)) {
-      replyAndLog_(replyToken, lineUserId, displayName, rawText, 'สิทธิ์การใช้งานของคุณหมดอายุแล้วครับ (ถึงวันที่ ' + liffExpiryStr_(me) + ') — ติดต่อผู้อนุมัติถ้าต้องใช้งานต่อ');
-      return;
+      var me = findLiffUser_(prodSheet_('liff_users'), lineUserId);
+      displayName = (me && me.display_name) || '';
+      /* ★ ผ่านด่านได้สองทาง: อนุมัติใน liff_users (ทางเดิมของบอท) **หรือ** มีบัญชีแอดมินที่ผูก LINE ไว้แล้ว
+         — ไม่มีข้อหลัง แอดมินที่ผูก LINE เรียบร้อยจะติด "รออนุมัติ" ตลอดไป เพราะ ensureLiffUser_ เพิ่งสร้าง
+         แถว status='No' ให้เขาเมื่อกี้ แล้วไม่มีใครไปกดอนุมัติแถวนั้น (บัญชีเขาอยู่คนละตาราง) */
+      var admin = botAdminUser_(lineUserId);
+      if (admin && !displayName) displayName = admin.display_name || '';
+      if ((!me || String(me.status) !== 'Yes') && !admin) {
+        replyAndLog_(replyToken, lineUserId, displayName, rawText, 'บัญชีนี้ยังรอแอดมินอนุมัติอยู่ครับ อนุมัติแล้วถึงจะถามข้อมูลได้');
+        return;
+      }
+      // ทีมชั่วคราว (sales blitz) หมดสิทธิ์เองตามวันที่ผู้อนุมัติตั้งไว้ — ตรงกับด่านมือถือ (checkUser ใน backend/04_auth.gs)
+      // แอดมินที่ผูก LINE ไม่ถูกตัด (สิทธิ์ของเขามาจากบัญชีแอดมิน ไม่ใช่แถว liff_users)
+      if (!admin && liffExpired_(me)) {
+        replyAndLog_(replyToken, lineUserId, displayName, rawText, 'สิทธิ์การใช้งานของคุณหมดอายุแล้วครับ (ถึงวันที่ ' + liffExpiryStr_(me) + ') — ติดต่อผู้อนุมัติถ้าต้องใช้งานต่อ');
+        return;
+      }
     }
 
     replyAndLog_(replyToken, lineUserId, displayName, rawText, answerQuestion_(text, lineUserId));
@@ -253,11 +265,16 @@ function botIdMessages_(source, displayName) {
 // ── ตอบคำถาม (ชุดคำสั่งเริ่มต้น — เพิ่มเงื่อนไขใหม่ต่อท้ายได้เรื่อยๆ) ──
 // คืนสตริง = ข้อความล้วน · คืน array = message object ของ LINE (ใช้กับ Flex/ปุ่มเลือก)
 function answerQuestion_(text, lineUserId) {
+  var gs = gwScope_(lineUserId);   // ขอบเขตศูนย์จากทะเบียน TNK ASSIS · null = ไม่จำกัด (ด่านเดิม)
   if (!text || /^(ช่วยเหลือ|help|เมนู|คำสั่ง)$/i.test(text)) return helpText_();
   /* ★ "ยอดขายวันนี้" ยังเป็นของเดิมเป๊ะ (ยอดรวมทุกตัวแทนจาก sales_daily ตอบทันทีไม่ต้องเลือกอะไร)
      — คนใช้ทุกวันอยู่แล้ว เปลี่ยนให้ต้องกดเลือกตัวแทนทีละขั้นคือทำของที่ใช้ได้ให้ช้าลง
      ส่วน "ยอดขาย" เปล่าๆ / "sales" = รายงานรายเดือนแบบใหม่ (เลือกตัวแทน → เลือกเดือน) */
-  if (/^ยอดขาย\s*วันนี้/i.test(text)) return answerTodaySales_();
+  if (/^ยอดขาย\s*วันนี้/i.test(text)) return answerTodaySales_(gs);
+  // "ยอดศูนย์" = รายงานรายเดือนเดิมของ Ranger (เปลี่ยนชื่อ เพราะ "ยอดขาย"/"sales" ตอนนี้เป็นของระบบ TNK ที่คนส่วนใหญ่ใช้อยู่)
+  if (/^(ยอดศูนย์|ยอดขายศูนย์)(\s|$)/i.test(text)) {
+    return answerSalesReport_(lineUserId, text.replace(/^(ยอดศูนย์|ยอดขายศูนย์)\s*/i, '').trim());
+  }
   if (/^(ยอดขาย|sales)(\s|$)/i.test(text)) {
     return answerSalesReport_(lineUserId, text.replace(/^(ยอดขาย|sales)\s*/i, '').trim());
   }
@@ -266,9 +283,9 @@ function answerQuestion_(text, lineUserId) {
   if (/^(ของคงเหลือ|inventory|inv)(\s|$)/i.test(text)) {
     return botInventoryMessages_(lineUserId, text.replace(/^(ของคงเหลือ|inventory|inv)\s*/i, '').trim());
   }
-  if (/^(สต็อก|stock)\s+/i.test(text)) return answerStock_(text.replace(/^(สต็อก|stock)\s+/i, '').trim());
-  if (/^(ยอดค้างชำระ|ยอดค้าง)\s+/i.test(text)) return answerReceivable_(text.replace(/^(ยอดค้างชำระ|ยอดค้าง)\s+/i, '').trim());
-  if (/^(สถานะบิล|บิลขาย)\s+/i.test(text)) return answerSalesOrders_(text.replace(/^(สถานะบิล|บิลขาย)\s+/i, '').trim());
+  if (/^(สต็อก|stock)\s+/i.test(text)) return answerStock_(text.replace(/^(สต็อก|stock)\s+/i, '').trim(), gs);
+  if (/^(ยอดค้างชำระ|ยอดค้าง)\s+/i.test(text)) return answerReceivable_(text.replace(/^(ยอดค้างชำระ|ยอดค้าง)\s+/i, '').trim(), gs);
+  if (/^(สถานะบิล|บิลขาย)\s+/i.test(text)) return answerSalesOrders_(text.replace(/^(สถานะบิล|บิลขาย)\s+/i, '').trim(), gs);
   return 'ยังไม่เข้าใจคำถามนี้ครับ พิมพ์ "ช่วยเหลือ" เพื่อดูคำสั่งที่ใช้ได้ตอนนี้';
 }
 
@@ -276,27 +293,35 @@ function helpText_() {
   return 'คำสั่งที่ใช้ได้ตอนนี้ครับ:\n' +
     '• ยอดขายวันนี้ — ยอดขายรวมวันนี้ (ทุกตัวแทน+บริษัท)\n' +
     '• ของคงเหลือ (หรือ inventory) — ของในคลังและบนรถ หน่วยลัง (เลือกตัวแทนได้ถ้าดูแลหลายราย)\n' +
-    '• ยอดขาย (หรือ sales) — ยอดขายรายเดือนของบิลที่พร้อมส่ง เลือกดูตามพนักงานขายหรือตามลูกค้า (มีแยกรายวันให้ด้วย)\n' +
+    '• ยอดศูนย์ (หรือ ยอดขายศูนย์) — ยอดขายรายเดือนของบิลที่พร้อมส่ง เลือกดูตามพนักงานขายหรือตามลูกค้า (มีแยกรายวันให้ด้วย)\n' +
     '• สต็อก <รหัส/ชื่อสินค้า> — สินค้าตัวเดียวในคลังกลางบริษัท หน่วยฐาน + ยอดจอง\n' +
     '• ยอดค้างชำระ <รหัส/ชื่อลูกค้า> — ใบแจ้งหนี้ที่ยังค้างของลูกค้ารายนั้น\n' +
     '• สถานะบิล <รหัส/ชื่อลูกค้า> — บิลขายล่าสุดของลูกค้ารายนั้น (สถานะส่งของ+การชำระเงิน)\n' +
     '• id — แสดง LINE User ID ของคุณ (ในกลุ่มพิมพ์ /id เพื่อดู Group ID)\n' +
     '(กำลังทยอยเพิ่มคำสั่งอื่นครับ)\n\n' +
-    'ในแชทกลุ่ม ต้องพิมพ์ "/" นำหน้าเสมอ เช่น /ยอดขายวันนี้ — แชทเดี่ยวไม่ต้องใส่';
+    'ในแชทกลุ่ม ต้องพิมพ์ "/" นำหน้าเสมอ เช่น /ยอดขายวันนี้ — แชทเดี่ยวไม่ต้องใส่' +
+    (gwTnkEnabled_() ? '\n\nทีมขาย TNK ASSIS:\n• C <รหัสร้าน> <ชื่อร้าน> — เช็คอิน\n• plan — วางแผนเส้นทาง\n• reg — ลงทะเบียน/เปิดเมนู\n• รายงานยอดขาย — ยอดขายของ TNK (ชื่อ "ยอดขาย" เฉยๆ ใช้กับ Ranger)' : '');
 }
 
 // sales_daily: record_id, tenant_id, sale_date, bills, revenue, updated_at (ดู backend/31_sales_rollup.gs)
 // รวมทุก tenant_id ของวันนี้ — ไม่เปิดไฟล์ตัวแทนทีละไฟล์ (หลักเดียวกับแดชบอร์ดหลัก กันช้า)
-function answerTodaySales_() {
+function answerTodaySales_(scope) {
   var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
-  var rows = sheetObjects_(prodSheet_('sales_daily')).filter(function(r) { return String(r.sale_date) === today; });
+  if (scope && !scope.all && !scope.tenantIds.length) return gwNoCenterMsg_(scope);
+  var rows = sheetObjects_(prodSheet_('sales_daily')).filter(function(r) {
+    return String(r.sale_date) === today && gwTenantAllowed_(scope, r.tenant_id);   // ศูนย์ที่ไม่มีสิทธิ์ไม่นับรวม
+  });
   var bills = 0, revenue = 0;
   rows.forEach(function(r) { bills += Number(r.bills) || 0; revenue += Number(r.revenue) || 0; });
-  return 'ยอดขายวันนี้ (' + today + ')\nจำนวนบิล: ' + bills + ' ใบ\nยอดขายรวม: ' + formatMoney_(revenue) + ' บาท';
+  return 'ยอดขายวันนี้ (' + today + ')' + (scope && !scope.all ? ' — เฉพาะศูนย์ที่คุณดูแล' : '') + '\nจำนวนบิล: ' + bills + ' ใบ\nยอดขายรวม: ' + formatMoney_(revenue) + ' บาท';
 }
 
 // สต็อกคลังกลางบริษัท (tenant_id ว่าง) เท่านั้น — ยังไม่รองรับถามสต็อกของตัวแทนรายใดรายหนึ่ง
-function answerStock_(query) {
+function answerStock_(query, scope) {
+  // สต็อกคลังกลางเป็นของบริษัททั้งหมด ไม่ใช่ของศูนย์ใดศูนย์หนึ่ง → เฉพาะ Admin หรือผู้ดูแลตั้งแต่ 2 ศูนย์ขึ้นไป
+  if (scope && !scope.all && scope.tenantIds.length < 2) {
+    return scope.tenantIds.length ? 'คำสั่งสต็อกเป็นข้อมูลคลังกลางบริษัท ใช้ได้เฉพาะผู้ดูแลระบบหรือผู้ดูแลหลายศูนย์ครับ' : gwNoCenterMsg_(scope);
+  }
   if (!query) return 'พิมพ์รหัสหรือชื่อสินค้าต่อท้ายด้วยครับ เช่น "สต็อก 10143"';
 
   var products = sheetObjects_(prodSheet_('products'));
@@ -339,8 +364,8 @@ function answerStock_(query) {
 
 // หาลูกค้าจากรหัส (ตรงตัว) หรือชื่อ (มีคำนั้นอยู่) — ใช้ร่วมกันทั้งคำสั่งที่อ้างอิงลูกค้า
 // คืน {customer} ถ้าเจอตัวเดียวชัดเจน, {multiMatch:ข้อความ} ถ้าชื่อซ้ำหลายราย ต้องให้ผู้ใช้พิมพ์รหัสแทน, null ถ้าไม่เจอเลย
-function findCustomer_(query) {
-  var customers = sheetObjects_(prodSheet_('customers'));
+function findCustomer_(query, scope) {
+  var customers = sheetObjects_(prodSheet_('customers')).filter(function(c) { return gwTenantAllowed_(scope, c.tenant_id); });   // นอกศูนย์ = เหมือนไม่มีลูกค้ารายนี้
   var qLower = query.toLowerCase();
   var customer = customers.filter(function(c) { return String(c.customer_code).toLowerCase() === qLower; })[0];
   if (customer) return { customer: customer };
@@ -359,10 +384,11 @@ function findCustomer_(query) {
 // ar_invoices: record_id, invoice_no, customer_id, tenant_id, sales_order_id, invoice_date, due_date,
 //   subtotal_ex_vat, vat_amount, total, received_amount, status, ... (ดู backend/23_accounting.gs, backend/00_setup_sheets.gs)
 // ค้าง = total - received_amount ของใบที่ status เป็น open/partial เท่านั้น (ตรงกับ getArAging ใน backend หลัก)
-function answerReceivable_(query) {
+function answerReceivable_(query, scope) {
   if (!query) return 'พิมพ์รหัสหรือชื่อลูกค้าต่อท้ายด้วยครับ เช่น "ยอดค้างชำระ C1001"';
+  if (scope && !scope.all && !scope.tenantIds.length) return gwNoCenterMsg_(scope);
 
-  var found = findCustomer_(query);
+  var found = findCustomer_(query, scope);
   if (!found) return 'ไม่พบลูกค้ารหัสหรือชื่อ "' + query + '" ในระบบครับ';
   if (found.multiMatch) return found.multiMatch;
   var customer = found.customer;
@@ -398,10 +424,11 @@ function answerReceivable_(query) {
 var SO_LABELS_ = { pending_delivery: 'รอสำนักงานจัดส่ง', delivering: 'กำลังจัดส่ง', completed: 'ส่งของแล้ว', cancelled: 'ยกเลิกแล้ว' };
 var PAY_LABELS_ = { unpaid: 'ยังไม่ชำระ', partial: 'ชำระบางส่วน', paid: 'ชำระแล้ว' };
 
-function answerSalesOrders_(query) {
+function answerSalesOrders_(query, scope) {
   if (!query) return 'พิมพ์รหัสหรือชื่อลูกค้าต่อท้ายด้วยครับ เช่น "สถานะบิล C1001"';
+  if (scope && !scope.all && !scope.tenantIds.length) return gwNoCenterMsg_(scope);
 
-  var found = findCustomer_(query);
+  var found = findCustomer_(query, scope);
   if (!found) return 'ไม่พบลูกค้ารหัสหรือชื่อ "' + query + '" ในระบบครับ';
   if (found.multiMatch) return found.multiMatch;
   var customer = found.customer;
@@ -542,6 +569,7 @@ function botTenantLabel_(tenantId, name) {
  */
 function botManagedTenantIds_(user) {
   if (!user) return [];
+  if (user.gwScope) return gwManagedIds_(user.gwScope);   // สิทธิ์จากทะเบียน TNK ASSIS (คอลัมน์ Distributor) — ไม่ใช้ตาราง admin_user_tenants
   var own = String(user.tenant_id || '');
   if (own && own !== BOT_OWNER_TENANT && own !== 'HOUSE') return [own];
 
@@ -712,12 +740,18 @@ function botInventoryMessages_(lineUserId, arg) {
   /* ★ ใช้ได้สองกลุ่ม: บัญชีแอดมิน (ตรวจสิทธิ์รายโมดูลตามเดิม) และ **พนักงานขายของบริษัทที่ถูกแต่งตั้ง**
      (เจ้าของระบบสั่ง 21 ต.ค. 2026) — กลุ่มหลังไม่มีบทบาทให้ตรวจ การแต่งตั้งคือสิทธิ์ของเขา */
   var who = null, isStaff = false;
+  var gs = gwScope_(lineUserId);
+  if (gs) {
+    if (!gs.registered) return [{ type: 'text', text: gwNotRegisteredMsg_() }];
+    who = { isStaff: true, line_user_id: String(lineUserId), gwScope: gs }; isStaff = true;
+  } else {
   var admin = botAdminUser_(lineUserId);
   if (admin) {
     who = admin;
   } else {
     var st = botStaffUser_(lineUserId);
     if (st) { who = { isStaff: true, line_user_id: String(lineUserId), tenant_id: st.tenant_id }; isStaff = true; }
+  }
   }
   if (!who) {
     return [{ type: 'text', text: 'คำสั่งนี้ต้องใช้บัญชีแอดมินที่ผูก LINE ไว้กับระบบครับ\n' +
@@ -729,7 +763,7 @@ function botInventoryMessages_(lineUserId, arg) {
   }
 
   var list = botManagedTenants_(who);
-  if (!list.length) return [{ type: 'text', text: isStaff
+  if (!list.length) return [{ type: 'text', text: who.gwScope ? gwNoCenterMsg_(who.gwScope) : isStaff
     ? 'คุณยังไม่ได้รับแต่งตั้งให้ดูแลตัวแทนรายใดครับ — ให้ผู้ดูแลระบบแต่งตั้งที่เมนู "บัญชีผู้ใช้งาน" ก่อน'
     : 'ยังไม่มีตัวแทนที่คุณดูแลอยู่ครับ — ให้ผู้ดูแลระบบตั้งผู้รับผิดชอบให้ก่อน' }];
 
@@ -1019,11 +1053,17 @@ function botSalesSnapshot_(tenantId, month) {
 /** คำสั่ง "ยอดขาย" — arg รับได้ทั้ง "" / "<ตัวแทน>" / "<ตัวแทน> yyyy-MM" / "yyyy-MM" */
 function answerSalesReport_(lineUserId, arg) {
   var who = null, isStaff = false;
+  var gs = gwScope_(lineUserId);
+  if (gs) {
+    if (!gs.registered) return [{ type: 'text', text: gwNotRegisteredMsg_() }];
+    who = { isStaff: true, line_user_id: String(lineUserId), gwScope: gs }; isStaff = true;
+  } else {
   var admin = botAdminUser_(lineUserId);
   if (admin) who = admin;
   else {
     var st = botStaffUser_(lineUserId);
     if (st) { who = { isStaff: true, line_user_id: String(lineUserId), tenant_id: st.tenant_id }; isStaff = true; }
+  }
   }
   if (!who) {
     return [{ type: 'text', text: 'รายงานยอดขายรายเดือนต้องใช้บัญชีแอดมินที่ผูก LINE ไว้ หรือเป็นพนักงานขายที่ถูกแต่งตั้งให้ดูแลตัวแทนครับ\n' +
@@ -1035,7 +1075,7 @@ function answerSalesReport_(lineUserId, arg) {
 
   var list = botManagedTenants_(who);
   if (!list.length) {
-    return [{ type: 'text', text: isStaff
+    return [{ type: 'text', text: who.gwScope ? gwNoCenterMsg_(who.gwScope) : isStaff
       ? 'คุณยังไม่ได้รับแต่งตั้งให้ดูแลตัวแทนรายใดครับ — ให้ผู้ดูแลระบบแต่งตั้งที่เมนู "บัญชีผู้ใช้งาน" ก่อน'
       : 'ยังไม่มีตัวแทนที่คุณดูแลอยู่ครับ — ให้ผู้ดูแลระบบตั้งผู้รับผิดชอบให้ก่อน' }];
   }
@@ -1077,7 +1117,7 @@ function answerSalesReport_(lineUserId, arg) {
     quickReply: { items: [{ type: 'action', action: { type: 'postback',
       label: botCut_('ดู' + BOT_SALES_VIEWS[other].label, 20),
       data: 'cmd=sal&t=' + encodeURIComponent(hit.tenantId) + '&m=' + month + '&v=' + other,
-      displayText: 'ยอดขาย ' + hit.name + ' ' + botMonthLabel_(month) + ' ' + BOT_SALES_VIEWS[other].label } }] } }];
+      displayText: 'ยอดศูนย์ ' + hit.name + ' ' + botMonthLabel_(month) + ' ' + BOT_SALES_VIEWS[other].label } }] } }];
 }
 
 /** ถามว่าจะดูแบบไหน — ถามหลังเลือกเดือนแล้ว จะได้ไม่ต้องย้อนกลับมาเลือกตัวแทนใหม่ */
@@ -1085,7 +1125,7 @@ function botViewPicker_(tenant, month) {
   var items = ['staff', 'cust'].map(function(v) {
     return { type: 'action', action: { type: 'postback', label: botCut_(BOT_SALES_VIEWS[v].label, 20),
       data: 'cmd=sal&t=' + encodeURIComponent(tenant.tenantId) + '&m=' + month + '&v=' + v,
-      displayText: 'ยอดขาย ' + tenant.name + ' ' + botMonthLabel_(month) + ' ' + BOT_SALES_VIEWS[v].label } };
+      displayText: 'ยอดศูนย์ ' + tenant.name + ' ' + botMonthLabel_(month) + ' ' + BOT_SALES_VIEWS[v].label } };
   });
   return { type: 'text', text: 'ยอดขาย ' + tenant.name + ' ' + botMonthLabel_(month) + ' — ดูแบบไหนดีครับ',
     quickReply: { items: items } };
@@ -1098,7 +1138,7 @@ function botMonthPicker_(tenant) {
     var key = botMonthKey_(i);
     items.push({ type: 'action', action: { type: 'postback', label: botCut_(botMonthLabel_(key), 20),
       data: 'cmd=sal&t=' + encodeURIComponent(tenant.tenantId) + '&m=' + key,
-      displayText: 'ยอดขาย ' + tenant.name + ' ' + botMonthLabel_(key) } });
+      displayText: 'ยอดศูนย์ ' + tenant.name + ' ' + botMonthLabel_(key) } });
   }
   return { type: 'text', text: 'เลือกเดือนของ ' + tenant.name, quickReply: { items: items } };
 }

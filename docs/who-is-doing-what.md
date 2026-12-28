@@ -98,6 +98,11 @@
 - ลิงก์ติดตั้ง prod: `https://ranger-topsales-mobile.pages.dev/?go=install&openExternalBrowser=1`
 - ⏳ ยังไม่ได้รับผลยืนยันบนเครื่องจริง: ล็อกอิน LINE ในโปรแกรมที่ติดตั้ง (โดยเฉพาะ iPhone) · พิมพ์ใบสั่งขาย · แชร์ไฟล์
 
+## ★ ค้างอยู่: บอทเอนกประสงค์ รวม TNK ASSIS (28 ธ.ค. 2026 — กิ่ง `feature/bot-tnk-assis` · clasp push แล้ว 28 ธ.ค. ยังไม่ Deploy — ตัวใช้งานจริงยัง @21 · ⚠ ต้องรัน `gwCheckTnkSetup` กดอนุญาตสิทธิ์ก่อน Deploy)
+
+- ผสานจาก `sales-insight/bot` เข้า `bot-line/` · เทสต์จำลองผ่าน **ยังไม่เคยลองกับ LINE จริง** · ขั้นตอนอยู่ใน `bot-line/README.md`
+- **ห้ามรัน `sales-insight/bot/push.bat`** — โปรเจกต์เดียวกัน โค้ดเก่ากว่า
+
 ## เลน frontend
 
 - **กำลังทำ**: ว่าง — งานที่รับมาทั้งหมด merge เข้า UAT แล้ว (เป็นงานหน้าเว็บล้วน ไม่ต้อง clasp push)

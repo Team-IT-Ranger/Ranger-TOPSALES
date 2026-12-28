@@ -1329,7 +1329,7 @@ UAT มีกลุ่มลูกค้าชื่อเกือบเหม�
 - **★★★ ที่ไหนที่รวมยอดข้ามคลัง ต้องกรองด้วย `_isSellableWarehouse()` เสมอ** — ลืมที่เดียว
   ของเสียจะโผล่เป็นของขายได้โดยไม่มีอะไรฟ้อง · ที่กรองแล้ว: หน้าคลัง (`listWarehouseStock` ส่ง
   `warehousePurpose`/`sellable` ไปให้หน้าจอติดป้าย) · **บอท** (`sellableWarehouses_()` ใน
-  `bot-line/Code.js` ทั้ง `/ของคงเหลือ` และคำถามสต็อกรายตัว — บอทอ่านชีตเองคนละทางกับ backend
+  `bot-line/code.js` ทั้ง `/ของคงเหลือ` และคำถามสต็อกรายตัว — บอทอ่านชีตเองคนละทางกับ backend
   จึงต้องมีตัวกรองของตัวเอง **แก้กติกาฝั่ง backend แล้วต้องตามไปแก้ที่บอทด้วยทุกครั้ง**)
 - การ**ขาย**ตัดจากคลังหลักเท่านั้น (`_ensureScopeWarehouse`) ของในคลังอื่นจึงไม่ถูกขายอยู่แล้ว ·
   `_defaultWarehouseId()` กรองเฉพาะคลังขาย และ `saveWarehouse` **ปฏิเสธการตั้งคลังที่ไม่ใช่คลังขาย
@@ -2071,7 +2071,7 @@ UAT มีกลุ่มลูกค้าชื่อเกือบเหม�
   · `_saLiffRows()` เขียนตามชื่อหัวและเรียก `centralEnsureColumns` ก่อนเสมอ (ไม่งั้นค่าถูกทิ้งเงียบๆ)
 - **★★ วันหมดอายุ = วันสุดท้ายที่ใช้ได้ (นับทั้งวัน เวลาไทย) · ว่าง = ไม่หมดอายุ** — `checkUser()` คืน `expired` แยกจาก `status`
   (ยังเป็น `Yes` เพื่อตรวจย้อนได้) · **ทุกด่านที่เช็ค "อนุมัติแล้วไหม" ต้องดู `expired` ด้วย**: `_handleMobileActionCore` · บูตแอปมือถือ · **บอท LINE**
-  (`liffExpired_()` ใน `bot-line/Code.js` — คนละโปรเจกต์ คัดลอกกติกามา แก้ที่ใดต้องแก้อีกที่) · แอดมินที่ผูก LINE ไม่ถูกตัดที่บอท
+  (`liffExpired_()` ใน `bot-line/code.js` — คนละโปรเจกต์ คัดลอกกติกามา แก้ที่ใดต้องแก้อีกที่) · แอดมินที่ผูก LINE ไม่ถูกตัดที่บอท
   · เก็บเป็นข้อความล้วนในชีต (ตั้ง number format `@`) กัน Sheets แปลงเป็น Date แล้ววันเลื่อนตามเขตเวลาไฟล์ — โค้ดอ่านรับทั้งสองแบบ
 - **★ ผู้อนุมัติหลายคนกดลิงก์เดียวกันพร้อมกัน**: `decideStaffApproval` รับ `expectStatus` (สถานะที่หน้าจอเห็นตอนกด) — ไม่ตรง = `conflict:true` พร้อมบอกว่าใคร/เมื่อไหร่
   ตัดสินไปแล้ว ไม่เขียนทับกันเงียบๆ · ใต้ `_withDocLock` · "แก้คำตัดสิน" = เรียก action เดิมซ้ำด้วยค่าใหม่ (ไม่มี action แยก)
@@ -3890,7 +3890,12 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
 - **deploy บอท**: `cp bot-line/.clasp.bot.json <tmp>/.clasp.json` แล้ว `clasp push` ในนั้น →
   **แล้วเจ้าของต้อง Deploy → New version** (webhook ใช้ URL ของ deployment ไม่ใช่โค้ดที่ HEAD)
 
-**คำสั่งที่มี** (เพิ่มคำสั่งใหม่ = เพิ่มเงื่อนไขใน `answerQuestion_` อย่างเดียว)
+- **★★ บอทเอนกประสงค์ (28 ธ.ค. 2026 · กิ่ง `feature/bot-tnk-assis` · clasp push แล้ว ยังไม่ Deploy)** — รวมหน้าที่บอท TNK ASSIS เข้ามา:
+  `gateway.gs` (เลือกเส้นทางคำสั่ง) · `tnkauth.gs` (สิทธิ์จากชีต TNK ASSIS) · `tnklegacy.gs` (**สร้างอัตโนมัติ ห้ามแก้มือ**)
+  · **ต้อง push ครบทุกไฟล์** ขาดไฟล์เดียวบอทเงียบทั้งตัว · **ห้ามใช้ `push.bat` ใน repo sales-insight อีก** (โปรเจกต์เดียวกัน โค้ดเก่ากว่า จะทับของใหม่)
+  · อ่านลำดับเปิดใช้ใน `bot-line/README.md` หัวข้อ "บอทเอนกประสงค์" ก่อน Deploy
+
+**คำสั่งที่มี** (เพิ่มคำสั่งใหม่ = เพิ่มเงื่อนไขใน `answerQuestion_` **และ** `gwIsRangerCommand_` ใน `gateway.gs`)
 
 | คำสั่ง | ตอบอะไร | ตัวตนที่ต้องมี |
 |---|---|---|
@@ -3909,7 +3914,7 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
   · **กลุ่มตอบ Group ID ได้แม้ LINE ไม่ส่ง `userId` ของคนพิมพ์มา** (เลยไม่ทิ้งคำขอที่ไม่มี userId ก่อนถึงคำสั่งนี้)
   · ส่ง **สองข้อความ**: การ์ด + ข้อความล้วนที่มีแต่ ID — ปุ่ม `clipboard` ของ Flex จงใจไม่ใช้ เพราะยังไม่ได้ทดสอบกับ LINE จริง
     และ action ที่ LINE ไม่รู้จักทำให้ **ปฏิเสธทั้งคำตอบ** · ตัวสร้างการ์ดคือ `botIdMessages_()` (สี: User น้ำเงิน · Group เขียว · Room ม่วง)
-  · **⚠ แก้ `bot-line/Code.js` = ต้อง `clasp push` โปรเจกต์บอท + เจ้าของ Deploy → New version** (webhook ใช้ URL ของ deployment) · ยังไม่ได้ทำ
+  · **⚠ แก้ `bot-line/code.js` = ต้อง `clasp push` โปรเจกต์บอท + เจ้าของ Deploy → New version** (webhook ใช้ URL ของ deployment) · ยังไม่ได้ทำ
 - **★★ `ยอดขายวันนี้` กับ `ยอดขาย` เป็นคนละคำสั่ง** — ตัวแรกคือยอดรวมวันนี้ทุกตัวแทนจาก `sales_daily`
   ตอบทันทีไม่ต้องเลือกอะไร (คนใช้ทุกวัน **ห้ามเปลี่ยนให้ต้องกดเลือกตัวแทนก่อน**) · ตัวหลังคือรายงานรายเดือน
   ของตัวแทนรายเดียว · เงื่อนไข `ยอดขายวันนี้` ต้องอยู่**ก่อน** `ยอดขาย` ใน `answerQuestion_`
@@ -3924,7 +3929,7 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
   liff_users **หรือ** มีบัญชีแอดมิน" ไม่มีข้อหลังแอดมินจะติด "รออนุมัติ" ตลอดไป เพราะ `ensureLiffUser_`
   เพิ่งสร้างแถว `status='No'` ให้เขา แล้วไม่มีใครไปกดอนุมัติแถวนั้น (บัญชีเขาอยู่คนละตาราง)
 
-**ของคงเหลือ: กติกาตัวเลข** (เหมือนที่เคยเขียนไว้ตอนอยู่ใน backend — ตอนนี้โค้ดอยู่ใน `bot-line/Code.js`)
+**ของคงเหลือ: กติกาตัวเลข** (เหมือนที่เคยเขียนไว้ตอนอยู่ใน backend — ตอนนี้โค้ดอยู่ใน `bot-line/code.js`)
 - ของอยู่สองที่ คนละไฟล์: `warehouse_stock` (Central Sheet แยกด้วย `tenant_id`) กับ `van_stock`
   (ไฟล์ของตัวแทน แยกด้วย `line_user_id` — รายงานรวมทุกคนเป็นก้อนเดียว)
 - **★ ขอบเขตของบริษัท: คลัง = `tenant_id` ว่าง แต่รถ = ไฟล์ของ `TNKI`** คนละค่ากันโดยตั้งใจ
@@ -4014,7 +4019,7 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
 จึงดึงข้อมูลออกไปไม่ได้ (token ปลอมถูก LINE ปฏิเสธ) · **คำสั่งอ่านปลอดภัยเพราะข้อนี้ คำสั่งที่เขียนข้อมูล
 ไม่ได้อาศัยข้อนี้เลย — จะเพิ่มต้องคิดเรื่องตัวตนใหม่ทั้งหมดก่อน**
 
-**เทสต์**: `node .dev/test-bot-line.js` (โหลด `bot-line/Code.js` ทั้งไฟล์ลงชีตจำลองที่เป็นตาราง 2 มิติจริง
+**เทสต์**: `node .dev/test-bot-line.js` (โหลด `bot-line/code.js` ทั้งไฟล์ลงชีตจำลองที่เป็นตาราง 2 มิติจริง
 — บอทอ่านด้วย `getDataRange().getValues()` ไม่ได้ใช้ helper ของ backend) · มีหมวด **"กติกาใครดูแลใคร
 ต้องตรงกับ `backend/57_user_tenants.gs`"** ไล่เทียบข้อต่อข้อ กันมิเรอร์หลุดกัน
 
@@ -4371,7 +4376,7 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
   themselves (Deploy → New version) per their standing instruction, not automated by Claude.
 - **บอท LINE เป็นโปรเจกต์ที่สี่ และ deploy แยกจาก backend** — `bot-line/` (script id `1eGlDvw6bvtO…`)
   ```bash
-  TMP=$(mktemp -d) && cp bot-line/.clasp.bot.json "$TMP/.clasp.json" && cp bot-line/Code.js bot-line/appsscript.json "$TMP/"     && cd "$TMP" && clasp push
+  TMP=$(mktemp -d) && cp bot-line/.clasp.bot.json "$TMP/.clasp.json" && cp bot-line/*.js bot-line/*.gs bot-line/appsscript.json "$TMP/"     && cd "$TMP" && clasp push
   ```
   แล้ว **เจ้าของต้อง Deploy → New version** เอง (webhook ของ LINE ชี้ที่ URL ของ deployment
   ไม่ใช่โค้ดที่ HEAD — push แล้วไม่ deploy = บอทยังตอบโค้ดเก่า) · ดู `bot-line/README.md`
@@ -4424,7 +4429,8 @@ seed view=TRUE edit=FALSE ให้ `tenant_admin` ตอนล็อกอิ�
   ไม่เขียนเลียนแบบไว้ในเทสต์ ไม่งั้นวันที่ของจริงเปลี่ยนนิยาม เทสต์จะยังเขียวทั้งที่ระบบคิดเงินคนละแบบ
 - `node .dev/test-customers.js` — unit tests ของทะเบียนลูกค้า (`33_customers.gs`): ออกรหัสลูกค้าแยกเล่มต่อตัวแทน,
   ตรวจเลขภาษี/รหัสสาขา, เครดิต, สถานะ 3 ค่ากับการกั้นการขาย, แก้ไขแบบส่งมาเฉพาะช่องที่แก้, และการนำเข้าไฟล์ซ้ำ
-- `node .dev/test-bot-line.js` — unit tests ของบอท LINE ตัวจริง (`bot-line/Code.js` — โปรเจกต์แยก)
+- `node .dev/test-bot-gateway.mjs` · `node .dev/test-bot-tnk-legacy.mjs` — เส้นทางคำสั่ง/สิทธิ์ TNK และเครื่องยนต์ TNK ASSIS ในบอท
+- `node .dev/test-bot-line.js` — unit tests ของบอท LINE ตัวจริง (`bot-line/code.js` — โปรเจกต์แยก)
   โหลดทั้งไฟล์ลง **ชีตจำลองที่เป็นตาราง 2 มิติจริง** เพราะบอทอ่านด้วย `getDataRange().getValues()`
   ไม่ได้ใช้ helper ของ backend (mock เป็น array ของ object จะไม่เคยรันโค้ดอ่านชีตเลย)
   · คำสั่งเดิมทั้งสี่ (กันพังจากการแก้), `HOUSE → TNKI`, ด่านตัวตนสองทาง, สิทธิ์โมดูล,
