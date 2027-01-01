@@ -1,4 +1,4 @@
-- **★ บันทึกแชทรวมไฟล์เดียว** (`chatlog.gs` · 1 ม.ค. 2027): ทั้งฝั่ง Ranger และ TNK ลงไฟล์ `TNK SalesBOT - Chat Log` (Script Property `BOT_CHATLOG_FILEID`) พร้อมชื่อ คำตอบ และ Group ID · เลิกเขียนแท็บ `Track` · ลิงก์ในคำตอบถูกตัดส่วนหลัง `?` เพราะลิงก์เฉพาะตัวใช้แทนการล็อกอินได้ · เปิดใช้: Deploy แล้วรัน `setupChatLog` ครั้งเดียว (สร้างไฟล์ + ย้ายของเก่า รันซ้ำได้) · ยังไม่ตั้งค่า = เขียนลง `chatlog` ของ UAT แบบเดิม · เทสต์ `node .dev/test-bot-chatlog.mjs`
+- **★ บันทึกแชทรวมไฟล์เดียว** (`chatlog.gs` · 1 ม.ค. 2027): ทั้งฝั่ง Ranger และ TNK ลงไฟล์ `TNK SalesBOT - Chat Log` (Script Property `BOT_CHATLOG_FILEID`) พร้อมชื่อ คำตอบ Group ID และชื่อกลุ่ม · เลิกเขียนแท็บ `Track` · ลิงก์ในคำตอบถูกตัดส่วนหลัง `?` เพราะลิงก์เฉพาะตัวใช้แทนการล็อกอินได้ · เปิดใช้: Deploy แล้วรัน `setupChatLog` ครั้งเดียว (สร้างไฟล์ + ย้ายของเก่า รันซ้ำได้) · ยังไม่ตั้งค่า = เขียนลง `chatlog` ของ UAT แบบเดิม · เทสต์ `node .dev/test-bot-chatlog.mjs`
 # TNK SalesBOT (ชื่อเดิม RangerBot-TOPSALES) — บอท LINE ตัวจริงของระบบ
 
 โปรเจกต์ Apps Script **แยกจาก backend หลัก** ที่เจ้าของระบบทำไว้ก่อนและใช้งานอยู่จริง

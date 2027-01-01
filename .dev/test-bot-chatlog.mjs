@@ -22,11 +22,12 @@ const ev = (text, o = {}) => ({ type: 'message', replyToken: 'r', source: { type
 const say = (c, url, messages) => c.tnkFetch_('https://api.line.me/v2/bot/message/' + url, { payload: JSON.stringify({ messages }) });
 t('คำสั่ง TNK: เก็บชื่อ คำตอบทุกข้อความ และตัดลิงก์ลับ', () => {
   const c = mk({ BOT_CHATLOG_FILEID: 'LOG' }); c.tnkDoPost_ = () => { say(c, 'reply', [{ type: 'text', text: 'เปิด https://script.google.com/x/exec?page=admin&t=SECRET ได้เลย' }]); say(c, 'push', [{ type: 'flex', altText: 'เมนู' }]); };
-  c.handleLineEvent_(ev('reg')); const r = c.files.LOG.chatlog.v[1]; assert.deepEqual(Array.from(r.slice(1)), ['TNK ASSIS', 'เดี่ยว', 'U1', 'สมชาย', 'reg', 'เปิด https://script.google.com/x/exec?… ได้เลย\n[flex] เมนู', '']); assert.equal(c.files.TNK.Track.v.length, 3);
+  c.handleLineEvent_(ev('reg')); const r = c.files.LOG.chatlog.v[1]; assert.deepEqual(Array.from(r.slice(1)), ['TNK ASSIS', 'เดี่ยว', 'U1', 'สมชาย', 'reg', 'เปิด https://script.google.com/x/exec?… ได้เลย\n[flex] เมนู', '', '']); assert.equal(c.files.TNK.Track.v.length, 3);
 });
 t('กลุ่ม: เก็บ Group ID และชื่อกลุ่ม · ข้อความไม่มี / ไม่เก็บ · คนที่ไม่อยู่ในทะเบียนใช้ชื่อ LINE', () => {
   const c = mk({ BOT_CHATLOG_FILEID: 'LOG' }); c.tnkDoPost_ = () => c.tnkFetch_('https://api.line.me/v2/bot/group/G9/summary', {}); const g = { type: 'group', groupId: 'G9', userId: 'U9' };
-  c.handleLineEvent_(ev('คุยกันเฉยๆ', g)); assert.equal(c.files.LOG.chatlog.v.length, 1); c.handleLineEvent_(ev('/groupid', g)); assert.deepEqual(Array.from(c.files.LOG.chatlog.v[1].slice(2)), ['กลุ่ม', 'U9', 'ชื่อ LINE', '/groupid', '[ชื่อกลุ่ม] ทีมขาย', 'G9']);
+  c.handleLineEvent_(ev('คุยกันเฉยๆ', g)); assert.equal(c.files.LOG.chatlog.v.length, 1); c.handleLineEvent_(ev('/groupid', g)); assert.deepEqual(Array.from(c.files.LOG.chatlog.v[1].slice(2)), ['กลุ่ม', 'U9', 'ชื่อ LINE', '/groupid', '[ชื่อกลุ่ม] ทีมขาย', 'G9', 'ทีมขาย']); assert.equal(c.files.LOG.chatlog.v[0][8], 'ชื่อกลุ่ม');
+  c.replyAndLog_('r', 'U1', 'ก', '/id', 'x'); assert.equal(c.files.LOG.chatlog.v[2][8], 'ทีมขาย'); c.chatSource_ = { type: 'room', roomId: 'R1', userId: 'U1' }; c.replyAndLog_('r', 'U1', 'ก', '/id', 'x'); assert.deepEqual(Array.from(c.files.LOG.chatlog.v[3].slice(7)), ['R1', '']);
 });
 t('คำสั่งล้ม: ยังบันทึก · log พังไม่กระทบการตอบ · งานตามเวลาไม่ถูกเก็บ', () => {
   const c = mk({ BOT_CHATLOG_FILEID: 'LOG' }); c.tnkDoPost_ = () => { throw new Error('x'); }; c.handleLineEvent_(ev('weekly')); assert.equal(c.files.LOG.chatlog.v[1][6], '(ไม่มีคำตอบ)'); say(c, 'push', [{ type: 'text', text: 'a' }]); assert.equal(c.files.LOG.chatlog.v.length, 2);

@@ -8,7 +8,7 @@
  * ★ ลิงก์ในคำตอบถูกตัดส่วนหลัง ? ทิ้งก่อนเก็บ — ลิงก์เฉพาะตัวของ TNK ใช้แทนการล็อกอินได้ ห้ามให้คนเปิดชีตหยิบไปใช้
  */
 var CHATLOG_PROP = 'BOT_CHATLOG_FILEID', CHATLOG_TAB = 'chatlog';
-var CHATLOG_HEADERS = ['เวลา', 'ระบบ', 'แชท', 'LINE User ID', 'ชื่อ', 'ข้อความ', 'คำตอบ', 'Group ID'];
+var CHATLOG_HEADERS = ['เวลา', 'ระบบ', 'แชท', 'LINE User ID', 'ชื่อ', 'ข้อความ', 'คำตอบ', 'Group ID', 'ชื่อกลุ่ม'];
 var CHATLOG_RANGER = 'Ranger TOPSALES', CHATLOG_TNK = 'TNK ASSIS';
 
 var chatSource_ = null;    // event.source ของข้อความที่กำลังตอบ (ตั้งใน handleLineEvent_)
@@ -30,8 +30,9 @@ function logChat_(lineUserId, displayName, userMessage, responseMessage, system)
     var name = displayName || chatLogName_(lineUserId), q = chatLogText_(userMessage), a = chatLogText_(responseMessage);
     if (!id) { chatLogOldSheet_(true).appendRow([new Date(), lineUserId, name, q, a]); return; }
     var src = chatSource_ || {}, inGroup = src.type === 'group' || src.type === 'room';
-    SpreadsheetApp.openById(id).getSheetByName(CHATLOG_TAB).appendRow(
-      [new Date(), system || CHATLOG_RANGER, inGroup ? 'กลุ่ม' : 'เดี่ยว', lineUserId, chatLogText_(name), q, a, src.groupId || src.roomId || '']);
+    var sh = SpreadsheetApp.openById(id).getSheetByName(CHATLOG_TAB), gid = src.groupId || src.roomId || '';
+    sh.appendRow(
+      [new Date(), system || CHATLOG_RANGER, inGroup ? 'กลุ่ม' : 'เดี่ยว', lineUserId, chatLogText_(name), q, a, gid, chatLogText_(chatLogGroupName_(src.groupId, sh))]);
   } catch (err) {
     console.error('logChat_ error: ' + err);
   }
@@ -47,6 +48,21 @@ function chatLogName_(lineUserId) {
   if (name) cache.put(key, name, 21600);
   return name;
 }
+/** ชื่อกลุ่ม LINE ปัจจุบัน · จำไว้ 6 ชม. (เปลี่ยนชื่อกลุ่มแล้วตามทันเอง) · ห้องแชทแบบ room ไม่มีชื่อให้ถาม */
+function chatLogGroupName_(groupId, sh) {
+  if (!groupId) return '';
+  var cache = CacheService.getScriptCache(), key = 'chatgroup_' + groupId, name = cache.get(key) || '';
+  if (name) return name;
+  try {
+    chatLogHeader_(sh);
+    var res = UrlFetchApp.fetch('https://api.line.me/v2/bot/group/' + encodeURIComponent(groupId) + '/summary', { headers: { Authorization: 'Bearer ' + PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_ACCESS_TOKEN') }, muteHttpExceptions: true });
+    if (res.getResponseCode() === 200) name = JSON.parse(res.getContentText()).groupName || '';
+  } catch (err) { console.error('chatLogGroupName_ error: ' + err); }
+  if (name) cache.put(key, name, 21600);
+  return name;
+}
+/** ไฟล์ที่สร้างก่อนมีคอลัมน์ชื่อกลุ่ม: เติมหัวคอลัมน์ให้เอง */
+function chatLogHeader_(sh) { var r = sh.getRange(1, 1, 1, CHATLOG_HEADERS.length); if (!r.getValues()[0][CHATLOG_HEADERS.length - 1]) r.setValues([CHATLOG_HEADERS]); }
 function chatLogTnkFile_() { var id = typeof tnkProp_ === 'function' ? tnkProp_('TNK_SS_MAIN') : ''; return id ? SpreadsheetApp.openById(id) : null; }
 function chatLogTnkNames_() {
   var ss = chatLogTnkFile_(), sh = ss && ss.getSheetByName('userId'), out = {};
@@ -111,7 +127,7 @@ function chatLogSetup_() {
     if (!chatLogIsDate_(t)) { if (uid || q) count.skip++; return; }
     uid = String(uid || '').trim(); q = chatLogText_(q);
     var k = key(t, sys, uid, q); if (have[k]) return;
-    have[k] = true; count[which]++; add.push([t, sys, chat, uid, chatLogText_(name || names[uid] || ''), q, chatLogText_(a), '']);
+    have[k] = true; count[which]++; add.push([t, sys, chat, uid, chatLogText_(name || names[uid] || ''), q, chatLogText_(a), '', '']);
   };
   var old = chatLogOldSheet_(false);
   if (old && old.getLastRow() > 1) old.getDataRange().getValues().slice(1).forEach(function(r) { put('old', r[0], CHATLOG_RANGER, r[1], r[2], r[3], r[4], ''); });
