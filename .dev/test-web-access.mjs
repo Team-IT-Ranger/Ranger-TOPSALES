@@ -8,7 +8,7 @@ const A = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa', R = 'rrrrrrrr-1111-4111-8111-r
 function boot() {
   const now = new Date(), old = new Date(Date.now() - 13 * 3600e3), row = (k, d, u, c, ty) => [k, 'TRUE', d, '', u, c, 'n', '', '', ty];
   const ck = (u, c, id) => { const r = Array(17).fill(''); r[0] = now; r[1] = u; r[2] = c; r[3] = 'ชื่อ' + c; r[4] = 'P1'; r[5] = 'ร้าน'; r[15] = 'Plan'; r[16] = id; return r; };
-  const user = (u, c, k) => { const r = Array(11).fill(''); r[0] = u; r[1] = c; r[2] = 'ชื่อ' + c; r[4] = 'Sales'; r[6] = 'ON'; r[10] = k || ''; return r; };
+  const user = (u, c, k) => { const r = Array(11).fill(''); r[0] = u; r[1] = c; r[2] = 'ชื่อ' + c; r[4] = 'Sales TNK'; r[6] = 'ON'; r[10] = k || ''; return r; };
   const tabs = { OneTimeSevice: [['h'], row(A, now, 'UA', 'A1', 'WEB'), row(R, now, 'UR', 'R1', 'WEB'), row(OLD, old, 'UA', 'A1', 'WEB'), row(CK, now, 'UA', 'A1', 'Plan'), row(GONE, now, 'UX', 'X1', 'WEB'), row(ADM, now, 'UA', 'A1', 'ADMIN')],
     userId: [Array(11).fill('h'), user('UA', 'A1'), user('UB', 'B1'), user('UR', 'R1', 'RSM')],
     DataCheckin: [Array(17).fill('h'), ck('UA', 'A1', 'T-A'), ck('UB', 'B1', 'T-B')],

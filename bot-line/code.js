@@ -265,7 +265,7 @@ function botIdMessages_(source, displayName) {
 // ── ตอบคำถาม (ชุดคำสั่งเริ่มต้น — เพิ่มเงื่อนไขใหม่ต่อท้ายได้เรื่อยๆ) ──
 // คืนสตริง = ข้อความล้วน · คืน array = message object ของ LINE (ใช้กับ Flex/ปุ่มเลือก)
 function answerQuestion_(text, lineUserId) {
-  var gs = gwScope_(lineUserId);   // ขอบเขตศูนย์จากทะเบียน TNK ASSIS · null = ไม่จำกัด (ด่านเดิม)
+  var gs = gwScope_(lineUserId) || gwCenterScope_(lineUserId);   // ขอบเขตศูนย์ · null = พนักงานบริษัท ไม่จำกัด
   if (!text || /^(ช่วยเหลือ|help|เมนู|คำสั่ง)$/i.test(text)) return helpText_();
   /* ★ "ยอดขายวันนี้" ยังเป็นของเดิมเป๊ะ (ยอดรวมทุกตัวแทนจาก sales_daily ตอบทันทีไม่ต้องเลือกอะไร)
      — คนใช้ทุกวันอยู่แล้ว เปลี่ยนให้ต้องกดเลือกตัวแทนทีละขั้นคือทำของที่ใช้ได้ให้ช้าลง

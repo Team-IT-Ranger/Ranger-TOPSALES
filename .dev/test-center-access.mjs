@@ -1,0 +1,72 @@
+// เทสต์แยกข้อมูลตามศูนย์ (sales-insight/b-clone/Access.js + bot-line)   node .dev/test-center-access.mjs
+// วิธีหลัก: ทุกแถวที่เป็นของศูนย์อื่น/บริษัทมีคำว่า LEAK แล้วเรียกทุกคำสั่งในนามพนักงานศูนย์ BDC ต้องไม่มีคำนี้ออกมา
+import fs from 'node:fs'; import path from 'node:path'; import vm from 'node:vm'; import assert from 'node:assert/strict'; import { fileURLToPath } from 'node:url';
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), SRC = process.env.B_CLONE_DIR || path.join(root, '..', 'sales-insight', 'b-clone'), BOT = path.join(root, 'bot-line');
+let pass = 0; const t = (n, f) => { try { f(); pass++; } catch (e) { console.error('✗ ' + n + '\n  ' + (e.stack || e).slice(0, 900)); process.exitCode = 1; } };
+const now = new Date(Date.now() - 60e3), Y = now.getFullYear(), M = String(now.getMonth() + 1).padStart(2, '0'), YM = Y + '-' + M, tok = (c) => c.repeat(8) + '-1111-4111-8111-' + c.repeat(12);
+const K = { bdc: tok('b'), none: tok('e'), co: tok('a'), rsm: tok('c') };
+const fmt = (d, z, f) => { const x = new Date(new Date(d).getTime() + 7 * 3600e3).toISOString(); return f.replace('yyyy', x.slice(0, 4)).replace('MM', x.slice(5, 7)).replace('dd', x.slice(8, 10)).replace('HH', x.slice(11, 13)).replace('mm', x.slice(14, 16)).replace('ss', x.slice(17, 19)); };
+function data() {
+  const u = (id, code, name, type, c = '', mgr = '') => [id, code, name, 'สกุล', type, '', 'ON', 'R1', c, '', mgr];
+  const P = [['B1', 'U1', 'BDC.C1', 'ร้านเรา'], ['B2', 'U2', 'BDC.C2', 'ร้านเพื่อน'], ['T1', 'U3', 'TRI.C9', 'LEAKshopTRI'], ['N1', 'U4', 'CT001', 'LEAKshopTNK']], nm = { B1: 'บี', B2: 'บีสอง', T1: 'LEAKtri', N1: 'LEAKtnk' };
+  return {
+    OneTimeSevice: [['h'], ...Object.entries({ bdc: ['U1', 'B1'], none: ['U5', 'E1'], co: ['U4', 'N1'], rsm: ['U6', 'R1'] }).map(([k, [id, c]]) => [K[k], 'TRUE', now, '', id, c, 'n', '', '', 'WEB'])],
+    userId: [['userId', 'Sales Code', 'Sales Name', 'Sales Lastname', 'Region', 'remark', 'Report Status', 'Area', 'Distributor', 'x', 'MGR'], u('U1', 'B1', 'บี', 'Sales ศูนย์', 'bdc'), u('U2', 'B2', 'บีสอง', 'Sales ศูนย์', 'BDC'), u('U3', 'T1', 'LEAKtri', 'Sales ศูนย์', 'TRI'), u('U4', 'N1', 'LEAKtnk', 'Sales TNK', 'BDC,TRI'), u('U5', 'E1', 'ใหม่', 'Sales'), u('U6', 'R1', 'LEAKrsm', 'Sales', '', 'RSM')],
+    DataCheckin: [['Date', 'userId', 'Sales Code', 'Sales Name', 'Payer', 'Payer Name', 'Remark', 'พิกัด', 'สถานที่', 'ip', 'Time', 'URL', 'D', 'M', 'Y', 'PLAN', 'ref'], ...P.map(([c, id, s, n]) => [now, id, c, nm[c], s, n, n, '13.7,100.5', n + ' จ.ชลบุรี 20000', '', 'Morning', '', now.getDate(), 'x', Y, 'Plan', 'TXN-' + c])],
+    'DataStock&Order(Rec)': [Array(10).fill('h'), ...P.map(([c, , s, n]) => [now, 'TXN-' + c, c, nm[c], s, n, 'Coil', 'CTN', 5, 2])],
+    'DataCompetitor(Rec)': [Array(13).fill('h'), ...P.map(([c, , s, n]) => [now, 'TXN-' + c, c, nm[c], s, n, 'คู่แข่ง', 5, 99, n, '', '', ''])],
+    'DataNPD(Rec)': [Array(13).fill('h'), ...P.map(([c, , s, n]) => [now, 'TXN-' + c, c, nm[c], s, n, 'แบรนด์', n, 9, 1, '', '', ''])],
+    'DataStock&Order': [Array(8).fill('h'), ['Coil', 'CTN', 'Coil', 1000, '', '', 1000, '']], DataCompetitor: [Array(6).fill('h'), ['หมวด', 'ย่อย', 'คู่แข่ง', 5, '', '']], DashB_Data: [['id'], ['BDC'], ['TRI']],
+    CustomerData: [['s', 'c', 'n', 'p', 'f', ''], ...P.map(([c, , s, n]) => [nm[c], s, n, c[0] === 'B' ? 'ชลบุรี' : 'LEAKprov', 1, ''])], '20STORE': [['a', 'b', 'c'], ...P.map(([, , s, n], i) => [i + 1, s, n])],
+    RouteGroups: [Array(6).fill('h'), ...P.map(([c, , s, n]) => ['R-' + c, n, s, c, now, 'ON'])], SalesPlanner: [Array(6).fill('h'), ...P.map(([c]) => ['E-' + c, c, now, 'Route', 'R-' + c, 'Pending'])],
+    ManagementInsight: [Array(11).fill('h'), [now, YM, 'RSM', 'LEAKname', 'LEAK1', 'LEAK2', 'LEAK3', 'LEAK4', 'LEAK5', 'LEAK6', 'LEAK7']], PORTAL: [Array(8).fill('h'), ['ก', 'ยอดขาย GT', '', 'sales', '', '', '', 'ON'], ['ก', 'อนุมัติ', '', 'admin', '', '', '', 'ON']],
+    Sales_Cache_DB: [[JSON.stringify({ status: 'success', selMonth: M, selYear: String(Y), updatedAt: 'x', summary: { R1: { target: 9, mtd: 9, rec: 0 }, R2: { target: 0, mtd: 0, rec: 0 } }, salesRepsAll: [{ name: 'LEAKrep', region: 'R1', target: 9, mtd: 9, rec: 0 }], salesRepsDirect: [] })]],
+    Track: [['h']], RegisterPending: [['h']], 'BLITZ MASTER': [['blitz', 'payer name', 'พิกัด'], ['โครงการเรา', 'ร้านเรา', '13.7,100.5'], ['LEAKproj', 'LEAKshopTNK2', '18.1,99.1']],
+    CenterSales: [['c', 'u', 'j'], ['BDC', '01/01/2027 08:00', JSON.stringify({ [Y + M]: { amt: 1234, qty: 2, shops: 1, topShops: [['ร้านเรา', 1234]] } })], ['TRI', 'x', JSON.stringify({ [Y + M]: { amt: 987654321, qty: 2, shops: 1, topShops: [['LEAKtri', 9]] } })]],
+  };
+}
+function env(files, prelude = {}) {
+  const tabs = data(), sent = [], cache = {};
+  const sheet = (n) => { const v = tabs[n]; if (!v) return null; const at = (r, c, h = 1, w = 1, f = (x) => x) => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => f((v[r - 1 + i] || [])[c - 1 + j] ?? '')));
+    const rng = (...a) => { a = a[0] === 'A1' ? [1, 1] : a; return { getValues: () => at(...a), getValue: () => at(...a)[0][0], getDisplayValues: () => at(...a.concat([1, 1].slice(a.length - 2)), String), setValue() {}, setValues() {} }; };
+    return { getLastRow: () => v.length, getLastColumn: () => v[0].length, appendRow: (r) => v.push(r), getRange: rng, getDataRange: () => ({ getValues: () => v.map((r) => r.slice()), getDisplayValues: () => v.map((r) => r.map((x) => x instanceof Date ? fmt(x, '', 'yyyy/MM/dd') : String(x))) }) }; };
+  const mail = [], ctx = vm.createContext({ console: { log() {}, warn() {}, error() {} }, Logger: { log() {} }, Date, PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ({ LINE_CHANNEL_ACCESS_TOKEN: 't', TNK_SS_MAIN: 'X', TNK_SS_BRIDGE: 'X', TNK_WEBAPP_URL: 'https://x/exec' })[k] ?? null, getProperties: () => ({ LINE_CHANNEL_ACCESS_TOKEN: 't', TNK_SS_MAIN: 'X', TNK_SS_BRIDGE: 'X', TNK_WEBAPP_URL: 'https://x/exec' }) }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove() {} }) }, Utilities: { getUuid: () => tok('f'), formatDate: fmt, newBlob: () => ({}) }, SpreadsheetApp: { flush() {}, openById: () => ({ getSheetByName: sheet, insertSheet: sheet }) },
+    ScriptApp: { getService: () => ({ getUrl: () => 'https://x/exec' }), getProjectTriggers: () => [] }, ContentService: { createTextOutput: () => ({ setMimeType: () => ({}) }), MimeType: {} }, LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, MailApp: { sendEmail: (x) => mail.push(x) }, DriveApp: {}, Maps: {},
+    UrlFetchApp: { fetch: (u, o) => { sent.push({ u, body: o && o.payload }); return { getResponseCode: () => 200, getContentText: () => '{}', getBlob: () => ({}) }; } }, ...prelude });
+  for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }); return { ctx, tabs, sent, mail };
+}
+const assist = () => { const js = fs.readdirSync(SRC).filter((f) => f.endsWith('.js')); return env(['Config.js', ...js.filter((f) => f !== 'Config.js')].map((f) => path.join(SRC, f))); };
+const CALLS = { getBlitzTrackerData: [M, String(Y)], getStockCoverageData: [YM, false], getComprehensiveReport: [YM, '', String(Y)], getVisitReportData: [YM], getStoreInsightData: [YM], getCompetitorReportData: [YM], getExecutiveInsightData: [YM], getAreaDimensionData: [YM], getMapData: [YM], getNpdReportData: [YM],
+  getItinerarySalesList: [], getSalesItineraryReport: ['ALL', Y, Number(M), 'plan'], getTeamOverallPlan: [Y, Number(M)], getPortalMenuList: [], getProvinces: [], getCustomersByProvince: ['LEAKprov'], searchCustomers: ['ร้าน'], getRouteDetails: ['R-T1'], getMyAreaData: [], getMyRoutes: [], getCalendarEvents: [], getRSMInitialData: [], getTodayCheckins: [], getCenterSales: [] };
+const DENY = { previewData: [], getHistoricalRawData: [String(Y), M], getGTExecutiveDashboardData: [String(Y), 'ALL', 'ALL', 'ALL'], saveManagementInsight: [{}], getTargetSalesMonthPlans: ['N1', Y, Number(M)], clonePlansToRSM: ['B1', []] };
+const WRITE = ['saveRouteGroup', 'updateRouteGroup', 'saveToPlanner', 'deletePlannerEvent', 'getCheckinDataForEdit', 'updateEditedCheckin'];
+t('ทุกคำสั่งของหน้าเว็บถูกจัดกลุ่มในเทสต์นี้แล้ว', () => { const h = assist(); assert.deepEqual(Object.keys(vm.runInContext('WEB_API_', h.ctx)).sort(), [...Object.keys(CALLS), ...Object.keys(DENY), ...WRITE].sort()); });
+const noLeak = (x, n) => { const s = JSON.stringify(x) || ''; assert.ok(!/LEAK|987654321/.test(s), n + ' หลุด: ' + (/.{0,80}(LEAK|987654321).{0,60}/.exec(s) || [''])[0]); return s; };
+t('พนักงานศูนย์ BDC: ทุกรายงานไม่มีข้อมูลศูนย์อื่นและบริษัท · รายงานหลักยังมีข้อมูลของตัวเอง', () => {
+  let bad = []; for (const [n, a] of Object.entries(CALLS)) for (const args of n === 'getSalesItineraryReport' ? [a, ['T1', ...a.slice(1)], ['N1', Y, Number(M), 'actual'], ['B1', Y, Number(M), 'actual']] : n === 'getStockCoverageData' ? [a, [YM, true]] : [a]) {
+    const h = assist(); try { const s = noLeak(h.ctx.webApi(K.bdc, n, args), n); if (/"(status|success)":("error"|false)/.test(s) && n !== 'getBlitzTrackerData') bad.push(n + ' ' + s.slice(0, 160)); if (['getVisitReportData', 'getStockCoverageData', 'getCompetitorReportData', 'getTeamOverallPlan', 'getProvinces', 'getBlitzTrackerData', 'getNpdReportData', 'getCenterSales', 'getMapData'].includes(n)) assert.match(s, /ร้านเรา|ร้านเพื่อน|ชลบุรี|โครงการเรา|1234/, n + ' ไม่มีข้อมูลของตัวเอง: ' + s.slice(0, 200)); } catch (e) { bad.push(n + ': ' + e.message); } }
+  assert.deepEqual(bad, []);
+});
+t('ยังไม่ระบุศูนย์: เห็นเฉพาะของตัวเอง ไม่เห็นร้านของใคร', () => { const bad = []; for (const [n, a] of Object.entries(CALLS)) if (n !== 'getCenterSales') try { const s = noLeak(assist().ctx.webApi(K.none, n, a), n); if (/ร้านเรา|ร้านเพื่อน/.test(s)) bad.push(n); } catch (e) { bad.push(n + ': ' + e.message); } assert.deepEqual(bad, []); assert.throws(() => assist().ctx.webApi(K.none, 'getCenterSales', []), /ยังไม่ได้ระบุศูนย์/); });
+t('คำสั่งเฉพาะบริษัท: พนักงานศูนย์ถูกปฏิเสธทุกตัว', () => { for (const [n, a] of Object.entries(DENY)) assert.throws(() => assist().ctx.webApi(K.bdc, n, a), /เฉพาะพนักงานบริษัท/, n); });
+t('พนักงานบริษัทและ RSM เห็นครบเหมือนเดิม · เรียกต่อจากพนักงานศูนย์แล้วขอบเขตไม่ค้าง', () => {
+  const h = assist(); h.ctx.webApi(K.bdc, 'getVisitReportData', [YM]); for (const k of [K.co, K.rsm]) { const s = JSON.stringify(h.ctx.webApi(k, 'getVisitReportData', [YM])); assert.ok(/LEAKshopTRI/.test(s) && /ร้านเรา/.test(s)); } assert.match(JSON.stringify(h.ctx.webApi(K.co, 'previewData', [])), /LEAKrep/);
+});
+t('แท็บที่ไม่ได้อนุญาตไว้ = มองไม่เห็น · ชีตที่กรองแล้วเขียนไม่ได้', () => { const { ctx } = assist(); ctx.TNK_SCOPE_ = { uid: 'U1', centers: ['BDC'] }; const ss = ctx.tnkOpen_('X'); for (const n of ['OneTimeSevice', 'Sales_Cache_DB', 'RegisterPending', 'toString', 'อะไรก็ได้']) assert.equal(ss.getSheetByName(n), null); const s = ss.getSheetByName('DataCheckin'); assert.equal(s.getLastRow(), 3); assert.equal(s.appendRow, undefined); assert.equal(s.getRange(2, 1, 1, 1).setValue, undefined); });
+t('ประเภทผู้ใช้', () => { const { ctx } = assist(), is = (e, i = '', k = '') => { const r = Array(11).fill(''); r[4] = e; r[8] = i; r[10] = k; const a = ctx.accessOf_(r); return a.company ? 'co' : Array.from(a.centers).join('+') || 'none'; };
+  assert.deepEqual([is('Admin'), is('Sales TNK', 'BDC,TRI'), is('Sales', '', 'RSM'), is('Sales ศูนย์', 'bdc'), is('Sales ศูนย์ TNK', 'BDC'), is('Sales', 'RSM'), is('Sales DIS', 'tri; bdc,TRI'), is(''), is('Administrator')], ['co', 'co', 'co', 'BDC', 'BDC', 'RSM', 'TRI+BDC', 'none', 'none']); });
+
+const bot = (o = {}) => { const h = env(['code.js', 'gateway.gs', 'chatlog.gs', 'tnkauth.gs', 'tnklegacy.gs'].map((f) => path.join(BOT, f))); h.ctx.logChat_ = () => {}; const T = (head, ...rows) => ({ getDataRange: () => ({ getValues: () => [head, ...rows] }) });
+  const day = fmt(new Date(), '', 'yyyy-MM-dd'), P = { liff_users: T(['line_user_id', 'display_name', 'tenant_id', 'status'], ['U1', 'บี', o.tenant || '', 'Yes'], ['U4', 'co', '', 'Yes']), admin_users: T(['record_id', 'line_user_id', 'status', 'role_code', 'tenant_id'], ...(o.admin ? [[1, 'U1', 'active', 'x', o.admin]] : [])), tenants: T(['tenant_id', 'name', 'is_active'], ['BDC', 'บ', true], ['TRI', 'ต', true], ['TNKI', 'บริษัท', true]),
+    sales_daily: T(['tenant_id', 'sale_date', 'bills', 'revenue'], ['BDC', day, 1, 100], ['TRI', day, 1, 987654321]), customers: T(['record_id', 'customer_code', 'name', 'tenant_id'], [1, 'C1', 'ร้านเรา', 'BDC'], [2, 'C9', 'LEAKcust', 'TRI']) }; h.ctx.prodSheet_ = (n) => { if (!P[n]) throw new Error('ไม่มี ' + n); return P[n]; }; h.ctx.uatSheet_ = h.ctx.prodSheet_; return h; };
+const say = (h, uid, text, src = {}) => { h.sent.length = 0; h.ctx.handleLineEvent_({ type: 'message', replyToken: 'r', source: { type: 'user', userId: uid, ...src }, message: { type: 'text', text } }); return h.sent.filter((x) => /message\/(reply|push)/.test(x.u)).map((x) => x.body).join('\n'); };
+t('บอท: ทุกคำสั่งของพนักงานศูนย์ไม่หลุด · ยอดขายเป็นของศูนย์ตัวเอง · รีพอร์ตพี่ยุ่นไม่ถูกส่ง', () => {
+  for (const c of ['ยอดขาย', 'sales', 'blitz', 'weekly', 'weekly2', 'C x LEAKshopTRI', 'C x ร้านเรา', 'plan', 'health', 'portal', 'พื้นที่ของฉัน', 'help', 'reg', 'รายงานพี่ยุ่น', 'ยอดขายวันนี้', 'ยอดค้าง C9', 'สถานะบิล C9']) { const h = bot({ tenant: 'BDC' }), r = say(h, 'U1', c); assert.ok(r, c + ' ไม่ตอบ'); if (c !== 'C x LEAKshopTRI') noLeak(r, c); else assert.ok(!/TRI\.C9/.test(r)); assert.equal(h.mail.length, 0); assert.ok(!/"text":""/.test(r), c + ' ส่งข้อความว่าง LINE จะปฏิเสธ'); }
+  assert.match(say(bot(), 'U1', 'ยอดขาย'), /ศูนย์ BDC[\s\S]*1,234 บาท/); assert.match(say(bot({ tenant: 'BDC' }), 'U1', 'ยอดขายวันนี้'), /100\.00|100 บาท/);
+});
+t('บอท: พนักงานบริษัทเห็นเหมือนเดิม · พนักงานศูนย์ที่ไม่มีสังกัดใน Ranger ก็ถูกจำกัด · บัญชีแอดมินของตัวแทนก็ถูกจำกัด', () => {
+  assert.match(say(bot(), 'U4', 'ยอดขาย'), /LEAKrep/); assert.match(say(bot(), 'U4', 'ยอดขายวันนี้'), /987,654,421/); noLeak(say(bot(), 'U1', 'ยอดขายวันนี้').replace(/,/g, ''), 'ไม่มีสังกัด'); noLeak(say(bot({ admin: 'BDC' }), 'U1', 'ยอดขายวันนี้').replace(/,/g, ''), 'แอดมินตัวแทน');
+});
+t('บอท: คนที่ไม่ได้ลงทะเบียนขอรายงานทีมในกลุ่มไม่ได้', () => { for (const c of ['/weekly', '/weekly2']) assert.match(say(bot(), 'UZ', c, { type: 'group', groupId: 'G' }), /ลงทะเบียน/); });
+console.log(pass + ' passed');

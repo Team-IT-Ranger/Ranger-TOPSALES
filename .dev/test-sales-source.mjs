@@ -14,7 +14,7 @@ class Sheet { constructor(rows, max) { this.v = rows.map((r) => r.slice()); this
     setNumberFormat: () => {}, clearContent: () => { s.writes++; for (let i = 0; i < n; i++) if (s.v[r - 1 + i]) for (let j = 0; j < w; j++) s.v[r - 1 + i][c - 1 + j] = ''; },
     setValues: (vals) => { s.writes++; assert.equal(vals.length, n); vals.forEach((x, i) => { assert.equal(x.length, w); s.v[r - 1 + i] = s.v[r - 1 + i] || []; x.forEach((y, j) => { s.v[r - 1 + i][c - 1 + j] = y; }); }); } }; } }
 const boot = (o = {}) => {
-  const src = fs.readFileSync(path.join(SRC, 'BridgeData.js'), 'utf8'), logs = [];
+  const src = ['Access.js', 'BridgeData.js'].map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n'), logs = [];
   const ctx = vm.createContext({ console: { log: (m) => logs.push(m), warn: (m) => logs.push('W ' + m) }, tnkProp_: (k, d) => ({ TNK_SS_BRIDGE: 'ONE' })[k] || d || '',
     Utilities: { formatDate: (d, z, f) => { const x = new Date(d.getTime() + 7 * 3600e3).toISOString(); return f === 'yyyyMM' ? x.slice(0, 7).replace('-', '') : x.slice(0, 10).replace(/-/g, '/'); } },
     LockService: { getScriptLock: () => ({ tryLock: () => !o.locked, releaseLock: () => { ctx.released = true; } }) }, updateSalesCache_: () => { ctx.cacheRuns = (ctx.cacheRuns || 0) + 1; return !o.cacheFails; },
@@ -98,5 +98,11 @@ t('ตั้งเวลา: 6 นัด · รันซ้ำไม่ซ้อ
 });
 t('แปลงวันที่เอง = เวลาไทยตรงกับ formatDate ทุกชั่วโมงช่วงข้ามเดือน/ปี', () => {
   const h = boot(); for (let i = 0; i < 24 * 400; i++) { const d = new Date(Date.UTC(2025, 11, 1) + i * 3600e3); assert.equal(h.ctx.salesYm_(d), Number(h.ctx.Utilities.formatDate(d, 'GMT+7', 'yyyyMM'))); }
+});
+t('สรุปยอดศูนย์: เฉพาะ Sell-out แยกศูนย์ · อ่านได้เฉพาะศูนย์ตัวเอง · รันซ้ำไม่ซ้อน', () => {
+  const h = boot(); h.ctx.syncBridgeDataToSheets_(); h.ctx.syncBridgeDataToSheets_(); const v = h.one.CenterSales.v.filter((r) => r[0]); assert.deepEqual(v.map((r) => r[0]), ['ศูนย์', 'TRI']);
+  const m = JSON.parse(v[1][2])['202602']; assert.equal(m.amt, 33); assert.equal(m.shops, 1); assert.equal(m.topShops[0][1], 33); const get1 = (c) => h.ctx.centerSales_({ centers: c })[0]; assert.equal(get1(['TRI']).months['202602'].amt, 33); assert.deepEqual(Object.keys(get1(['BDC']).months), []); assert.throws(() => h.ctx.centerSales_({ centers: [] }), /ยังไม่ได้ระบุศูนย์/);
+  const big = []; for (let mo = 1; mo <= 12; mo++) for (let i = 0; i < 400; i++) { const r = h.H.map(() => ''); Object.entries({ MonthID: 'YM 2026' + String(mo).padStart(2, '0'), dataAreaId: 'BDC', Sales_type: 'Sell-out', CustomerAccount: 'BDC.C' + i, 'unicode.OrganizationName': 'ร้าน' + 'ก'.repeat(80), ProductNumber: i % 60, ProductName: 'ข'.repeat(80), 'unicode.salesp.Name': 'เซลล์' + (i % 30), salesout_amt: 1e6 + i }).forEach(([k, x]) => { r[h.H.indexOf(k)] = x; }); big.push(r); }
+  assert.ok(JSON.stringify(h.ctx.centerSummarize_(big).BDC).length < 45000);
 });
 console.log(pass + ' passed');

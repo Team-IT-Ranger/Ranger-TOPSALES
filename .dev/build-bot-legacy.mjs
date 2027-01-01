@@ -118,6 +118,7 @@ export function build() {
   try { new vm.Script(out, { filename: 'tnklegacy.gs' }); } catch (e) { fs.mkdirSync(path.dirname(OUT), { recursive: true }); fs.writeFileSync(OUT + '.bad', out); throw e; }
   const defined = new Set([...chosenFns.map((f) => f.name === 'doPost' ? 'tnkDoPost_' : f.name), 'tnkProp_', 'tnkWebAppUrl_', 'tnkFetch_']);
   for (const nm of out.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)) defined.add(nm[1]);   // ฟังก์ชันซ้อนในฟังก์ชัน
+  for (const nm of out.matchAll(/([A-Za-z_$][\w$]*)\s*=\s*function\b/g)) defined.add(nm[1]);   // ตัวแปรที่เป็นฟังก์ชัน
   const m = mask(out); const unresolved = new Set(); const callRe = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g; let mm;
   while ((mm = callRe.exec(out))) { if (m[mm.index]) continue; const n = mm[1]; if (!defined.has(n) && !JS_GLOBAL_CALLS.has(n) && !/function\s*$/.test(out.slice(Math.max(0, mm.index - 12), mm.index))) unresolved.add(n); }
   return { out, fns: chosenFns.map((f) => f.name), vars: chosenVars.map((v) => v.name), unresolved: [...unresolved], files: shas };

@@ -1,5 +1,5 @@
 // ⚠️ ไฟล์นี้สร้างอัตโนมัติจาก b-clone/ ด้วย .dev/build-bot-legacy.mjs — ห้ามแก้ด้วยมือ (แก้แล้วจะถูกทับ)
-// ต้นฉบับ: AdminApproval.js:1df27a45 AutomateReport.js:312f4e07 BLITZ(gs).js:4ca114ce BridgeData.js:01980a44 Config.js:3eee07aa Edit_test01(gs).js:4c26ddc3 Fetch(gs).js:60e2c69a FrequencyVisit.js:85cc6bb6 ItemStock&Order&Competitor.js:077ae778 Route.js:ce8a38bf StorePicker.js:164b8c41 Triggers.js:df9a5af9 Visit_report.js:e6a4dd12 WebAccess.js:78a88b22 code.js:d4b634f8 gt_dashboard.js:50f9d31d portal(gs).js:9b4fac30 stock_coverage.js:a94435c0 weekly2.js:c083b0b9
+// ต้นฉบับ: Access.js:acb6d474 AdminApproval.js:7287761e AutomateReport.js:312f4e07 BLITZ(gs).js:e20a7153 BridgeData.js:f7a18516 Config.js:3eee07aa Edit_test01(gs).js:4c26ddc3 Fetch(gs).js:60e2c69a FrequencyVisit.js:db696c8f ItemStock&Order&Competitor.js:077ae778 Route.js:4d9b37ee StorePicker.js:7cad8209 Triggers.js:df9a5af9 Visit_report.js:4f7eeeb5 WebAccess.js:6d738535 code.js:83eba7fb gt_dashboard.js:50f9d31d portal(gs).js:9b4fac30 stock_coverage.js:b3c4a39e weekly2.js:fa386f86
 // โมดูลนี้คือ "หน้าที่ของบอท TNK ASSIS เดิม" (A/B) ทั้งหมด: doPost, triggerPushWeeklyToGroup_, triggerPushWeekly2ToGroup_, triggerPushSalesReportToGroup_, triggerPushBlitzReportToGroup_, sendMonthlyCompetitorReport_
 // แก้เพียง 5 อย่างจากต้นฉบับ: doPost→tnkDoPost_ · UrlFetchApp.fetch→tnkFetch_ · เลิกเขียนแท็บ Track · ScriptApp.getService().getUrl()→tnkWebAppUrl_() · Logger→console
 
@@ -20,6 +20,16 @@ function tnkProp_(key, fallback) {
 function tnkWebAppUrl_() { return tnkProp_('TNK_WEBAPP_URL'); }
 
 // ───────── ตัวแปรตั้งค่าระดับบนสุด (จาก b-clone) ─────────
+var TNK_SCOPE_ = null;
+var ACCESS_TABS_ = {
+  'userId': { staff: true },
+  'DataCheckin': { code: 2 }, 'DataStock&Order(Rec)': { code: 2 }, 'DataCompetitor(Rec)': { code: 2 }, 'DataNPD(Rec)': { code: 2 },
+  'RouteGroups': { code: 3 }, 'SalesPlanner': { code: 1 },
+  'CustomerData': { store: 1 }, '20STORE': { store: 1 }, 'CustomerTop5': { store: 2 },
+  'ManagementInsight': { none: true },
+  'DataStock&Order': { open: true }, 'DataCompetitor': { open: true }, 'DashB_Data': { open: true }, 'PORTAL': { open: true }, 'BLITZ MASTER': { open: true }
+};
+var CENTER_TAB_ = 'CenterSales', CENTER_DETAIL_MONTHS_ = 6;
 var ADMIN_LINK_MINUTES = 60;
 const CONFIG_COMPETITOR = {
   SS_ID: tnkProp_('TNK_SS_MAIN'), // ID ไฟล์ Competitor
@@ -38,6 +48,70 @@ var line_endpoint = "https://api.line.me/v2/bot/message/reply";
 var line_push_endpoint = "https://api.line.me/v2/bot/message/push";
 var LINE_BOT_ID = tnkProp_('TNK_LINE_BOT_ID');
 var TARGET_GROUP_ID = tnkProp_('TNK_LINE_GROUP_ID');
+
+// ───────── Access.js ─────────
+
+function accessOf_(row) {
+  var type = String(row[4] || '').trim(), seen = {};
+  var centers = String(row[8] || '').toUpperCase().split(/[,;，\s]+/).filter(function (c) { return c && !seen[c] && (seen[c] = true); });
+  return { company: /^admin$/i.test(type) || (/TNK/i.test(type) && type.indexOf('ศูนย์') < 0) || /RSM/i.test(String(row[10] || '')), centers: centers };
+}
+
+function accessScope_(uid, access) { return access && access.company ? null : { uid: String(uid).trim(), centers: (access && access.centers) || [] }; }
+
+function accessStoreMine_(scope, code) { var p = String(code || '').trim().toUpperCase().split('.'); return p.length > 1 && scope.centers.indexOf(p[0]) >= 0; }
+
+function accessIsStaff_(scope, row) {
+  if (scope.uid && String(row[0]).trim() === scope.uid) return true;
+  var a = accessOf_(row);
+  return !a.company && a.centers.some(function (c) { return scope.centers.indexOf(c) >= 0; });
+}
+
+function tnkOpen_(id) {
+  var ss = SpreadsheetApp.openById(id), scope = TNK_SCOPE_, codes = null;
+  if (!scope) return ss;
+  var staffCodes = function () {
+    if (!codes) { codes = {}; ss.getSheetByName('userId').getDataRange().getValues().slice(1).forEach(function (r) { var c = String(r[1]).trim(); if (c && accessIsStaff_(scope, r)) codes[c] = true; }); }
+    return codes;
+  };
+  return { getSheetByName: function (name) {
+    var rule = Object.prototype.hasOwnProperty.call(ACCESS_TABS_, name) ? ACCESS_TABS_[name] : null, sheet = rule && ss.getSheetByName(name);
+    if (!sheet) return null;
+    var all = null, pick = null;
+    var rows = function (how) {
+      if (!all) {
+        all = sheet.getDataRange().getValues();
+        pick = all.map(function (r, i) {
+          return i === 0 || !!rule.open || (!!rule.staff && accessIsStaff_(scope, r)) ||
+            (rule.code !== undefined && !!staffCodes()[String(r[rule.code]).trim()]) || (rule.store !== undefined && accessStoreMine_(scope, r[rule.store]));
+        });
+      }
+      return (how === 'display' ? sheet.getDataRange().getDisplayValues() : all).filter(function (r, i) { return pick[i]; });
+    };
+    var range = function (r, c, n, w) {
+      var cut = function (how) { var v = rows(how); return r === undefined ? v : v.slice(r - 1, r - 1 + (n || 1)).map(function (x) { return x.slice(c - 1, c - 1 + (w || 1)); }); };
+      return { getValues: function () { return cut(); }, getDisplayValues: function () { return cut('display'); } };
+    };
+    return { getDataRange: function () { return range(); }, getRange: range, getLastRow: function () { return rows().length; }, getLastColumn: function () { return (rows()[0] || []).length; } };
+  } };
+}
+
+function centerSales_(scope) {
+  if (!scope.centers.length) throw new Error('บัญชีของคุณยังไม่ได้ระบุศูนย์ กรุณาแจ้งผู้ดูแลระบบ');
+  var sh = SpreadsheetApp.openById(tnkProp_('TNK_SS_BRIDGE')).getSheetByName(CENTER_TAB_), found = {};
+  if (!sh) throw new Error('ยอดขายของศูนย์ยังไม่พร้อม กรุณาลองใหม่ภายหลัง');
+  sh.getDataRange().getValues().slice(1).forEach(function (r) { var c = String(r[0]).trim().toUpperCase(); if (scope.centers.indexOf(c) >= 0) found[c] = { center: c, updatedAt: String(r[1]), months: JSON.parse(r[2]) }; });
+  return scope.centers.map(function (c) { return found[c] || { center: c, updatedAt: '', months: {} }; });
+}
+
+function centerSalesText_(scope) {
+  var ym = Utilities.formatDate(new Date(), 'GMT+7', 'yyyyMM'), y = Number(ym.slice(0, 4)), mo = Number(ym.slice(4)), prev = mo === 1 ? (y - 1) + '12' : String(y * 100 + mo - 1);
+  var f = function (n) { return Math.round(n || 0).toLocaleString('en-US'); }, label = function (k) { return k.slice(4) + '/' + k.slice(0, 4); };
+  return centerSales_(scope).map(function (d) {
+    var a = d.months[ym] || {}, b = d.months[prev] || {};
+    return '📊 ยอดขายศูนย์ ' + d.center + '\nเดือนนี้ (' + label(ym) + '): ' + f(a.amt) + ' บาท · ' + f(a.shops) + ' ร้าน\nเดือนก่อน (' + label(prev) + '): ' + f(b.amt) + ' บาท · ' + f(b.shops) + ' ร้าน' + (d.updatedAt ? '\n🕒 ข้อมูล ณ ' + d.updatedAt : '\nยังไม่มียอดขายในระบบ');
+  }).join('\n\n');
+}
 
 // ───────── AdminApproval.js ─────────
 
@@ -178,7 +252,7 @@ function getBlitzTrackerData_(selectedMonth, selectedYear) {
     var selYear = selectedYear || String(now.getFullYear());
     var selMonth = selectedMonth || String(now.getMonth() + 1).padStart(2, '0');
 
-    var blitzSs = SpreadsheetApp.openById(BLITZ_SS_ID);
+    var blitzSs = tnkOpen_(BLITZ_SS_ID);
     var masterSheet = blitzSs.getSheetByName("BLITZ MASTER");
     if (!masterSheet) return { status: "error", message: "ไม่พบชีต BLITZ MASTER ในไฟล์ BLITZ PROJECT" };
     
@@ -222,7 +296,7 @@ function getBlitzTrackerData_(selectedMonth, selectedYear) {
 
     // 2. อ่านข้อมูลการเช็คอิน DataCheckin
     var activeFetchSsId = (typeof FETCH_SS_ID !== 'undefined') ? FETCH_SS_ID : ((typeof ssId !== 'undefined') ? ssId : tnkProp_('TNK_SS_MAIN'));
-    var fetchSs = SpreadsheetApp.openById(activeFetchSsId);
+    var fetchSs = tnkOpen_(activeFetchSsId);
     var checkinSheet = fetchSs.getSheetByName("DataCheckin");
     var checkinData = checkinSheet ? checkinSheet.getDataRange().getValues() : [];
 
@@ -314,7 +388,7 @@ function getBlitzTrackerData_(selectedMonth, selectedYear) {
       status: "success",
       selMonth: selMonth,
       selYear: selYear,
-      blitzProjects: blitzProjectsList,
+      blitzProjects: TNK_SCOPE_ ? blitzProjectsList.filter(function (p) { return !!visitsMap[p]; }) : blitzProjectsList,   // พนักงานศูนย์เห็นเฉพาะโครงการที่ทีมตัวเองไป
       visitsMap: visitsMap
     };
 
@@ -883,7 +957,7 @@ function sendRoutePlanButton_(replyToken, name, url, uid) {
 
 function checkPlanStatus_(salesCode, payerCode) {
   try {
-    var ss = SpreadsheetApp.openById(ssId);
+    var ss = tnkOpen_(ssId);
     var plannerSheet = ss.getSheetByName("SalesPlanner");
     var routeGroupSheet = ss.getSheetByName("RouteGroups");
     
@@ -936,7 +1010,7 @@ function checkPlanStatus_(salesCode, payerCode) {
 }
 
 function getPlanSiblings_(salesCode, currentPayerCode) {
-  var ss = SpreadsheetApp.openById(ssId);
+  var ss = tnkOpen_(ssId);
   var plannerSheet = ss.getSheetByName("SalesPlanner");
   var routeSheet = ss.getSheetByName("RouteGroups");
   var custSheet = ss.getSheetByName("CustomerData");
@@ -1096,6 +1170,7 @@ function sendHelpMenu_(replyToken) {
 function tnkDoPost_(e) {
   var ss = SpreadsheetApp.openById(ssId);
   var trackSheet = ss.getSheetByName("Track");
+  TNK_SCOPE_ = null;
   
   try {
     var requestJSON = e.postData.contents;
@@ -1169,6 +1244,7 @@ function tnkDoPost_(e) {
           name: userData[i][2], 
           role: userData[i][4] 
         };
+        TNK_SCOPE_ = accessScope_(userId, accessOf_(userData[i]));   // พนักงานศูนย์: รายงานต่อจากนี้เห็นเฉพาะศูนย์ตัวเอง
         break;
       }
     }
@@ -1182,6 +1258,10 @@ function tnkDoPost_(e) {
       }
       
       try {
+        if (TNK_SCOPE_) {
+          sendLineMessage_(reply_token, centerSalesText_(TNK_SCOPE_) + (TNK_LINK_USER_ ? "\n\nดูรายละเอียด: " + tnkPageUrl_("page=fetch") : ""));
+          return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
+        }
         var salesFlex = getSalesReportFlexPayload_();
         if (salesFlex) {
           sendLineFlexMessage_(reply_token, salesFlex);
@@ -1226,6 +1306,10 @@ function tnkDoPost_(e) {
         return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
       }
 
+      if (TNK_SCOPE_) {
+        sendLineMessage_(reply_token, "🔐 รายงานนี้ใช้ได้เฉพาะพนักงานบริษัทครับ");
+        return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
+      }
       try {
         sendMonthlyCompetitorReport_();
         sendLineMessage_(reply_token, "📊 ระบบกำลังประมวลผลและส่งรายงานสรุปคู่แข่ง (พี่ยุ่น) ให้เรียบร้อยแล้วครับ");
@@ -1409,7 +1493,7 @@ else if (["health", "สุขภาพ", "frequency", "freq"].indexOf(cmd) !== 
 
 // --- CASE 5: ทดสอบ WEEKLY BRIEF (ผ่านกลุ่ม) ---
     else if (["สรุปสัปดาห์", "weekly", "สรุปประจำสัปดาห์"].indexOf(cmd) !== -1) {
-      if (!currentUser && !inGroupChat) {
+      if (!currentUser) {   // ในกลุ่มก็ต้องลงทะเบียน ไม่งั้นไม่รู้ว่าเป็นคนของศูนย์ไหน
         sendLineMessage_(reply_token, "❌ กรุณาลงทะเบียนก่อนครับ");
         return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
       }
@@ -1453,7 +1537,7 @@ else if (["health", "สุขภาพ", "frequency", "freq"].indexOf(cmd) !== 
 
 // --- CASE 6: WEEKLY 2 (Performance All) ---
     else if (["weekly2", "งานรายบุคคล"].indexOf(cmd) !== -1) {
-      if (!currentUser && !inGroupChat) {
+      if (!currentUser) {   // ในกลุ่มก็ต้องลงทะเบียน ไม่งั้นไม่รู้ว่าเป็นคนของศูนย์ไหน
         sendLineMessage_(reply_token, "❌ กรุณาลงทะเบียนก่อนครับ");
         return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
       }
@@ -1503,7 +1587,7 @@ function cleanDbText_(text) {
 }
 
 function findCustomerFuzzy_(inputCode, inputName) {
-  const ss = SpreadsheetApp.openById(ssId);
+  const ss = tnkOpen_(ssId);
   const sheet = ss.getSheetByName("CustomerData");
   const lastRow = sheet.getLastRow();
   
@@ -1912,7 +1996,7 @@ function triggerPushWeeklyToGroup_() {
 }
 
 function getWeeklyTeamStats_() {
-  var ss = SpreadsheetApp.openById(ssId);
+  var ss = tnkOpen_(ssId);
   var now = new Date();
   var nowTime = now.getTime();
   var dayMs = 24 * 60 * 60 * 1000;
@@ -2337,7 +2421,7 @@ function triggerPushBlitzReportToGroup_() {
 }
 
 function getWeekly2Stats_() {
-  var ss = SpreadsheetApp.openById(ssId);
+  var ss = tnkOpen_(ssId);
   var now = new Date();
   var startOfMonthMs = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
   var nowTime = now.getTime();
