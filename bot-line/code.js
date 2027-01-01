@@ -85,6 +85,7 @@ function handlePostback_(event) {
     var i = pair.indexOf('=');
     if (i !== -1) parsed[pair.substring(0, i)] = decodeURIComponent(pair.substring(i + 1).replace(/\+/g, ' '));
   });
+  if (parsed.cmd === 'match') { replyAndLog_(replyToken, lineUserId, '', '[ปุ่ม] ยืนยันเปลี่ยนไอดี', matchConfirm_(lineUserId, parsed.k)); return; }
   if (parsed.cmd !== 'inv' && parsed.cmd !== 'sal') return;
   try {
     if (parsed.cmd === 'inv') {

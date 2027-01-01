@@ -58,7 +58,7 @@ function chatLogGroupName_(groupId, sh) {
   var cache = CacheService.getScriptCache(), key = 'chatgroup_' + groupId, name = cache.get(key) || '';
   if (name) return name;
   try {
-    chatLogHeader_(sh);
+    if (sh) chatLogHeader_(sh);
     var res = UrlFetchApp.fetch('https://api.line.me/v2/bot/group/' + encodeURIComponent(groupId) + '/summary', { headers: { Authorization: 'Bearer ' + PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_ACCESS_TOKEN') }, muteHttpExceptions: true });
     if (res.getResponseCode() === 200) name = JSON.parse(res.getContentText()).groupName || '';
   } catch (err) { console.error('chatLogGroupName_ error: ' + err); }
@@ -81,7 +81,10 @@ function chatLogGroupTalk_(event) {
   var src = (event && event.source) || {}, m = event && event.type === 'message' && event.message;
   if (!m || (src.type !== 'group' && src.type !== 'room') || (m.type === 'text' && /^\s*[\/／]/.test(m.text || ''))) return false;
   if (!/^off$/i.test(String(PropertiesService.getScriptProperties().getProperty('BOT_GROUP_LOG') || '').trim()))
+  {
     logChat_(src.userId || '', '', m.type === 'text' ? m.text : '[' + (CHATLOG_TYPES[m.type] || m.type) + ']' + (m.fileName ? ' ' + m.fileName : ''), '', CHATLOG_TALK);
+    if (src.groupId && typeof matchAuto_ === 'function') matchAuto_(event, chatLogGroupName_(src.groupId, null));   // แจ้งชื่อเพื่อย้ายไอดี (matchusers.gs)
+  }
   return true;
 }
 function chatLogTnkFile_() { var id = typeof tnkProp_ === 'function' ? tnkProp_('TNK_SS_MAIN') : ''; return id ? SpreadsheetApp.openById(id) : null; }
