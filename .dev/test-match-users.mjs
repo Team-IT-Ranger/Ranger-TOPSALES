@@ -46,4 +46,8 @@ t('ปิดสวิตช์ / กลุ่มอื่น = ไม่จั�
 t('คนเดียวกันมีหลายแถวในทะเบียน: เปลี่ยนแถวที่เปิดรายงานอยู่ แถวเดียว', () => {
   const off = reg('OLD0', '10', 'Attapon', 'Narongthip'); off[6] = 'OFF'; const h = mk([], [off, ...users()]); talk(h, U('a'), 'อัฐพล ณรงค์ทิพย์'); const k = /k=([0-9a-f-]{36})/.exec(JSON.stringify(h.push()))[1]; assert.match(press(h, U('9'), k), /✅/); assert.deepEqual(h.us.v.slice(1, 3).map((r) => r[0]), ['OLD0', U('a')]); assert.equal(new Set(h.L['จับคู่ไอดี'].list).size, h.L['จับคู่ไอดี'].list.length);
 });
+t('คนพิมพ์ชื่อค้างไว้เกิน 5 คน: ส่งการ์ดครบทุกคน ครั้งละไม่เกิน 5', () => {
+  const ids = ['1', '2', '3', '4', '5', '6', '7'], names = ['กานดา', 'มานพ', 'วิภา', 'ศรัณย์', 'บุญมี', 'ธงชัย', 'พิมพ์ใจ'], h = mk(ids.slice(0, 6).map((c, i) => [U(c), names[i] + ' ทดสอบ']), [...users(), ...ids.map((c, i) => reg('O' + c, '2' + c, names[i], 'ทดสอบ'))]);
+  talk(h, U('7'), names[6] + ' ทดสอบ'); assert.deepEqual(h.push().map((p) => p.messages.length), [5, 2]); const s = JSON.stringify(h.push()); for (const n of names) assert.ok(s.includes(n), n);
+});
 console.log(pass + ' passed');

@@ -34,12 +34,12 @@ function matchAuto_(event, groupName) {
 
 /** ส่งให้ Admin ทุกคนในทะเบียน · ไอดีของบอทเก่าจะส่งไม่ถึง ไม่เป็นไร */
 function matchNotify_(res, list) {
-  var admins = res.users.filter(function(u) { return matchIsAdmin_(u) && /^U[0-9a-f]{32}$/.test(u.uid); }), messages = list.slice(0, 5).map(function(x) { return matchCard_(res, x); });
-  admins.forEach(function(u) {
-    var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ to: u.uid, messages: messages }),
+  var admins = res.users.filter(function(u) { return matchIsAdmin_(u) && /^U[0-9a-f]{32}$/.test(u.uid); }), messages = list.map(function(x) { return matchCard_(res, x); });
+  admins.forEach(function(u) { for (var i = 0; i < messages.length; i += 5) {   // LINE รับได้ครั้งละ 5 ข้อความ · เดิมตัดคนที่ 6 ทิ้ง
+    var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ to: u.uid, messages: messages.slice(i, i + 5) }),
       headers: { Authorization: 'Bearer ' + PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_ACCESS_TOKEN') } });
     if (r.getResponseCode() !== 200) console.warn('แจ้ง Admin รหัส ' + u.code + ' ไม่ได้ (' + r.getResponseCode() + ')');
-  });
+  } });
 }
 function matchIsAdmin_(u) { return /^admin$/i.test(u.type); }
 function matchRights_(u) { var a = accessOf_(u.raw); return a.company ? 'พนักงานบริษัท เห็นทุกศูนย์' : (a.centers.length ? 'ศูนย์ ' + a.centers.join(', ') : 'ยังไม่ระบุสังกัด เห็นเฉพาะงานตัวเอง'); }
