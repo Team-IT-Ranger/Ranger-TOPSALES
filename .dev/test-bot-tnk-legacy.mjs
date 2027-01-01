@@ -32,7 +32,7 @@ function mk({ props = {}, regUser = true, role = 'Sales', fwd } = {}) {
     MailApp: { sendEmail: (o) => mails.push(o) }, LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
   };
   vm.createContext(ctx);
-  for (const f of ['code.js', 'gateway.gs', 'tnkauth.gs', 'tnklegacy.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['code.js', 'gateway.gs', 'tnkauth.gs', 'chatlog.gs', 'tnklegacy.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   const replies = []; ctx.replyMessage_ = (tok, text) => replies.push({ tok, text }); ctx.replyMessages_ = (tok, m) => replies.push({ tok, m });
   ctx.logChat_ = () => {}; ctx.seenEvent_ = () => false;
   return { ctx, errs, fetches, appended, mails, replies };
@@ -86,9 +86,9 @@ t('id ตอบ User ID ของตัวเองแม้ยังไม่�
 t('แชทกลุ่มไม่มี "/" = ไม่แตะเครื่องยนต์ ไม่ตอบ ไม่ลง Track', () => {
   const h = mk(); assert.equal(h.ctx.gwRoute_(ev('C 1 x', { src: 'group' })), false); assert.equal(lineReplies(h).length, 0); assert.equal(h.appended.length, 0);
 });
-t('แชทกลุ่มมี "/" → ทำงาน + ลง Track ด้วยข้อความที่ตัด "/" แล้ว', () => {
+t('แชทกลุ่มมี "/" → ทำงาน และไม่เขียนแท็บ Track แล้ว', () => {
   const h = mk(); h.ctx.gwRoute_(ev('/ไอดี', { src: 'group' })); assert.ok(lineReplies(h).length >= 1);
-  assert.ok(h.appended.some((a) => a.name === 'Track' && a.r[1] === 'ไอดี'));
+  assert.ok(!h.appended.some((a) => a.name === 'Track'), 'เลิกเขียน Track แล้ว บันทึกที่ chatlog.gs');
 });
 t('คำสั่ง Ranger ไม่ตกมาที่เครื่องยนต์ TNK', () => {
   const h = mk(); for (const c of ['ยอดขายวันนี้', 'ของคงเหลือ', 'ยอดศูนย์', 'สต็อก 10143', 'ช่วยเหลือ']) assert.equal(h.ctx.gwRoute_(ev(c)), false, c);

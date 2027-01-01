@@ -85,7 +85,7 @@ function gwRoute_(event) {
 /** ทำหน้าที่บอท TNK เดิมในโปรเจ็กต์นี้เอง · ล้มเหลว = แจ้งผู้ใช้ในแชทเดี่ยว (ไม่ retry กันคำสั่งรันซ้ำ) */
 function gwRunLocal_(event) {
   var ok = false;
-  try { tnkDoPost_({ postData: { contents: JSON.stringify({ events: [event] }) } }); ok = true; }
+  try { tnkRunLogged_(event); ok = true; }
   catch (err) { console.error('gwRunLocal_ error: ' + (err && err.stack || err)); }
   if (!ok) {
     var inGroup = event.source && (event.source.type === 'group' || event.source.type === 'room');

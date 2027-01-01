@@ -1,7 +1,7 @@
 // ⚠️ ไฟล์นี้สร้างอัตโนมัติจาก b-clone/ ด้วย .dev/build-bot-legacy.mjs — ห้ามแก้ด้วยมือ (แก้แล้วจะถูกทับ)
 // ต้นฉบับ: AdminApproval.js:1df27a45 AutomateReport.js:312f4e07 BLITZ(gs).js:4ca114ce BridgeData.js:01980a44 Config.js:3eee07aa Edit_test01(gs).js:4c26ddc3 Fetch(gs).js:60e2c69a FrequencyVisit.js:85cc6bb6 ItemStock&Order&Competitor.js:077ae778 Route.js:ce8a38bf StorePicker.js:164b8c41 Triggers.js:df9a5af9 Visit_report.js:e6a4dd12 WebAccess.js:78a88b22 code.js:d4b634f8 gt_dashboard.js:50f9d31d portal(gs).js:9b4fac30 stock_coverage.js:a94435c0 weekly2.js:c083b0b9
 // โมดูลนี้คือ "หน้าที่ของบอท TNK ASSIS เดิม" (A/B) ทั้งหมด: doPost, triggerPushWeeklyToGroup_, triggerPushWeekly2ToGroup_, triggerPushSalesReportToGroup_, triggerPushBlitzReportToGroup_, sendMonthlyCompetitorReport_
-// แก้เพียง 3 อย่างจากต้นฉบับ: doPost→tnkDoPost_ · ScriptApp.getService().getUrl()→tnkWebAppUrl_() · Logger→console
+// แก้เพียง 5 อย่างจากต้นฉบับ: doPost→tnkDoPost_ · UrlFetchApp.fetch→tnkFetch_ · เลิกเขียนแท็บ Track · ScriptApp.getService().getUrl()→tnkWebAppUrl_() · Logger→console
 
 // ───────── พื้นฐานของโมดูล (ไม่ได้มาจาก b-clone) ─────────
 var TNK_PROP_ALIASES_ = { TNK_LINE_ACCESS_TOKEN: ['LINE_CHANNEL_ACCESS_TOKEN'] };   // บอทนี้ใช้ token ตัวเดียวกับ Ranger (channel เดียวกัน)
@@ -133,7 +133,7 @@ function sendMonthlyCompetitorReport_() {
   // 4. แปลงเป็นไฟล์ Excel (.xlsx)
   var exportUrl = "https://docs.google.com/spreadsheets/d/" + tempId + "/export?format=xlsx";
   var token = ScriptApp.getOAuthToken();
-  var response = UrlFetchApp.fetch(exportUrl, {
+  var response = tnkFetch_(exportUrl, {
     headers: { 'Authorization': 'Bearer ' + token },
     muteHttpExceptions: true
   });
@@ -810,7 +810,7 @@ function sendHealthButton_(replyToken, healthUrl) {
     }
   };
 
-  UrlFetchApp.fetch(line_endpoint, {
+  tnkFetch_(line_endpoint, {
     'headers': { 'Content-Type': 'application/json;charset=UTF-8', 'Authorization': 'Bearer ' + ACCESS_TOKEN },
     'method': 'post',
     'payload': JSON.stringify({ 
@@ -868,7 +868,7 @@ function sendRoutePlanButton_(replyToken, name, url, uid) {
     }
   };
 
-  UrlFetchApp.fetch(line_endpoint, {
+  tnkFetch_(line_endpoint, {
     'headers': {
       'Content-Type': 'application/json;charset=UTF-8',
       'Authorization': 'Bearer ' + ACCESS_TOKEN,
@@ -1080,7 +1080,7 @@ function sendHelpMenu_(replyToken) {
     }
   };
   
-  UrlFetchApp.fetch(line_endpoint, {
+  tnkFetch_(line_endpoint, {
     'headers': { 'Content-Type': 'application/json;charset=UTF-8', 'Authorization': 'Bearer ' + ACCESS_TOKEN },
     'method': 'post',
     'payload': JSON.stringify({ 
@@ -1125,7 +1125,7 @@ function tnkDoPost_(e) {
 
         // บันทึก Log เข้าชีท Track
     if (trackSheet) {
-      trackSheet.appendRow([userId, userMessage, new Date(), "text"]);
+      /* บันทึกแชทอยู่ที่ chatlog.gs */
     }
 
     
@@ -1342,7 +1342,7 @@ function tnkDoPost_(e) {
         if (sourceType === "group") {
           try {
             var groupUrl = "https://api.line.me/v2/bot/group/" + groupId + "/summary";
-            var response = UrlFetchApp.fetch(groupUrl, {
+            var response = tnkFetch_(groupUrl, {
               "headers": { "Authorization": "Bearer " + ACCESS_TOKEN },
               "muteHttpExceptions": true
             });
@@ -1361,7 +1361,7 @@ function tnkDoPost_(e) {
         }
 
         // 2. แอบจดลงชีต Track (คอลัมน์ E จะเก็บชื่อและ ID ไว้ให้ไปก๊อปปี้ง่ายๆ)
-        trackSheet.appendRow([userId, "GetGroupID", new Date(), "SYSTEM_LOG", logMessage]);
+        /* บันทึกแชทอยู่ที่ chatlog.gs */
       }
       
       // ส่ง 200 OK กลับไปให้ LINE ทันที โดยไม่ใช้ sendLineMessage_ (บอทจะเงียบกริบ)
@@ -1428,7 +1428,7 @@ else if (["health", "สุขภาพ", "frequency", "freq"].indexOf(cmd) !== 
         });
       }
 
-      UrlFetchApp.fetch(line_endpoint, {
+      tnkFetch_(line_endpoint, {
         "headers": { "Content-Type": "application/json", "Authorization": "Bearer " + ACCESS_TOKEN },
         "method": "post",
         "payload": JSON.stringify({ "replyToken": reply_token, "messages": messages }),
@@ -1467,7 +1467,7 @@ else if (["health", "สุขภาพ", "frequency", "freq"].indexOf(cmd) !== 
         messages2.push({ "type": "text", "text": "📌 แอดมิน: ใช้ ID นี้สำหรับ TARGET_GROUP_ID ได้ครับ\n" + groupId2 });
       }
 
-      UrlFetchApp.fetch(line_endpoint, {
+      tnkFetch_(line_endpoint, {
         "headers": { "Content-Type": "application/json", "Authorization": "Bearer " + ACCESS_TOKEN },
         "method": "post",
         "payload": JSON.stringify({ "replyToken": reply_token, "messages": messages2 }),
@@ -1722,7 +1722,7 @@ function sendFlexCheckin_(replyToken, salesName, payer, subPayer, token, planLab
     "body": { "type": "box", "layout": "vertical", "spacing": "md", "contents": bodyContents }
   };
 
-  UrlFetchApp.fetch('https://api.line.me/v2/bot/message/reply', {
+  tnkFetch_('https://api.line.me/v2/bot/message/reply', {
     'headers': { 
       'Content-Type': 'application/json;charset=UTF-8', 
       'Authorization': 'Bearer ' + ACCESS_TOKEN 
@@ -1787,7 +1787,7 @@ function handlePendingRegistration_(replyToken, lineId, code, name, lastname) {
 }
 
 function sendLineMessage_(replyToken, text) {
-  UrlFetchApp.fetch(line_endpoint, {
+  tnkFetch_(line_endpoint, {
     'headers': {
       'Content-Type': 'application/json;charset=UTF-8',
       'Authorization': 'Bearer ' + ACCESS_TOKEN,
@@ -1816,7 +1816,7 @@ function sendAdminLink_(replyToken, url) {
     }
   };
   
-  UrlFetchApp.fetch(line_endpoint, {
+  tnkFetch_(line_endpoint, {
     'headers': { 'Content-Type': 'application/json;charset=UTF-8', 'Authorization': 'Bearer ' + ACCESS_TOKEN },
     'method': 'post',
     'payload': JSON.stringify({ 'replyToken': replyToken, 'messages': [{ 'type': 'flex', 'altText': 'Admin Approval Link', 'contents': flex }] }),
@@ -1870,7 +1870,7 @@ function sendLatestPromotion_(replyToken) {
         }
       };
       
-      UrlFetchApp.fetch(line_endpoint, {
+      tnkFetch_(line_endpoint, {
         'headers': { 'Content-Type': 'application/json;charset=UTF-8', 'Authorization': 'Bearer ' + ACCESS_TOKEN },
         'method': 'post',
         'payload': JSON.stringify({ 
@@ -1903,7 +1903,7 @@ function triggerPushWeeklyToGroup_() {
     "messages": [{ "type": "flex", "altText": "🏆 สรุปผลงานทีมประจำสัปดาห์", "contents": flexContent }]
   };
 
-  UrlFetchApp.fetch(line_push_endpoint, {
+  tnkFetch_(line_push_endpoint, {
     "headers": { "Content-Type": "application/json", "Authorization": "Bearer " + ACCESS_TOKEN },
     "method": "post",
     "payload": JSON.stringify(payload),
@@ -2180,7 +2180,7 @@ var flex = {
       ]
     }
   };
-  UrlFetchApp.fetch(line_endpoint, {
+  tnkFetch_(line_endpoint, {
     'headers': { 'Content-Type': 'application/json;charset=UTF-8', 'Authorization': 'Bearer ' + ACCESS_TOKEN },
     'method': 'post',
     'payload': JSON.stringify({ 'replyToken': replyToken, 'messages': [{ 'type': 'flex', 'altText': 'รายละเอียดพื้นที่ของคุณ', 'contents': flex }] }),
@@ -2193,7 +2193,7 @@ function sendLineFlexMessage_(replyToken, messageData) {
 
   if (typeof Logger !== 'undefined') console.log("📤 [sendLineFlexMessage] กำลังส่ง Payload ไปที่ LINE...");
 
-  var res = UrlFetchApp.fetch(line_endpoint, {
+  var res = tnkFetch_(line_endpoint, {
     'headers': {
       'Content-Type': 'application/json;charset=UTF-8',
       'Authorization': 'Bearer ' + ACCESS_TOKEN,
@@ -2232,7 +2232,7 @@ function triggerPushWeekly2ToGroup_() {
     "messages": [{ "type": "flex", "altText": "📊 อัปเดตผลงานรายบุคคล (MTD)", "contents": flexContent }]
   };
 
-  UrlFetchApp.fetch(line_push_endpoint, {
+  tnkFetch_(line_push_endpoint, {
     "headers": { "Content-Type": "application/json", "Authorization": "Bearer " + ACCESS_TOKEN },
     "method": "post",
     "payload": JSON.stringify(payload),
@@ -2262,7 +2262,7 @@ function triggerPushSalesReportToGroup_() {
       "messages": [salesFlex]
     };
 
-    var response = UrlFetchApp.fetch(line_push_endpoint, {
+    var response = tnkFetch_(line_push_endpoint, {
       "headers": { 
         "Content-Type": "application/json;charset=UTF-8", 
         "Authorization": "Bearer " + ACCESS_TOKEN 
@@ -2310,7 +2310,7 @@ function triggerPushBlitzReportToGroup_() {
       "messages": [blitzFlex]
     };
 
-    var response = UrlFetchApp.fetch(line_push_endpoint, {
+    var response = tnkFetch_(line_push_endpoint, {
       "headers": { 
         "Content-Type": "application/json;charset=UTF-8", 
         "Authorization": "Bearer " + ACCESS_TOKEN 

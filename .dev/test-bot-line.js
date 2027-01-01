@@ -3,7 +3,7 @@
 // ครอบทั้งคำสั่งเดิม (ยอดขาย/สต็อก/ยอดค้างชำระ/สถานะบิล) และ "ของคงเหลือ" ที่ย้ายมาจาก backend 21 ต.ค. 2026
 const fs = require('fs'), path = require('path'), vm = require('vm');
 // โหลดครบทุกไฟล์เหมือน Apps Script จริง (scope เดียวกัน) — code.js เรียก gwRoute_/gwScope_ จากไฟล์อื่น
-const SRC_FILES = ['code.js', 'gateway.gs', 'tnkauth.gs', 'tnklegacy.gs'];
+const SRC_FILES = ['code.js', 'gateway.gs', 'tnkauth.gs', 'chatlog.gs', 'tnklegacy.gs'];
 
 const PROD = 'file-prod', UAT = 'file-uat';
 // ไฟล์ Sheet ของตัวแทน (sheet_file_id ในตาราง tenants ของ prod)

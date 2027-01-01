@@ -8,7 +8,7 @@
  *   เป็นหลักเสมอ** ข้อยกเว้นเดียวคือตอนลงทะเบียนผู้ใช้ (`ensureLiffUser_`) ซึ่งเช็ค/เพิ่มแถวให้ **ทั้ง prod
  *   และ uat แยกอิสระต่อกัน** (มีในไฟล์ไหนอยู่แล้วก็ข้ามไฟล์นั้น ไม่ทับ) กันบัญชีไม่ตรงกันระหว่างสองฐาน
  *
- * ★ Log การสนทนา (`logChat_`) เขียนลงแท็บ `chatlog` ใน **UAT เท่านั้น** (ไม่ใช่ prod) — สร้างแท็บให้เองถ้ายังไม่มี
+ * ★ Log การสนทนา (`logChat_`) อยู่ที่ chatlog.gs — รวมทั้งสองระบบไว้ไฟล์เดียว (BOT_CHATLOG_FILEID) · ยังไม่ตั้งค่า = แท็บ `chatlog` ของ UAT แบบเดิม
  *
  * ★ คนเพิ่มเพื่อนตอน webhook ยังใช้งานไม่ได้ (เช่นช่วงที่ deployment settings ยังผิด) จะไม่มีแถวใน liff_users เลย
  *   เพราะ LINE ไม่ส่ง follow event ซ้ำให้ถ้าเช็คแล้วว่าเป็นเพื่อนอยู่แล้ว (ต้อง unfriend แล้วเพิ่มใหม่ถึงจะยิงอีกรอบ)
@@ -51,6 +51,7 @@ function doPost(e) {
 function handleLineEvent_(event) {
   // LINE ส่ง webhook เดิมซ้ำเมื่อไม่ได้ 200 ทันเวลา (เช่นตอบช้าเพราะเปิดชีตหลายไฟล์) — กันตอบสองรอบ
   if (seenEvent_(event && event.webhookEventId)) return;
+  chatSource_ = (event && event.source) || null;
   if (gwRoute_(event)) return;   // คำสั่งของ TNK → ส่งต่อ (ดู gateway.gs) · ไม่ได้ตั้ง TNK_FORWARD_URL = ข้ามไปทำงานเดิม
   if (event.type === 'follow') return handleFollow_(event);
   if (event.type === 'message' && event.message && event.message.type === 'text') return handleMessage_(event);
@@ -215,9 +216,7 @@ function replyAndLog_(replyToken, lineUserId, displayName, userMessage, response
   var messages = typeof response === 'string' ? [{ type: 'text', text: String(response).substring(0, 5000) }] : response;
   replyMessages_(replyToken, messages);
   // chatlog เก็บเป็นข้อความอ่านได้เสมอ — Flex เก็บ altText (ตัว JSON ยาวและอ่านไม่รู้เรื่องในชีต)
-  logChat_(lineUserId, displayName, userMessage, messages.map(function(m) {
-    return m.type === 'text' ? m.text : ('[' + m.type + '] ' + (m.altText || ''));
-  }).join('\n'));
+  logChat_(lineUserId, displayName, userMessage, chatLogMessages_(messages));
 }
 
 /** การ์ด Flex แสดง User ID (แชทเดี่ยว) / Group ID / Room ID (แชทกลุ่ม) + ข้อความล้วนที่มีแต่ ID ให้กดค้างคัดลอก
@@ -1706,26 +1705,7 @@ function tenantFileId_(tenantId) {
 }
 function tenantSheet_(tenantId, sheetName) { return sheetByName_(tenantFileId_(tenantId), sheetName); }
 
-// ── บันทึกประวัติการสนทนา — เขียนลง UAT เท่านั้นโดยตั้งใจ (ไม่ใช่ prod) ──
-// สร้างแท็บ chatlog เองถ้ายังไม่มี (เพิ่งเพิ่มฟีเจอร์นี้ ไฟล์ UAT เดิมยังไม่มีแท็บนี้แน่ๆ)
-function chatLogSheet_() {
-  var ss = SpreadsheetApp.openById(uatFileId_());
-  var sh = ss.getSheetByName('chatlog');
-  if (!sh) {
-    sh = ss.insertSheet('chatlog');
-    sh.appendRow(['timestamp', 'line_user_id', 'line_display_name', 'user_message', 'response_message']);
-  }
-  return sh;
-}
-
-// log ต้องไม่มีวันทำให้บอทตอบผู้ใช้ไม่ได้ — พังก็แค่ log ครั้งนั้นหาย ไม่ throw ต่อ
-function logChat_(lineUserId, displayName, userMessage, responseMessage) {
-  try {
-    chatLogSheet_().appendRow([new Date(), lineUserId, displayName || '', userMessage, responseMessage]);
-  } catch (err) {
-    console.error('logChat_ error: ' + err);
-  }
-}
+// บันทึกประวัติการสนทนา (logChat_) อยู่ที่ chatlog.gs
 
 // ── LINE Messaging API ──
 function replyMessage_(replyToken, text) {

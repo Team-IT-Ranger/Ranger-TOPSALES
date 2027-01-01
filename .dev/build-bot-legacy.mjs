@@ -62,6 +62,8 @@ const re = (n) => new RegExp('(?<![\\w$.])' + n.replace(/\$/g, '\\$') + '(?![\\w
 function transform(s) {
   return s.replace(/\bfunction\s+doPost\s*\(/, 'function tnkDoPost_(')
     .replace(/ScriptApp\.getService\(\)\.getUrl\(\)/g, 'tnkWebAppUrl_()')
+    .replace(/\bUrlFetchApp\.fetch\s*\(/g, 'tnkFetch_(')                       // จดคำตอบลง log แชท (bot-line/chatlog.gs)
+    .replace(/trackSheet\.appendRow\([^\n]*\);/g, '/* บันทึกแชทอยู่ที่ chatlog.gs */')
     .replace(/\bLogger\.(log|warn|error|info)\s*\(/g, 'console.$1(');
 }
 
@@ -107,14 +109,14 @@ export function build() {
   let out = '// ⚠️ ไฟล์นี้สร้างอัตโนมัติจาก b-clone/ ด้วย .dev/build-bot-legacy.mjs — ห้ามแก้ด้วยมือ (แก้แล้วจะถูกทับ)\n' +
     '// ต้นฉบับ: ' + shas.join(' ') + '\n' +
     '// โมดูลนี้คือ "หน้าที่ของบอท TNK ASSIS เดิม" (A/B) ทั้งหมด: ' + ENTRIES.join(', ') + '\n' +
-    '// แก้เพียง 3 อย่างจากต้นฉบับ: doPost→tnkDoPost_ · ScriptApp.getService().getUrl()→tnkWebAppUrl_() · Logger→console\n' + PRELUDE +
+    '// แก้เพียง 5 อย่างจากต้นฉบับ: doPost→tnkDoPost_ · UrlFetchApp.fetch→tnkFetch_ · เลิกเขียนแท็บ Track · ScriptApp.getService().getUrl()→tnkWebAppUrl_() · Logger→console\n' + PRELUDE +
     '\n// ───────── ตัวแปรตั้งค่าระดับบนสุด (จาก b-clone) ─────────\n' + chosenVars.map((v) => transform(v.text)).join('\n') + '\n';
   let lastFile = '';
   for (const f of chosenFns) { if (f.file !== lastFile) { out += '\n// ───────── ' + f.file + ' ─────────\n'; lastFile = f.file; } out += '\n' + transform(f.text) + '\n'; }
   out = out.replace(/\n/g, '\r\n');
   // ตรวจ: ไวยากรณ์ถูก · ไม่มีการเรียกฟังก์ชันที่ไม่ได้นิยามไว้ (เช่นฟังก์ชันของ B ที่ตกหล่น)
   try { new vm.Script(out, { filename: 'tnklegacy.gs' }); } catch (e) { fs.mkdirSync(path.dirname(OUT), { recursive: true }); fs.writeFileSync(OUT + '.bad', out); throw e; }
-  const defined = new Set([...chosenFns.map((f) => f.name === 'doPost' ? 'tnkDoPost_' : f.name), 'tnkProp_', 'tnkWebAppUrl_']);
+  const defined = new Set([...chosenFns.map((f) => f.name === 'doPost' ? 'tnkDoPost_' : f.name), 'tnkProp_', 'tnkWebAppUrl_', 'tnkFetch_']);
   for (const nm of out.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)) defined.add(nm[1]);   // ฟังก์ชันซ้อนในฟังก์ชัน
   const m = mask(out); const unresolved = new Set(); const callRe = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g; let mm;
   while ((mm = callRe.exec(out))) { if (m[mm.index]) continue; const n = mm[1]; if (!defined.has(n) && !JS_GLOBAL_CALLS.has(n) && !/function\s*$/.test(out.slice(Math.max(0, mm.index - 12), mm.index))) unresolved.add(n); }

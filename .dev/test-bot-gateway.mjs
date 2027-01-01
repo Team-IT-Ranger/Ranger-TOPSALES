@@ -17,7 +17,7 @@ function mk({ props = { TNK_FORWARD_URL: FWD, LINE_CHANNEL_ACCESS_TOKEN: 'tok' }
   };
   calls.sheetReads = 0;
   vm.createContext(ctx);
-  for (const f of ['code.js', 'gateway.gs', 'tnkauth.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
+  for (const f of ['code.js', 'gateway.gs', 'tnkauth.gs', 'chatlog.gs']) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   // แทนที่ส่วนที่แตะชีต/LINE ด้วยของจำลอง
   ctx.prodSheet_ = () => 'SHEET'; ctx.findLiffUser_ = (_s, uid) => rangerUsers[uid] || null;
   ctx.botAdminUser_ = (uid) => admins[uid] || null;
