@@ -31,7 +31,12 @@ t('แจ้ง LINE ไม่ได้ ไม่ล้มการอนุม�
 t('หน้าเว็บไม่มีรหัสผ่าน และไม่ต่อชื่อเป็น HTML', () => { const p = fs.readFileSync(path.join(SRC, 'admin_approval.html'), 'utf8'); assert.ok(!/ADMIN_CODE|password|innerHTML/i.test(p)); for (const m of p.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]); });
 t('สังกัด: ต้องเลือก · พนักงานศูนย์ต้องเป็นศูนย์ที่มีจริง · รหัสพนักงานซ้ำไม่ได้', () => {
   const h = mk(), k = h.tok(); assert.deepEqual(Array.from(h.ctx.getPendingList(k).centers), ['BDC', 'NIM', 'TRI']);
-  for (const d of [{ type: '' }, { type: 'x' }, { type: 'center' }, { type: 'center', center: 'ZZZ' }, { type: 'center', center: 'TNKI' }, { code: 'S1' }]) assert.throws(() => h.ctx.approveFromWeb(k, { ...ok, ...d })); assert.equal(h.tabs.userId.length, 3);
+  for (const d of [{ type: '' }, { type: 'x' }, { type: 'center' }, { type: 'center', center: 'ZZZ' }, { type: 'center', center: 'TNKI' }]) assert.throws(() => h.ctx.approveFromWeb(k, { ...ok, ...d })); assert.equal(h.tabs.userId.length, 3);
   h.ctx.approveFromWeb(k, { ...ok, type: 'center', center: 'bdc' }); const r = h.tabs.userId.at(-1); assert.deepEqual([r[4], r[8]], ['Sales ศูนย์', 'BDC']); assert.deepEqual(JSON.parse(JSON.stringify(h.ctx.accessOf_(r))), { company: false, centers: ['BDC'] });
+});
+t('รหัสเดิม ไอดีใหม่: ต้องยืนยันก่อน · แทนไอดีในแถวเดิม ค่าอื่นอยู่ครบ · แอดมินและรหัสซ้ำหลายแถวเปลี่ยนทางนี้ไม่ได้', () => {
+  const h = mk(), k = h.tok(); h.tabs.userId = [['h'], ['UA', 'A1', 'แอดมิน', '', 'Admin'], ['OLD1', '101', 'เดิม', 'สกุล', 'Sales', 'd', 'ON', 'R2', 'BDC,TRI', 'x', ''], ['D1', '9', 'a', '', 'Sales'], ['D2', '9', 'b', '', 'Sales']];
+  const r = h.ctx.approveFromWeb(k, ok); assert.deepEqual([r.needReplace, r.oldName], [true, 'เดิม สกุล']); assert.equal(h.tabs.userId[2][0], 'OLD1'); assert.equal(h.tabs.RegisterPending[1][4], 'Pending'); assert.equal(h.pushes.length, 0);
+  for (const c of ['A1', '9']) assert.throws(() => h.ctx.approveFromWeb(k, { ...ok, code: c, replace: true })); h.ctx.approveFromWeb(k, { ...ok, replace: true }); assert.deepEqual([...h.tabs.userId[2]], ['U1', '101', 'เดิม', 'สกุล', 'Sales TNK', 'd', 'ON', 'R2', 'BDC,TRI', 'x', '']); assert.equal(h.tabs.userId.length, 5); assert.equal(h.tabs.RegisterPending[1][4], 'Approved'); assert.equal(h.pushes[0][0], 'U1');
 });
 console.log(pass + ' passed');
