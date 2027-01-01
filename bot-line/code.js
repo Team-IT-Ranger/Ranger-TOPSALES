@@ -308,6 +308,7 @@ function helpText_() {
 // รวมทุก tenant_id ของวันนี้ — ไม่เปิดไฟล์ตัวแทนทีละไฟล์ (หลักเดียวกับแดชบอร์ดหลัก กันช้า)
 function answerTodaySales_(scope) {
   var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+  if (scope && scope.own) return 'ยอดรวมของศูนย์ดูได้เฉพาะผู้ดูแลครับ — ดูยอดของตัวเองได้ในแอปขาย Ranger TOPSALES หน้าแรก';
   if (scope && !scope.all && !scope.tenantIds.length) return gwNoCenterMsg_(scope);
   var rows = sheetObjects_(prodSheet_('sales_daily')).filter(function(r) {
     return String(r.sale_date) === today && gwTenantAllowed_(scope, r.tenant_id);   // ศูนย์ที่ไม่มีสิทธิ์ไม่นับรวม

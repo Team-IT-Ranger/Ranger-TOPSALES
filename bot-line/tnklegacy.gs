@@ -1,5 +1,5 @@
 // ⚠️ ไฟล์นี้สร้างอัตโนมัติจาก b-clone/ ด้วย .dev/build-bot-legacy.mjs — ห้ามแก้ด้วยมือ (แก้แล้วจะถูกทับ)
-// ต้นฉบับ: Access.js:62cbc2bb AdminApproval.js:4a2c30d7 AutomateReport.js:312f4e07 BLITZ(gs).js:e20a7153 BridgeData.js:f7a18516 Config.js:3eee07aa Edit_test01(gs).js:4c26ddc3 Fetch(gs).js:60e2c69a FrequencyVisit.js:db696c8f ItemStock&Order&Competitor.js:077ae778 Route.js:4d9b37ee StorePicker.js:7cad8209 Triggers.js:df9a5af9 Visit_report.js:4f7eeeb5 WebAccess.js:6d738535 code.js:83eba7fb gt_dashboard.js:50f9d31d portal(gs).js:9b4fac30 stock_coverage.js:b3c4a39e weekly2.js:fa386f86
+// ต้นฉบับ: Access.js:bc1ab0a0 AdminApproval.js:4a2c30d7 AutomateReport.js:312f4e07 BLITZ(gs).js:e20a7153 BridgeData.js:9e9410cc Config.js:3eee07aa Edit_test01(gs).js:4c26ddc3 Fetch(gs).js:60e2c69a FrequencyVisit.js:db696c8f ItemStock&Order&Competitor.js:077ae778 Route.js:4d9b37ee StorePicker.js:6a0faa73 Triggers.js:df9a5af9 Visit_report.js:4f7eeeb5 WebAccess.js:988c54c5 code.js:7de86c09 gt_dashboard.js:50f9d31d portal(gs).js:9b4fac30 stock_coverage.js:b3c4a39e weekly2.js:fa386f86
 // โมดูลนี้คือ "หน้าที่ของบอท TNK ASSIS เดิม" (A/B) ทั้งหมด: doPost, triggerPushWeeklyToGroup_, triggerPushWeekly2ToGroup_, triggerPushSalesReportToGroup_, triggerPushBlitzReportToGroup_, sendMonthlyCompetitorReport_
 // แก้เพียง 5 อย่างจากต้นฉบับ: doPost→tnkDoPost_ · UrlFetchApp.fetch→tnkFetch_ · เลิกเขียนแท็บ Track · ScriptApp.getService().getUrl()→tnkWebAppUrl_() · Logger→console
 
@@ -25,11 +25,11 @@ var ACCESS_TABS_ = {
   'userId': { staff: true },
   'DataCheckin': { code: 2 }, 'DataStock&Order(Rec)': { code: 2 }, 'DataCompetitor(Rec)': { code: 2 }, 'DataNPD(Rec)': { code: 2 },
   'RouteGroups': { code: 3 }, 'SalesPlanner': { code: 1 },
-  'CustomerData': { store: 1 }, '20STORE': { store: 1 }, 'CustomerTop5': { store: 2 },
+  'CustomerData': { store: 1 }, '20STORE': { store: 1 },
   'ManagementInsight': { none: true },
   'DataStock&Order': { open: true }, 'DataCompetitor': { open: true }, 'DashB_Data': { open: true }, 'PORTAL': { open: true }, 'BLITZ MASTER': { open: true }
 };
-var CENTER_TAB_ = 'CenterSales', CENTER_DETAIL_MONTHS_ = 6;
+var SCOPE_TAB_ = 'SalesScope', SCOPE_DETAIL_MONTHS_ = 6;
 var ADMIN_LINK_MINUTES = 60;
 const CONFIG_COMPETITOR = {
   SS_ID: tnkProp_('TNK_SS_MAIN'), // ID ไฟล์ Competitor
@@ -52,21 +52,26 @@ var TARGET_GROUP_ID = tnkProp_('TNK_LINE_GROUP_ID');
 // ───────── Access.js ─────────
 
 function accessOf_(row) {
-  var type = String(row[4] || '').trim(), seen = {};
+  var type = String(row[4] || '').trim(), code = String(row[1] || '').trim(), seen = {};
   var centers = String(row[8] || '').toUpperCase().split(/[,;，\s]+/).filter(function (c) { return c && !seen[c] && (seen[c] = true); });
-  var own = /ศูนย์|DIS/i.test(type) && /^([A-Z0-9]{2,6})\.\S/.exec(String(row[1] || '').trim().toUpperCase());
+  var own = /ศูนย์|DIS/i.test(type) && /^([A-Z0-9]{2,6})\.\S/.exec(code.toUpperCase());
   if (!centers.length && own) centers = [own[1]];
-  return { company: /^admin$/i.test(type) || (/TNK/i.test(type) && type.indexOf('ศูนย์') < 0) || /RSM/i.test(String(row[10] || '')), centers: centers };
+  var all = /^admin$/i.test(type) || /RSM/i.test(String(row[10] || ''));
+  return { all: all, company: all || (/TNK/i.test(type) && type.indexOf('ศูนย์') < 0), centers: centers, code: code, first: String(row[2] || '').trim().split(/\s+/)[0],
+    d365: String(row[9] || '').split(/[,;]/).map(function (x) { return x.trim(); }).filter(String) };
 }
 
-function accessScope_(uid, access) { return access && access.company ? null : { uid: String(uid).trim(), centers: (access && access.centers) || [] }; }
+function accessScope_(uid, access) {
+  if (access && access.all) return null;
+  var a = access || {}; return { uid: String(uid).trim(), company: !!a.company, centers: a.centers || [], code: a.code || '', first: a.first || '', d365: a.d365 || [] };
+}
 
-function accessStoreMine_(scope, code) { var p = String(code || '').trim().toUpperCase().split('.'); return p.length > 1 && scope.centers.indexOf(p[0]) >= 0; }
+function accessStoreMine_(scope, code) { var p = String(code || '').trim().toUpperCase().split('.'); return scope.company || (p.length > 1 && scope.centers.indexOf(p[0]) >= 0); }
 
 function accessIsStaff_(scope, row) {
   if (scope.uid && String(row[0]).trim() === scope.uid) return true;
   var a = accessOf_(row);
-  return !a.company && a.centers.some(function (c) { return scope.centers.indexOf(c) >= 0; });
+  return scope.company && !a.company && a.centers.some(function (c) { return scope.centers.indexOf(c) >= 0; });
 }
 
 function tnkOpen_(id) {
@@ -98,21 +103,38 @@ function tnkOpen_(id) {
   } };
 }
 
-function centerSales_(scope) {
-  if (!scope.centers.length) throw new Error('บัญชีของคุณยังไม่ได้ระบุศูนย์ กรุณาแจ้งผู้ดูแลระบบ');
-  var sh = SpreadsheetApp.openById(tnkProp_('TNK_SS_BRIDGE')).getSheetByName(CENTER_TAB_), found = {};
-  if (!sh) throw new Error('ยอดขายของศูนย์ยังไม่พร้อม กรุณาลองใหม่ภายหลัง');
-  sh.getDataRange().getValues().slice(1).forEach(function (r) { var c = String(r[0]).trim().toUpperCase(); if (scope.centers.indexOf(c) >= 0) found[c] = { center: c, updatedAt: String(r[1]), months: JSON.parse(r[2]) }; });
-  return scope.centers.map(function (c) { return found[c] || { center: c, updatedAt: '', months: {} }; });
+function scopeTable_() {
+  var sh = SpreadsheetApp.openById(tnkProp_('TNK_SS_BRIDGE')).getSheetByName(SCOPE_TAB_);
+  if (!sh) throw new Error('ยอดขายรายคนยังไม่พร้อม กรุณาลองใหม่ภายหลัง');
+  return sh.getDataRange().getValues().slice(1).filter(function (r) { return r[0]; }).map(function (r) { return { key: String(r[0]), name: String(r[1]), area: String(r[2]), updatedAt: String(r[3]), json: String(r[4]) }; });
 }
 
-function centerSalesText_(scope) {
+function scopeIsMine_(a, t) {
+  if (t.key.charAt(0) !== 'E') return false;
+  var k = t.key.slice(2).toUpperCase().split('|'), id = k[0], name = k[1] || '', ids = a.d365.concat(a.code);
+  if (a.company ? t.area !== 'TNKI' : a.centers.indexOf(t.area) < 0) return false;
+  if (ids.some(function (x) { x = String(x || '').toUpperCase().replace(/\s+/g, ' '); return x && (x === id || x === name); })) return true;
+  return a.company && !a.d365.length && /^[A-Za-z]{3,}$/.test(a.first) && name.split(/\s+/)[0] === a.first.toUpperCase();
+}
+
+function mySales_(scope) {
+  var table = scopeTable_(), mine = table.filter(function (t) { return scopeIsMine_(scope, t); }), months = {};
+  mine.forEach(function (t, i) { var m = JSON.parse(t.json); if (!i) { months = m; return; } Object.keys(m).forEach(function (ym) { var a = months[ym], b = m[ym]; if (!a) { months[ym] = b; return; } ['amt', 'qty', 'tgt', 'shops'].forEach(function (k) { if (b[k]) a[k] = (a[k] || 0) + b[k]; });
+    ['topShops', 'topItems'].forEach(function (k) { if (b[k]) a[k] = (a[k] || []).concat(b[k]).sort(function (x, y) { return y[1] - x[1]; }).slice(0, 20); }); }); });
+  var out = [{ title: 'ยอดขายของฉัน', center: '', updatedAt: mine.length ? mine[0].updatedAt : '', months: months, found: mine.length > 0 }];
+  if (scope.company) scope.centers.forEach(function (c) { var t = table.filter(function (x) { return x.key === 'C:' + c; })[0]; out.push({ title: 'ศูนย์ ' + c, center: c, updatedAt: t ? t.updatedAt : '', months: t ? JSON.parse(t.json) : {}, found: !!t }); });
+  return out;
+}
+
+function mySalesText_(scope) {
   var ym = Utilities.formatDate(new Date(), 'GMT+7', 'yyyyMM'), y = Number(ym.slice(0, 4)), mo = Number(ym.slice(4)), prev = mo === 1 ? (y - 1) + '12' : String(y * 100 + mo - 1);
-  var f = function (n) { return Math.round(n || 0).toLocaleString('en-US'); }, label = function (k) { return k.slice(4) + '/' + k.slice(0, 4); };
-  return centerSales_(scope).map(function (d) {
-    var a = d.months[ym] || {}, b = d.months[prev] || {};
-    return '📊 ยอดขายศูนย์ ' + d.center + '\nเดือนนี้ (' + label(ym) + '): ' + f(a.amt) + ' บาท · ' + f(a.shops) + ' ร้าน\nเดือนก่อน (' + label(prev) + '): ' + f(b.amt) + ' บาท · ' + f(b.shops) + ' ร้าน' + (d.updatedAt ? '\n🕒 ข้อมูล ณ ' + d.updatedAt : '\nยังไม่มียอดขายในระบบ');
-  }).join('\n\n');
+  var f = function (n) { return Math.round(n || 0).toLocaleString('en-US'); }, label = function (k) { return k.slice(4) + '/' + k.slice(0, 4); }, at = '';
+  var line = function (t, k, m) { m = m || {}; return t + ' (' + label(k) + '): ' + f(m.amt) + ' บาท' + (m.tgt ? ' · เป้า ' + f(m.tgt) + ' (' + Math.round(m.amt / m.tgt * 100) + '%)' : ''); };
+  return mySales_(scope).map(function (d) {
+    at = at || d.updatedAt;
+    if (!d.found) return '📊 ' + d.title + '\n' + (d.center ? 'ยังไม่มียอดขายในระบบ' : 'ยังไม่พบยอดขายที่ผูกกับรหัส ' + (scope.code || '-') + ' กรุณาแจ้งผู้ดูแลระบบ');
+    return '📊 ' + d.title + '\n' + line('เดือนนี้', ym, d.months[ym]) + '\n' + line('เดือนก่อน', prev, d.months[prev]);
+  }).join('\n\n') + (at ? '\n\n🕒 ข้อมูล ณ ' + at : '');
 }
 
 // ───────── AdminApproval.js ─────────
@@ -1246,7 +1268,7 @@ function tnkDoPost_(e) {
           name: userData[i][2], 
           role: userData[i][4] 
         };
-        TNK_SCOPE_ = accessScope_(userId, accessOf_(userData[i]));   // พนักงานศูนย์: รายงานต่อจากนี้เห็นเฉพาะศูนย์ตัวเอง
+        TNK_SCOPE_ = accessScope_(userId, accessOf_(userData[i]));   // รายงานต่อจากนี้เห็นเท่าที่คนนี้มีสิทธิ์ (Access.js)
         break;
       }
     }
@@ -1261,7 +1283,7 @@ function tnkDoPost_(e) {
       
       try {
         if (TNK_SCOPE_) {
-          sendLineMessage_(reply_token, centerSalesText_(TNK_SCOPE_) + (TNK_LINK_USER_ ? "\n\nดูรายละเอียด: " + tnkPageUrl_("page=fetch") : ""));
+          sendLineMessage_(reply_token, mySalesText_(TNK_SCOPE_) + (TNK_LINK_USER_ ? "\n\nดูรายละเอียด: " + tnkPageUrl_("page=fetch") : ""));
           return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
         }
         var salesFlex = getSalesReportFlexPayload_();
@@ -1309,7 +1331,7 @@ function tnkDoPost_(e) {
       }
 
       if (TNK_SCOPE_) {
-        sendLineMessage_(reply_token, "🔐 รายงานนี้ใช้ได้เฉพาะพนักงานบริษัทครับ");
+        sendLineMessage_(reply_token, "🔐 รายงานนี้ใช้ได้เฉพาะผู้ดูแลระบบครับ");
         return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
       }
       try {

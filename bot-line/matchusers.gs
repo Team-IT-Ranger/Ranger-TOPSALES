@@ -55,7 +55,7 @@ function matchNotify_(res, list) {
   return reached;
 }
 function matchIsAdmin_(u) { return /^admin$/i.test(u.type); }
-function matchRights_(u) { var a = accessOf_(u.raw); return a.company ? 'พนักงานบริษัท เห็นทุกศูนย์' : (a.centers.length ? 'ศูนย์ ' + a.centers.join(', ') : 'ยังไม่ระบุสังกัด เห็นเฉพาะงานตัวเอง'); }
+function matchRights_(u) { var a = accessOf_(u.raw); return a.all ? 'ผู้ดูแล เห็นทั้งหมด' : a.company ? 'บริษัท เห็นของตัวเอง' + (a.centers.length ? ' + ศูนย์ ' + a.centers.join(', ') : '') : (a.centers.length ? 'ศูนย์ ' + a.centers.join(', ') + ' เห็นเฉพาะของตัวเอง' : 'ยังไม่ระบุสังกัด เห็นเฉพาะงานตัวเอง'); }
 function matchCard_(res, x) {
   var line = function(k, v) { return { type: 'box', layout: 'baseline', spacing: 'sm', contents: [{ type: 'text', text: k, size: 'sm', color: '#666666', flex: 3 }, { type: 'text', text: String(v || '-'), size: 'sm', color: '#111111', flex: 7, wrap: true }] }; };
   var u = res.users.filter(function(k) { return k.label === x.label; })[0], canPress = !!u && x.single && !matchIsAdmin_(u);

@@ -32,7 +32,7 @@ t('หน้าเว็บไม่มีรหัสผ่าน และไ�
 t('สังกัด: ต้องเลือก · พนักงานศูนย์ต้องเป็นศูนย์ที่มีจริง · รหัสพนักงานซ้ำไม่ได้', () => {
   const h = mk(), k = h.tok(); assert.deepEqual(Array.from(h.ctx.getPendingList(k).centers), ['BDC', 'NIM', 'TRI']);
   for (const d of [{ type: '' }, { type: 'x' }, { type: 'center' }, { type: 'center', center: 'ZZZ' }, { type: 'center', center: 'TNKI' }]) assert.throws(() => h.ctx.approveFromWeb(k, { ...ok, ...d })); assert.equal(h.tabs.userId.length, 3);
-  h.ctx.approveFromWeb(k, { ...ok, type: 'center', center: 'bdc' }); const r = h.tabs.userId.at(-1); assert.deepEqual([r[4], r[8]], ['Sales ศูนย์', 'BDC']); assert.deepEqual(JSON.parse(JSON.stringify(h.ctx.accessOf_(r))), { company: false, centers: ['BDC'] });
+  h.ctx.approveFromWeb(k, { ...ok, type: 'center', center: 'bdc' }); const r = h.tabs.userId.at(-1); assert.deepEqual([r[4], r[8]], ['Sales ศูนย์', 'BDC']); { const a = h.ctx.accessOf_(r); assert.deepEqual([a.all, a.company, Array.from(a.centers)], [false, false, ['BDC']]); }
 });
 t('รหัสเดิม ไอดีใหม่: ต้องยืนยันก่อน · แทนไอดีในแถวเดิม ค่าอื่นอยู่ครบ · แอดมินและรหัสซ้ำหลายแถวเปลี่ยนทางนี้ไม่ได้', () => {
   const h = mk(), k = h.tok(); h.tabs.userId = [['h'], ['UA', 'A1', 'แอดมิน', '', 'Admin'], ['OLD1', '101', 'เดิม', 'สกุล', 'Sales', 'd', 'ON', 'R2', 'BDC,TRI', 'x', ''], ['D1', '9', 'a', '', 'Sales'], ['D2', '9', 'b', '', 'Sales']];

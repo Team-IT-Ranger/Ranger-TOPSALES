@@ -111,28 +111,29 @@ function gwScope_(lineUserId) {
 
 /**
  * ขอบเขตของพนักงานศูนย์ระหว่างที่ยังใช้ด่านเดิม (ไม่ได้ตั้ง TNK_USER_SHEET_ID) — เดิมพนักงานของตัวแทนถามยอดขายวันนี้/ยอดค้าง/บิลของทุกศูนย์ได้
- * สังกัดตัวแทนในระบบ Ranger → เฉพาะตัวแทนนั้น · ไม่มีสังกัด แต่เป็นพนักงานศูนย์ในทะเบียน TNK → เฉพาะศูนย์นั้น · นอกนั้น null = พนักงานบริษัท
+ * แอดมินของตัวแทน → เฉพาะตัวแทนนั้น · พนักงานขายของตัวแทน → เหมือนกัน แต่ดูยอดรวมของศูนย์ไม่ได้ (own)
+ * ไม่มีสังกัดใน Ranger → ใช้ทะเบียน TNK: ผู้ดูแล = null (ไม่จำกัด) · บริษัท = ศูนย์ที่ดูแล · ศูนย์ = own · ไม่อยู่ในทะเบียน = null
  */
 function gwCenterScope_(lineUserId) {
-  var limit = function(ids, centers) { return { registered: true, user: null, all: false, isAdmin: false, tenantIds: ids, centers: centers, unmatched: [] }; };
-  var mine = function(t) { t = String(t || '').trim(); return t && GW_OWNER_TENANTS.indexOf(t.toLowerCase()) < 0 ? limit([t], [t]) : null; };
+  var limit = function(ids, centers, own) { return { own: !!own, registered: true, user: null, all: false, isAdmin: false, tenantIds: ids, centers: centers, unmatched: [] }; };
+  var mine = function(t, own) { t = String(t || '').trim(); return t && GW_OWNER_TENANTS.indexOf(t.toLowerCase()) < 0 ? limit([t], [t], own) : null; };
   var admin = botAdminUser_(lineUserId);
   if (admin) return mine(admin.tenant_id);
-  var liff = findLiffUser_(prodSheet_('liff_users'), lineUserId), own = liff && mine(liff.tenant_id);
+  var liff = findLiffUser_(prodSheet_('liff_users'), lineUserId), own = liff && mine(liff.tenant_id, true);
   if (own) return own;
   var main = typeof tnkProp_ === 'function' ? tnkProp_('TNK_SS_MAIN') : '';
   if (!main) return null;
-  var cache = CacheService.getScriptCache(), key = 'gwc_' + lineUserId, hit = cache.get(key);
+  var cache = CacheService.getScriptCache(), key = 'gwc2_' + lineUserId, hit = cache.get(key);
   if (!hit) {
     var row = SpreadsheetApp.openById(main).getSheetByName('userId').getDataRange().getValues().filter(function(r) { return String(r[0]).trim() === String(lineUserId); })[0];
-    hit = JSON.stringify(row ? accessOf_(row) : { company: true });
+    hit = JSON.stringify(row ? accessOf_(row) : { all: true });
     cache.put(key, hit, 300);
   }
   var a = JSON.parse(hit);
-  if (a.company) return null;
+  if (a.all) return null;
   var active = Object.keys(botActiveTenants_()), ids = [];
   a.centers.forEach(function(c) { gwCenterTenants_(c, active).forEach(function(t) { if (ids.indexOf(t) < 0) ids.push(t); }); });
-  return limit(ids, a.centers);
+  return limit(ids, a.centers, !a.company);
 }
 
 /** tenantId นี้อยู่ในขอบเขตหรือไม่ · scope null = ไม่จำกัด (ด่านเดิม) · tenant_id ว่าง = ตัวแทนบ้านของบริษัท */
