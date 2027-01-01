@@ -5,6 +5,7 @@
  * รันใน editor (ไม่ต้อง Deploy):
  *   1) matchGroupNames()   สร้างแท็บ "จับคู่ไอดี" ในไฟล์ Chat Log ให้คนตรวจ · รันซ้ำได้ ไม่ทับที่แก้ไว้
  *   2) applyGroupNames()   เขียนไอดีใหม่ลงคอลัมน์ A ของ userId เฉพาะแถวที่ช่อง "ใช้" เป็น Y · เก็บไอดีเดิมไว้ในแท็บเดียวกัน
+ *   resendMatchCards()    ส่งการ์ดยืนยันซ้ำ ของทุกคนที่พิมพ์ชื่อแล้วแต่ยังไม่ได้ยืนยัน
  *
  * อัตโนมัติ: มีคนพิมพ์ชื่อในกลุ่ม BOT_MATCH_GROUP (ค่าเริ่มต้น TNK CHECK IN) → จับคู่ลงแท็บ แล้วส่งปุ่มยืนยันให้ Admin ในแชทส่วนตัว
  *   ★ ไม่เปลี่ยนไอดีเองเด็ดขาด เพราะใครในกลุ่มก็พิมพ์ชื่อคนอื่นได้ · ปุ่มใช้ได้เฉพาะ Admin และต้องมีรหัสสุ่มของแถวนั้น (webhook ตรวจลายเซ็น LINE ไม่ได้)
@@ -16,6 +17,15 @@ var MATCH_GROUP_PROP = 'BOT_MATCH_GROUP', MATCH_GROUP_DEFAULT = 'TNK CHECK IN';
 
 function matchGroupNames() { matchRun_(matchPreview_); }
 function applyGroupNames() { matchRun_(function() { matchApply_(); }); }
+function resendMatchCards() {
+  matchRun_(function() {
+    var cache = CacheService.getScriptCache(); if (cache.get('matchresend')) throw new Error('เพิ่งส่งไป รอ 1 นาทีแล้วรันใหม่');
+    var res = matchPreview_(), list = res.fresh.filter(function(x) { return x.typed; });
+    if (!list.length) { console.log('ไม่มีใครรอยืนยัน'); return; }
+    cache.put('matchresend', '1', 60);
+    console.log('✅ ส่งการ์ดให้ผู้ดูแล ' + matchNotify_(res, list) + ' คน · รอยืนยัน ' + list.length + ' คน:\n' + list.map(function(x) { return x.typed + ' → ' + (x.label || 'ไม่พบในทะเบียน'); }).join('\n'));
+  });
+}
 
 /** เรียกหลังบันทึกข้อความคุยในกลุ่มแล้ว · พังแล้วแค่ไม่ได้จับคู่รอบนี้ ไม่กระทบอย่างอื่น */
 function matchAuto_(event, groupName) {
@@ -32,14 +42,17 @@ function matchAuto_(event, groupName) {
   } catch (err) { console.error('matchAuto_ error: ' + (err && err.stack || err)); }
 }
 
-/** ส่งให้ Admin ทุกคนในทะเบียน · ไอดีของบอทเก่าจะส่งไม่ถึง ไม่เป็นไร */
+/** ส่งให้ Admin ทุกคนในทะเบียน · ไอดีของบอทเก่าจะส่งไม่ถึง ไม่เป็นไร · คืนจำนวน Admin ที่ส่งถึงครบ */
 function matchNotify_(res, list) {
+  var reached = 0;
   var admins = res.users.filter(function(u) { return matchIsAdmin_(u) && /^U[0-9a-f]{32}$/.test(u.uid); }), messages = list.map(function(x) { return matchCard_(res, x); });
-  admins.forEach(function(u) { for (var i = 0; i < messages.length; i += 5) {   // LINE รับได้ครั้งละ 5 ข้อความ · เดิมตัดคนที่ 6 ทิ้ง
+  admins.forEach(function(u) { var ok = true; for (var i = 0; i < messages.length; i += 5) {   // LINE รับได้ครั้งละ 5 ข้อความ · เดิมตัดคนที่ 6 ทิ้ง
     var r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ to: u.uid, messages: messages.slice(i, i + 5) }),
       headers: { Authorization: 'Bearer ' + PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_ACCESS_TOKEN') } });
+    if (r.getResponseCode() !== 200) ok = false;
     if (r.getResponseCode() !== 200) console.warn('แจ้ง Admin รหัส ' + u.code + ' ไม่ได้ (' + r.getResponseCode() + ')');
-  } });
+  } if (ok) reached++; });
+  return reached;
 }
 function matchIsAdmin_(u) { return /^admin$/i.test(u.type); }
 function matchRights_(u) { var a = accessOf_(u.raw); return a.company ? 'พนักงานบริษัท เห็นทุกศูนย์' : (a.centers.length ? 'ศูนย์ ' + a.centers.join(', ') : 'ยังไม่ระบุสังกัด เห็นเฉพาะงานตัวเอง'); }

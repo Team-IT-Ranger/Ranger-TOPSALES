@@ -50,4 +50,8 @@ t('คนพิมพ์ชื่อค้างไว้เกิน 5 คน: 
   const ids = ['1', '2', '3', '4', '5', '6', '7'], names = ['กานดา', 'มานพ', 'วิภา', 'ศรัณย์', 'บุญมี', 'ธงชัย', 'พิมพ์ใจ'], h = mk(ids.slice(0, 6).map((c, i) => [U(c), names[i] + ' ทดสอบ']), [...users(), ...ids.map((c, i) => reg('O' + c, '2' + c, names[i], 'ทดสอบ'))]);
   talk(h, U('7'), names[6] + ' ทดสอบ'); assert.deepEqual(h.push().map((p) => p.messages.length), [5, 2]); const s = JSON.stringify(h.push()); for (const n of names) assert.ok(s.includes(n), n);
 });
+t('ส่งการ์ดซ้ำ: เฉพาะคนที่ยังไม่ยืนยัน และปุ่มใช้ได้จริง', () => {
+  const h = mk([], users()); talk(h, U('a'), 'อัฐพล ณรงค์ทิพย์'); const k1 = /k=([0-9a-f-]{36})/.exec(JSON.stringify(h.push()))[1]; talk(h, U('b'), 'ศิริธร ธนะประสพ'); press(h, U('9'), k1);
+  h.sent.length = 0; h.ctx.resendMatchCards(); const s = JSON.stringify(h.push()); assert.ok(/ศิริธร/.test(s) && !/อัฐพล/.test(s)); assert.match(h.logs.at(-1), /ผู้ดูแล 1 คน · รอยืนยัน 1 คน/); assert.match(press(h, U('9'), /k=([0-9a-f-]{36})/.exec(s)[1]), /✅/); h.sent.length = 0; h.ctx.resendMatchCards(); assert.equal(h.push().length, 0); assert.match(h.logs.at(-1), /ไม่มีใครรอ/);
+});
 console.log(pass + ' passed');
