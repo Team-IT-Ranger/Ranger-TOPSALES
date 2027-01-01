@@ -52,6 +52,7 @@ function handleLineEvent_(event) {
   // LINE ส่ง webhook เดิมซ้ำเมื่อไม่ได้ 200 ทันเวลา (เช่นตอบช้าเพราะเปิดชีตหลายไฟล์) — กันตอบสองรอบ
   if (seenEvent_(event && event.webhookEventId)) return;
   chatSource_ = (event && event.source) || null;
+  if (chatLogGroupTalk_(event)) return;   // คุยกันเองในกลุ่ม: บันทึกอย่างเดียว ไม่ตอบ
   if (gwRoute_(event)) return;   // คำสั่งของ TNK → ส่งต่อ (ดู gateway.gs) · ไม่ได้ตั้ง TNK_FORWARD_URL = ข้ามไปทำงานเดิม
   if (event.type === 'follow') return handleFollow_(event);
   if (event.type === 'message' && event.message && event.message.type === 'text') return handleMessage_(event);
@@ -130,7 +131,7 @@ function handleMessage_(event) {
   // แชทเดี่ยว (1:1): ไม่ต้องมี "/" ตอบได้ทุกข้อความตามปกติ
   var isGroupChat = event.source && (event.source.type === 'group' || event.source.type === 'room');
   if (isGroupChat) {
-    if (text.charAt(0) !== '/') return; // ข้อความคุยกันเฉยๆ ในกลุ่ม ไม่ใช่การเรียกบอท — เงียบไว้ ไม่ตอบ ไม่ลงทะเบียน ไม่ log
+    if (text.charAt(0) !== '/') return; // ข้อความคุยกันเฉยๆ ในกลุ่ม ไม่ใช่การเรียกบอท — เงียบไว้ ไม่ตอบ ไม่ลงทะเบียน (บันทึกแล้วที่ chatLogGroupTalk_)
     text = text.substring(1).trim();
   } else if (text.charAt(0) === '/') {
     /* ★ แชทเดี่ยวก็ยอมรับ "/" นำหน้า (21 ต.ค. 2026) — เดิมตัดทิ้งเฉพาะในกลุ่ม คนที่ชินกับการพิมพ์

@@ -5,18 +5,21 @@
  *                    รันซ้ำได้ เติมเฉพาะแถวที่ยังไม่มี · ไม่ลบของเก่า
  *
  * Script Property BOT_CHATLOG_FILEID = ไฟล์ปลายทาง (setupChatLog ตั้งให้) · ยังไม่ตั้ง = เขียนลงแท็บ chatlog ของ UAT แบบเดิม
+ * ★ ในกลุ่ม LINE เก็บทุกข้อความ (เจ้าของระบบสั่ง 1 ม.ค. 2027) แต่บอทตอบเฉพาะที่ขึ้นต้นด้วย / · คนคุยกันเองลงช่องระบบว่า "คุยในกลุ่ม"
+ *   ปิดได้ทันทีไม่ต้อง Deploy: ตั้ง Script Property BOT_GROUP_LOG = off · รูป/สติกเกอร์เก็บแค่ว่าส่งอะไร ไม่เก็บไฟล์
  * ★ ลิงก์ในคำตอบถูกตัดส่วนหลัง ? ทิ้งก่อนเก็บ — ลิงก์เฉพาะตัวของ TNK ใช้แทนการล็อกอินได้ ห้ามให้คนเปิดชีตหยิบไปใช้
  */
 var CHATLOG_PROP = 'BOT_CHATLOG_FILEID', CHATLOG_TAB = 'chatlog';
 var CHATLOG_HEADERS = ['เวลา', 'ระบบ', 'แชท', 'LINE User ID', 'ชื่อ', 'ข้อความ', 'คำตอบ', 'Group ID', 'ชื่อกลุ่ม'];
-var CHATLOG_RANGER = 'Ranger TOPSALES', CHATLOG_TNK = 'TNK ASSIS';
+var CHATLOG_RANGER = 'Ranger TOPSALES', CHATLOG_TNK = 'TNK ASSIS', CHATLOG_TALK = 'คุยในกลุ่ม';
+var CHATLOG_TYPES = { image: 'รูปภาพ', video: 'วิดีโอ', audio: 'เสียง', file: 'ไฟล์', location: 'ตำแหน่ง', sticker: 'สติกเกอร์' };
 
 var chatSource_ = null;    // event.source ของข้อความที่กำลังตอบ (ตั้งใน handleLineEvent_)
 var chatCapture_ = null;   // คำตอบที่ฝั่ง TNK ส่งออกระหว่างทำงาน · null = ไม่ได้เก็บ (เช่น รายงานเข้ากลุ่มตามเวลา)
 
-/** ข้อความล้วนเสมอ: ตัดลิงก์ลับ จำกัดความยาว และกันข้อความที่ขึ้นต้นเหมือนสูตรถูกชีตคำนวณ */
-function chatLogText_(v) {
-  var s = String(v === null || v === undefined ? '' : v).replace(/(https?:\/\/[^\s?"']+)\?[^\s"']*/g, '$1?…').slice(0, 5000);
+/** ข้อความล้วนเสมอ: ตัดลิงก์ลับ จำกัดความยาว และกันข้อความที่ขึ้นต้นเหมือนสูตรถูกชีตคำนวณ · human = คนพิมพ์ ตัดเฉพาะลิงก์ของระบบเรา */
+function chatLogText_(v, human) {
+  var s = String(v === null || v === undefined ? '' : v).replace(human ? /(https?:\/\/script\.google(?:usercontent)?\.com\/[^\s?"']+)\?[^\s"']*/g : /(https?:\/\/[^\s?"']+)\?[^\s"']*/g, '$1?…').slice(0, 5000);
   return /^[=+\-@']/.test(s) ? "'" + s : s;
 }
 function chatLogMessages_(messages) {
@@ -27,7 +30,8 @@ function chatLogMessages_(messages) {
 function logChat_(lineUserId, displayName, userMessage, responseMessage, system) {
   try {
     var id = String(PropertiesService.getScriptProperties().getProperty(CHATLOG_PROP) || '').trim();
-    var name = displayName || chatLogName_(lineUserId), q = chatLogText_(userMessage), a = chatLogText_(responseMessage);
+    var name = displayName || chatLogName_(lineUserId), q = chatLogText_(userMessage, true), a = chatLogText_(responseMessage);
+    if (!id && system === CHATLOG_TALK) return;
     if (!id) { chatLogOldSheet_(true).appendRow([new Date(), lineUserId, name, q, a]); return; }
     var src = chatSource_ || {}, inGroup = src.type === 'group' || src.type === 'room';
     var sh = SpreadsheetApp.openById(id).getSheetByName(CHATLOG_TAB), gid = src.groupId || src.roomId || '';
@@ -42,10 +46,10 @@ function logChat_(lineUserId, displayName, userMessage, responseMessage, system)
 function chatLogName_(lineUserId) {
   if (!lineUserId) return '';
   var cache = CacheService.getScriptCache(), key = 'chatname_' + lineUserId, name = cache.get(key) || '';
-  if (name) return name;
+  if (name) return name === '-' ? '' : name;
   try { name = chatLogTnkNames_()[lineUserId] || ''; } catch (err) { console.error('chatLogName_ error: ' + err); }
-  name = name || fetchLineDisplayName_(lineUserId) || '';
-  if (name) cache.put(key, name, 21600);
+  name = name || chatLogMemberName_(lineUserId) || fetchLineDisplayName_(lineUserId) || '';
+  cache.put(key, name || '-', name ? 21600 : 3600);   // หาไม่เจอก็จำไว้ 1 ชม. ไม่ไปถามใหม่ทุกข้อความ
   return name;
 }
 /** ชื่อกลุ่ม LINE ปัจจุบัน · จำไว้ 6 ชม. (เปลี่ยนชื่อกลุ่มแล้วตามทันเอง) · ห้องแชทแบบ room ไม่มีชื่อให้ถาม */
@@ -63,6 +67,23 @@ function chatLogGroupName_(groupId, sh) {
 }
 /** ไฟล์ที่สร้างก่อนมีคอลัมน์ชื่อกลุ่ม: เติมหัวคอลัมน์ให้เอง */
 function chatLogHeader_(sh) { var r = sh.getRange(1, 1, 1, CHATLOG_HEADERS.length); if (!r.getValues()[0][CHATLOG_HEADERS.length - 1]) r.setValues([CHATLOG_HEADERS]); }
+/** ชื่อสมาชิกในกลุ่ม — คนที่ไม่ได้เพิ่มบอทเป็นเพื่อนถามชื่อได้ทางนี้เท่านั้น */
+function chatLogMemberName_(lineUserId) {
+  var src = chatSource_ || {}, where = src.groupId ? 'group/' + src.groupId : (src.roomId ? 'room/' + src.roomId : '');
+  if (!where) return '';
+  try {
+    var res = UrlFetchApp.fetch('https://api.line.me/v2/bot/' + where + '/member/' + encodeURIComponent(lineUserId), { headers: { Authorization: 'Bearer ' + PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_ACCESS_TOKEN') }, muteHttpExceptions: true });
+    return res.getResponseCode() === 200 ? (JSON.parse(res.getContentText()).displayName || '') : '';
+  } catch (err) { console.error('chatLogMemberName_ error: ' + err); return ''; }
+}
+/** ข้อความที่คนคุยกันในกลุ่ม (ไม่ใช่การเรียกบอท): บันทึกเงียบๆ ไม่ตอบ · คืน true = จบ ไม่ต้องทำอะไรต่อ */
+function chatLogGroupTalk_(event) {
+  var src = (event && event.source) || {}, m = event && event.type === 'message' && event.message;
+  if (!m || (src.type !== 'group' && src.type !== 'room') || (m.type === 'text' && /^\s*[\/／]/.test(m.text || ''))) return false;
+  if (!/^off$/i.test(String(PropertiesService.getScriptProperties().getProperty('BOT_GROUP_LOG') || '').trim()))
+    logChat_(src.userId || '', '', m.type === 'text' ? m.text : '[' + (CHATLOG_TYPES[m.type] || m.type) + ']' + (m.fileName ? ' ' + m.fileName : ''), '', CHATLOG_TALK);
+  return true;
+}
 function chatLogTnkFile_() { var id = typeof tnkProp_ === 'function' ? tnkProp_('TNK_SS_MAIN') : ''; return id ? SpreadsheetApp.openById(id) : null; }
 function chatLogTnkNames_() {
   var ss = chatLogTnkFile_(), sh = ss && ss.getSheetByName('userId'), out = {};
