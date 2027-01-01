@@ -1,5 +1,5 @@
 // ⚠️ ไฟล์นี้สร้างอัตโนมัติจาก b-clone/ ด้วย .dev/build-bot-legacy.mjs — ห้ามแก้ด้วยมือ (แก้แล้วจะถูกทับ)
-// ต้นฉบับ: Access.js:acb6d474 AdminApproval.js:4a2c30d7 AutomateReport.js:312f4e07 BLITZ(gs).js:e20a7153 BridgeData.js:f7a18516 Config.js:3eee07aa Edit_test01(gs).js:4c26ddc3 Fetch(gs).js:60e2c69a FrequencyVisit.js:db696c8f ItemStock&Order&Competitor.js:077ae778 Route.js:4d9b37ee StorePicker.js:7cad8209 Triggers.js:df9a5af9 Visit_report.js:4f7eeeb5 WebAccess.js:6d738535 code.js:83eba7fb gt_dashboard.js:50f9d31d portal(gs).js:9b4fac30 stock_coverage.js:b3c4a39e weekly2.js:fa386f86
+// ต้นฉบับ: Access.js:62cbc2bb AdminApproval.js:4a2c30d7 AutomateReport.js:312f4e07 BLITZ(gs).js:e20a7153 BridgeData.js:f7a18516 Config.js:3eee07aa Edit_test01(gs).js:4c26ddc3 Fetch(gs).js:60e2c69a FrequencyVisit.js:db696c8f ItemStock&Order&Competitor.js:077ae778 Route.js:4d9b37ee StorePicker.js:7cad8209 Triggers.js:df9a5af9 Visit_report.js:4f7eeeb5 WebAccess.js:6d738535 code.js:83eba7fb gt_dashboard.js:50f9d31d portal(gs).js:9b4fac30 stock_coverage.js:b3c4a39e weekly2.js:fa386f86
 // โมดูลนี้คือ "หน้าที่ของบอท TNK ASSIS เดิม" (A/B) ทั้งหมด: doPost, triggerPushWeeklyToGroup_, triggerPushWeekly2ToGroup_, triggerPushSalesReportToGroup_, triggerPushBlitzReportToGroup_, sendMonthlyCompetitorReport_
 // แก้เพียง 5 อย่างจากต้นฉบับ: doPost→tnkDoPost_ · UrlFetchApp.fetch→tnkFetch_ · เลิกเขียนแท็บ Track · ScriptApp.getService().getUrl()→tnkWebAppUrl_() · Logger→console
 
@@ -54,6 +54,8 @@ var TARGET_GROUP_ID = tnkProp_('TNK_LINE_GROUP_ID');
 function accessOf_(row) {
   var type = String(row[4] || '').trim(), seen = {};
   var centers = String(row[8] || '').toUpperCase().split(/[,;，\s]+/).filter(function (c) { return c && !seen[c] && (seen[c] = true); });
+  var own = /ศูนย์|DIS/i.test(type) && /^([A-Z0-9]{2,6})\.\S/.exec(String(row[1] || '').trim().toUpperCase());
+  if (!centers.length && own) centers = [own[1]];
   return { company: /^admin$/i.test(type) || (/TNK/i.test(type) && type.indexOf('ศูนย์') < 0) || /RSM/i.test(String(row[10] || '')), centers: centers };
 }
 

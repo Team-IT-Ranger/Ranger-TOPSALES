@@ -115,7 +115,7 @@ function matchOpen_() {
 }
 function matchUsers_(sheet) {
   return sheet.getDataRange().getValues().map(function(r, i) {
-    var u = { row: i + 1, uid: String(r[0]).trim(), code: String(r[1]).trim(), first: String(r[2]).trim(), last: String(r[3]).trim(), type: String(r[4]).trim(), raw: r, remark: Object.prototype.toString.call(r[5]) === '[object Date]' ? '' : String(r[5]) };
+    var u = { row: i + 1, uid: String(r[0]).trim(), code: String(r[1]).trim(), first: String(r[2]).trim(), last: String(r[3]).trim(), type: String(r[4]).trim(), on: String(r[6]).trim().toUpperCase() === 'ON', raw: r, remark: Object.prototype.toString.call(r[5]) === '[object Date]' ? '' : String(r[5]) };
     u.label = u.code + ' | ' + u.first + ' ' + u.last; return u;
   }).slice(1).filter(function(u) { return u.code; });
 }
@@ -150,9 +150,9 @@ function matchPreview_() {
   sh.getRange(1, 1, 1, MATCH_HEADERS.length).setValues([MATCH_HEADERS]).setFontWeight('bold'); sh.setFrozenRows(1);
   if (rows.length) {
     sh.getRange(2, 1, rows.length, MATCH_HEADERS.length).setValues(rows.map(function(r) { return r.map(function(v, i) { return i === 1 || i === 2 ? chatLogText_(v, true) : v; }); }));
-    sh.getRange(2, 4, rows.length, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(users.map(function(u) { return u.label; }), true).setAllowInvalid(false).build());
+    sh.getRange(2, 4, rows.length, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(users.map(function(u) { return u.label; }).filter(function(l, i, all) { return all.indexOf(l) === i; }), true).setAllowInvalid(false).build());
   }
-  var waiting = users.filter(function(u) { return !rows.some(function(r) { return r[3] === u.label; }); });
+  var waiting = users.filter(function(u, i) { return users.map(function(k) { return k.label; }).indexOf(u.label) === i && !rows.some(function(r) { return r[3] === u.label; }); });
   console.log('✅ แท็บ "' + MATCH_TAB + '" พร้อมตรวจ: ' + f.log.getUrl() + '\nรอตรวจ ' + fresh.length + ' คน (ใส่ Y ให้แล้ว ' + rows.filter(function(r) { return r[0] === 'Y' && !r[7]; }).length + ') · เปลี่ยนไอดีแล้ว ' + (rows.length - fresh.length) + ' คน');
   console.log('ในทะเบียนที่ยังไม่มีใครในกลุ่มจับคู่ด้วย ' + waiting.length + ' คน (รวมคนที่ใช้บอทใหม่อยู่แล้ว):\n' + waiting.map(function(u) { return u.label; }).join('\n'));
   return { have: have, fresh: fresh, users: users, url: f.log.getUrl() };
@@ -170,10 +170,11 @@ function matchApply_(key) {
   todo.forEach(function(x) { picked[x.r[3]] = (picked[x.r[3]] || 0) + 1; });
   todo.forEach(function(x) {
     var uid = String(x.r[6]).trim(), same = users.filter(function(u) { return u.label === x.r[3]; }), why = '';
+    same.sort(function(a, b) { return (b.on ? 1 : 0) - (a.on ? 1 : 0); });   // คนเดียวกันมีหลายแถว (เคยเปลี่ยนเครื่อง) ใช้แถวที่เปิดรายงานอยู่
     if (!/^U[0-9a-f]{32}$/.test(uid)) why = 'ไอดีใหม่ไม่ถูกต้อง';
     else if (key && same.length && matchIsAdmin_(same[0])) why = 'เป็นผู้ดูแลระบบ ต้องตรวจและใส่ Y ในชีตเอง';
     else if (!same.length) why = 'ไม่พบรายนี้ในทะเบียน';
-    else if (users.filter(function(u) { return u.code === same[0].code; }).length > 1) why = 'รหัสพนักงานซ้ำในทะเบียน แก้ในแท็บ userId ก่อน';
+    else if (users.some(function(u) { return u.code === same[0].code && u.label !== same[0].label; })) why = 'รหัสพนักงานซ้ำในทะเบียน แก้ในแท็บ userId ก่อน';
     else if (picked[x.r[3]] > 1) why = 'เลือกซ้ำกันมากกว่า 1 คน';
     else if (users.some(function(u) { return u.uid === uid; })) why = 'ไอดีนี้อยู่ในทะเบียนแล้ว';
     if (why) { skip.push(x.r[1] + ': ' + why); sh.getRange(x.i + 2, 6, 1, 1).setValues([['⚠️ ' + why]]); return; }

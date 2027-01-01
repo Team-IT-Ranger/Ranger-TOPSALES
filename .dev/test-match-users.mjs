@@ -43,4 +43,7 @@ t('ปิดสวิตช์ / กลุ่มอื่น = ไม่จั�
   for (const P of [{ BOT_MATCH_GROUP: 'off' }, { BOT_MATCH_GROUP: 'กลุ่มอื่น' }]) { const h = mk([], users(), P); talk(h, U('a'), 'อัฐพล ณรงค์ทิพย์'); assert.equal(h.push().length, 0); assert.equal(h.L.chatlog.v.length, 2); }
   const h = mk([], [...users(), reg('OLDA', '77', 'Boss', 'Manager', 'Admin')]); for (const n of ['กขค ฆงจ', 'Boss Manager']) { talk(h, U(n[0] === 'B' ? 'c' : 'd'), n); const s = JSON.stringify(h.push()); assert.ok(s.length > 50 && !/postback/.test(s)); }
 });
+t('คนเดียวกันมีหลายแถวในทะเบียน: เปลี่ยนแถวที่เปิดรายงานอยู่ แถวเดียว', () => {
+  const off = reg('OLD0', '10', 'Attapon', 'Narongthip'); off[6] = 'OFF'; const h = mk([], [off, ...users()]); talk(h, U('a'), 'อัฐพล ณรงค์ทิพย์'); const k = /k=([0-9a-f-]{36})/.exec(JSON.stringify(h.push()))[1]; assert.match(press(h, U('9'), k), /✅/); assert.deepEqual(h.us.v.slice(1, 3).map((r) => r[0]), ['OLD0', U('a')]); assert.equal(new Set(h.L['จับคู่ไอดี'].list).size, h.L['จับคู่ไอดี'].list.length);
+});
 console.log(pass + ' passed');
