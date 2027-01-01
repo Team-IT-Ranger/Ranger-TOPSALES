@@ -17,7 +17,8 @@ const boot = (o = {}) => {
   const src = fs.readFileSync(path.join(SRC, 'BridgeData.js'), 'utf8'), logs = [];
   const ctx = vm.createContext({ console: { log: (m) => logs.push(m), warn: (m) => logs.push('W ' + m) }, tnkProp_: (k, d) => ({ TNK_SS_BRIDGE: 'ONE' })[k] || d || '',
     Utilities: { formatDate: (d, z, f) => { const x = new Date(d.getTime() + 7 * 3600e3).toISOString(); return f === 'yyyyMM' ? x.slice(0, 7).replace('-', '') : x.slice(0, 10).replace(/-/g, '/'); } },
-    LockService: { getScriptLock: () => ({ tryLock: () => !o.locked, releaseLock: () => { ctx.released = true; } }) }, updateSalesCache_: () => true });
+    LockService: { getScriptLock: () => ({ tryLock: () => !o.locked, releaseLock: () => { ctx.released = true; } }) }, updateSalesCache_: () => { ctx.cacheRuns = (ctx.cacheRuns || 0) + 1; return !o.cacheFails; },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ctx.props[k] || null, setProperty: (k, v) => { ctx.props[k] = v; } }) }, props: {} });
   vm.runInContext(src, ctx); const H = vm.runInContext('SALES_HEADERS', ctx), ix = (h) => H.indexOf(h);
   const old = (y, m, c, p, amt, sp, extra = {}) => { const r = H.map(() => ''); Object.entries({ tYear: 'Y ' + y, MonthID: 'YM ' + y + m, ProductNumber: p, ProductName: 'ชื่อ' + p, mkt_brand: 'Ranger', CustomerAccount: c, 'unicode.OrganizationName': 'ร้าน' + c, 'unicode.salesp.Name': sp, Province: 'ลำปาง', 'unicode.SalesSegmentId': 'GT', salesin_amt: amt, salesout_amt: 0, ...extra }).forEach(([k, v]) => { r[ix(k)] = v; }); return r; };
   const one = { DB_ACTUAL: new Sheet([[...H], old(2025, '01', 'CD1', 10114, 100, 'Pracha'), old(2025, '02', 'CD2', 10115, 50, 'Tee'), ...(o.current ? o.current(old) : [])], o.max), DB_TARGET: new Sheet([['']]), ...(o.owners ? { SalesOwner: new Sheet(o.owners) } : {}) };
@@ -73,5 +74,29 @@ t('หน้ายอดขาย + การ์ด LINE: ยอดที่ไ�
   vm.runInContext(fs.readFileSync(path.join(SRC, 'Fetch(gs).js'), 'utf8'), h.ctx); assert.equal(h.ctx.updateSalesCache_(), true); const c = JSON.parse(cell.v), get = (l, n) => l.find((x) => x.name === n);
   assert.equal(get(c.salesRepsAll, 'ยังไม่ระบุเซลล์').mtd, 45); assert.equal(get(c.salesRepsAll, 'ยังไม่ระบุเซลล์').target, 50); assert.equal(get(c.salesRepsDirect, 'ยังไม่ระบุเซลล์').mtd, 40); assert.equal(get(c.salesRepsAll, 'ยังไม่ระบุช่องทาง').mtd, 7); assert.equal(c.summary.R1.mtd, 100); assert.equal(c.summary.NA.mtd, 52);
   const j = JSON.stringify(h.ctx.getSalesReportFlexPayload_()); assert.ok(j.includes('ยังไม่ระบุเซลล์') && j.includes('152 (60.8%)') && j.includes('ยังไม่มีเซลล์ดูแล'));
+});
+const clock = (h, min) => { const base = Date.now() + min * 60e3; h.ctx.Date = class extends Date { constructor(...a) { super(...(a.length ? a : [base])); } static now() { return base; } }; };
+t('รอบอัตโนมัติ: ดึง + อัปเดตหน้า · นัดสำรองข้าม · ช่วงถัดไปดึงใหม่', () => {
+  const h = boot(), syncs = () => h.logs.filter((l) => /เขียนยอดขาย/.test(l)).length; h.ctx.salesAutoSync_(); assert.equal(syncs(), 1); assert.equal(h.ctx.cacheRuns, 1);
+  clock(h, 40); h.ctx.salesAutoSync_(); assert.equal(syncs(), 1); assert.equal(h.ctx.cacheRuns, 1); clock(h, 240); h.ctx.salesAutoSync_(); assert.equal(syncs(), 2);
+});
+t('รอบอัตโนมัติ: ดึงล้ม = โยน error ไม่คำนวณหน้ายอดขาย และนัดสำรองดึงซ้ำ', () => {
+  const o = { locked: true }, h = boot(o); assert.throws(() => h.ctx.salesAutoSync_(), /รอบอื่น/); assert.ok(!h.ctx.cacheRuns); assert.ok(!h.ctx.props.SALES_SYNC_STATE);
+  o.locked = false; clock(h, 40); h.ctx.salesAutoSync_(); assert.equal(h.ctx.cacheRuns, 1);
+});
+t('รอบอัตโนมัติ: หน้ายอดขายยังค้าง = นัดสำรองอัปเดตหน้าอย่างเดียว ไม่ดึงซ้ำ', () => {
+  const o = { cacheFails: true }, h = boot(o); h.ctx.salesAutoSync_(); assert.equal(JSON.parse(h.ctx.props.SALES_SYNC_STATE).cachePending, true); const n = h.logs.length;
+  clock(h, 40); assert.throws(() => h.ctx.salesAutoSync_(), /ไม่สำเร็จ/); o.cacheFails = false; h.ctx.salesAutoSync_(); assert.ok(!h.logs.slice(n).some((l) => /เขียนยอดขาย/.test(l))); assert.equal(JSON.parse(h.ctx.props.SALES_SYNC_STATE).cachePending, false);
+});
+t('ตั้งเวลา: 6 นัด · รันซ้ำไม่ซ้อน · ไม่แตะ trigger อื่น · เรียกได้จาก trigger จริงเท่านั้น', () => {
+  const h = boot(); let list = [{ fn: 'continueSync', id: 'x' }], seq = 0;
+  h.ctx.ScriptApp = { getProjectTriggers: () => list.map((x) => ({ ...x, getHandlerFunction: () => x.fn, getUniqueId: () => x.id })), deleteTrigger: (x) => { list = list.filter((y) => y.id !== x.id); },
+    newTrigger: (fn) => { const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, nearMinute: () => b, create: () => { list.push({ fn, id: 'T' + ++seq }); } }; return b; } };
+  vm.runInContext(fs.readFileSync(path.join(SRC, 'Ops.js'), 'utf8'), h.ctx); h.ctx.salesSetupTriggers(); h.ctx.salesSetupTriggers();
+  assert.equal(list.filter((x) => x.fn === 'salesAutoSync').length, 6); assert.equal(list.filter((x) => x.fn === 'continueSync').length, 1); assert.equal(typeof h.ctx[list[1].fn], 'function');
+  h.ctx.salesAutoSync(); h.ctx.salesAutoSync({ triggerUid: 'fake' }); assert.equal(h.one.DB_ACTUAL.writes, 0); h.ctx.salesAutoSync({ triggerUid: list[1].id }); assert.ok(h.one.DB_ACTUAL.writes > 0);
+});
+t('แปลงวันที่เอง = เวลาไทยตรงกับ formatDate ทุกชั่วโมงช่วงข้ามเดือน/ปี', () => {
+  const h = boot(); for (let i = 0; i < 24 * 400; i++) { const d = new Date(Date.UTC(2025, 11, 1) + i * 3600e3); assert.equal(h.ctx.salesYm_(d), Number(h.ctx.Utilities.formatDate(d, 'GMT+7', 'yyyyMM'))); }
 });
 console.log(pass + ' passed');

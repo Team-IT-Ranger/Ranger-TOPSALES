@@ -1,5 +1,5 @@
 // ⚠️ ไฟล์นี้สร้างอัตโนมัติจาก b-clone/ ด้วย .dev/build-bot-legacy.mjs — ห้ามแก้ด้วยมือ (แก้แล้วจะถูกทับ)
-// ต้นฉบับ: AdminApproval.js:1df27a45 AutomateReport.js:312f4e07 BLITZ(gs).js:4ca114ce BridgeData.js:a66cf674 Config.js:3eee07aa Edit_test01(gs).js:4c26ddc3 Fetch(gs).js:60e2c69a FrequencyVisit.js:85cc6bb6 ItemStock&Order&Competitor.js:077ae778 Route.js:ce8a38bf StorePicker.js:164b8c41 Triggers.js:a5034c7f Visit_report.js:e6a4dd12 WebAccess.js:78a88b22 code.js:d4b634f8 gt_dashboard.js:50f9d31d portal(gs).js:9b4fac30 stock_coverage.js:a94435c0 weekly2.js:c083b0b9
+// ต้นฉบับ: AdminApproval.js:1df27a45 AutomateReport.js:312f4e07 BLITZ(gs).js:4ca114ce BridgeData.js:01980a44 Config.js:3eee07aa Edit_test01(gs).js:4c26ddc3 Fetch(gs).js:60e2c69a FrequencyVisit.js:85cc6bb6 ItemStock&Order&Competitor.js:077ae778 Route.js:ce8a38bf StorePicker.js:164b8c41 Triggers.js:df9a5af9 Visit_report.js:e6a4dd12 WebAccess.js:78a88b22 code.js:d4b634f8 gt_dashboard.js:50f9d31d portal(gs).js:9b4fac30 stock_coverage.js:a94435c0 weekly2.js:c083b0b9
 // โมดูลนี้คือ "หน้าที่ของบอท TNK ASSIS เดิม" (A/B) ทั้งหมด: doPost, triggerPushWeeklyToGroup_, triggerPushWeekly2ToGroup_, triggerPushSalesReportToGroup_, triggerPushBlitzReportToGroup_, sendMonthlyCompetitorReport_
 // แก้เพียง 3 อย่างจากต้นฉบับ: doPost→tnkDoPost_ · ScriptApp.getService().getUrl()→tnkWebAppUrl_() · Logger→console
 
